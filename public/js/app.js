@@ -53,32 +53,104 @@ function hideBanner(el) { el.classList.add('hidden'); }
 
 /* ------------------------------- auth ------------------------------- */
 
-let authMode = 'login';
-function setAuthMode(mode) {
-  authMode = mode;
-  $('authSubmit').textContent = mode === 'login' ? 'Log in' : 'Create account';
-  $('tabLogin').className = `btn small ${mode === 'login' ? '' : 'secondary'}`;
-  $('tabSignup').className = `btn small ${mode === 'signup' ? '' : 'secondary'}`;
-  $('authPassword').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
+/* Passwordless sign-in: step 1 collects an email and requests a code;
+   step 2 collects the 6-digit code from that email. Signup and login
+   are the same flow — a new email's account is created when its first
+   code verifies. */
+
+let pendingEmail = null;
+let resendReadyAt = 0;
+let resendTimer = null;
+
+function stopResendCooldown() {
+  if (resendTimer) {
+    clearInterval(resendTimer);
+    resendTimer = null;
+  }
 }
-$('tabLogin').addEventListener('click', () => setAuthMode('login'));
-$('tabSignup').addEventListener('click', () => setAuthMode('signup'));
+
+function startResendCooldown() {
+  stopResendCooldown();
+  // Matches the server-side 60s per-email cooldown in auth.js.
+  resendReadyAt = Date.now() + 60 * 1000;
+  const tick = () => {
+    const left = Math.ceil((resendReadyAt - Date.now()) / 1000);
+    if (left <= 0) {
+      $('authResend').disabled = false;
+      $('authResendNote').textContent = '';
+      stopResendCooldown();
+    } else {
+      $('authResend').disabled = true;
+      $('authResendNote').textContent = `You can resend in ${left}s.`;
+    }
+  };
+  tick();
+  resendTimer = setInterval(tick, 500);
+}
+
+function showCodeStep(email) {
+  pendingEmail = email;
+  $('authCodeEmail').textContent = email;
+  $('authStepEmail').classList.add('hidden');
+  $('authStepCode').classList.remove('hidden');
+  $('authCode').value = '';
+  $('authCodeError').textContent = '';
+  $('authCode').focus();
+  startResendCooldown();
+}
+
+function showEmailStep() {
+  pendingEmail = null;
+  stopResendCooldown();
+  $('authStepCode').classList.add('hidden');
+  $('authStepEmail').classList.remove('hidden');
+}
 
 $('authForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  $('authError').textContent = '';
+  if (!pendingEmail) {
+    $('authError').textContent = '';
+    const email = $('authEmail').value.trim();
+    try {
+      await api('/api/auth/request-code', { method: 'POST', body: { email } });
+      showCodeStep(email);
+    } catch (err) {
+      $('authError').textContent = err.message;
+    }
+    return;
+  }
+  $('authCodeError').textContent = '';
+  const code = $('authCode').value.trim();
+  if (!/^\d{6}$/.test(code)) {
+    $('authCodeError').textContent = 'Enter the 6-digit code from the email.';
+    return;
+  }
   try {
-    const data = await api(`/api/auth/${authMode}`, {
+    const data = await api('/api/auth/verify-code', {
       method: 'POST',
-      body: { email: $('authEmail').value, password: $('authPassword').value },
+      body: { email: pendingEmail, code },
     });
     csrfToken = data.csrfToken;
     me = data.user;
+    stopResendCooldown();
     enterApp();
   } catch (err) {
-    $('authError').textContent = err.message;
+    $('authCodeError').textContent = err.message;
   }
 });
+
+$('authResend').addEventListener('click', async () => {
+  if (!pendingEmail || Date.now() < resendReadyAt) return;
+  $('authCodeError').textContent = '';
+  try {
+    await api('/api/auth/request-code', { method: 'POST', body: { email: pendingEmail } });
+    startResendCooldown();
+  } catch (err) {
+    $('authCodeError').textContent = err.message;
+  }
+});
+
+$('authBack').addEventListener('click', showEmailStep);
 
 $('logoutBtn').addEventListener('click', async () => {
   await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
@@ -480,6 +552,6 @@ $('deleteAccountBtn').addEventListener('click', async () => {
     enterApp();
   } catch {
     $('authView').classList.remove('hidden');
-    setAuthMode('login');
+    showEmailStep();
   }
 })();

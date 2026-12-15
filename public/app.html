@@ -26,24 +26,35 @@
 
 <main class="wrap">
 
-  <!-- Auth -->
+  <!-- Auth: passwordless. One form, two steps — email, then the
+       6-digit code we email you. Signup and login are the same flow. -->
   <section id="authView" class="panel auth-card hidden">
-    <div class="tabs">
-      <button class="btn small" id="tabLogin">Log in</button>
-      <button class="btn secondary small" id="tabSignup">Sign up</button>
-    </div>
     <form id="authForm">
-      <p>
-        <label for="authEmail">Email</label>
-        <input id="authEmail" type="email" required autocomplete="email">
-      </p>
-      <p>
-        <label for="authPassword">Password (10+ characters)</label>
-        <input id="authPassword" type="password" required minlength="10" autocomplete="current-password">
-      </p>
-      <p class="error-text" id="authError"></p>
-      <button class="btn" type="submit" id="authSubmit">Log in</button>
-      <p class="muted" id="authNote">New accounts start with a 30-day free trial — no card required. Work at a nonprofit? MyCash is free for nonprofit employees.</p>
+      <div id="authStepEmail">
+        <p>
+          <label for="authEmail">Email</label>
+          <input id="authEmail" type="email" required autocomplete="email">
+        </p>
+        <p class="error-text" id="authError"></p>
+        <button class="btn" type="submit" id="authSubmit">Email me a sign-in code</button>
+        <p class="muted" id="authNote">No passwords here — we email you a 6-digit code and you're in. New accounts start with a 30-day free trial — no card required. Work at a nonprofit? MyCash is free for nonprofit employees.</p>
+      </div>
+      <div id="authStepCode" class="hidden">
+        <p>We sent a 6-digit code to <strong id="authCodeEmail"></strong>. It expires in 10 minutes.</p>
+        <p>
+          <label for="authCode">Sign-in code</label>
+          <input id="authCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6">
+        </p>
+        <p class="error-text" id="authCodeError"></p>
+        <button class="btn" type="submit" id="authVerifySubmit">Sign in</button>
+        <p class="muted">
+          <button class="btn secondary small" type="button" id="authResend" disabled>Resend code</button>
+          <span id="authResendNote"></span>
+        </p>
+        <p class="muted">
+          <button class="btn secondary small" type="button" id="authBack">Use a different email</button>
+        </p>
+      </div>
     </form>
   </section>
 
