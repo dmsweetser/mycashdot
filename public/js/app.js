@@ -230,6 +230,7 @@ async function loadProjection() {
     dotIdx = projRows.findIndex((r) => r.date === todayISO());
     if (dotIdx < 0) dotIdx = 0;
     dotPos = dotIdx;
+    dotDest = dotIdx;
     renderDot();
     if (data.source === 'manual' && !me.manualStartBalance && !data.rows.length) {
       showBanner($('infoBanner'), 'Set a starting balance under Accounts in the menu, or load the sample data to see MyCashDot in action.', 'ok');
@@ -271,6 +272,7 @@ let projRows = [];
 let projLow = null;
 let dotIdx = 0;
 let dotPos = 0; // fractional day position — the background pans, the dot never moves
+let dotDest = 0; // where the current glide is headed (rapid steps accumulate onto it)
 let dotAnim = null;
 let currentView = 'home';
 const VIEW_IDS = {
@@ -465,6 +467,7 @@ function renderNext7() {
 function dotGo(idx) {
   if (!projRows.length) return;
   const target = Math.min(projRows.length - 1, Math.max(0, idx));
+  dotDest = target;
   $('dotHint').classList.add('faded');
   if (dotAnim) cancelAnimationFrame(dotAnim);
   const from = dotPos;
@@ -481,8 +484,8 @@ function dotGo(idx) {
   dotAnim = requestAnimationFrame(stepFn);
 }
 
-$('dotPrev').addEventListener('click', () => dotGo(dotIdx - 1));
-$('dotNext').addEventListener('click', () => dotGo(dotIdx + 1));
+$('dotPrev').addEventListener('click', () => dotGo(dotDest - 1));
+$('dotNext').addEventListener('click', () => dotGo(dotDest + 1));
 $('dotToday').addEventListener('click', () => {
   const t = projRows.findIndex((r) => r.date === todayISO());
   if (t >= 0) dotGo(t);
@@ -493,8 +496,8 @@ document.addEventListener('keydown', (e) => {
   if (currentView !== 'home' || $('appView').classList.contains('hidden')) return;
   const tag = (e.target.tagName || '').toLowerCase();
   if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
-  if (e.key === 'ArrowLeft') dotGo(dotIdx - (e.shiftKey ? 7 : 1));
-  if (e.key === 'ArrowRight') dotGo(dotIdx + (e.shiftKey ? 7 : 1));
+  if (e.key === 'ArrowLeft') dotGo(dotDest - (e.shiftKey ? 7 : 1));
+  if (e.key === 'ArrowRight') dotGo(dotDest + (e.shiftKey ? 7 : 1));
 });
 
 /* Drag pans the BACKGROUND under the fixed dot (26 px per day, the
@@ -505,6 +508,7 @@ document.addEventListener('keydown', (e) => {
   let drag = null;
   stage.addEventListener('pointerdown', (e) => {
     if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; }
+    dotDest = Math.round(dotPos);
     drag = { x: e.clientX, y: e.clientY, pos: dotPos };
     try { stage.setPointerCapture(e.pointerId); } catch { /* older engines */ }
   });
