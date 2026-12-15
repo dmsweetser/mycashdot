@@ -6,7 +6,8 @@ control changes.
 
 ## Assets we protect
 
-- User credentials (email + password)
+- User sign-in: email addresses + one-time 6-digit login codes (MyCash
+  has no passwords — there is no password database to breach)
 - Plaid access tokens (these can read bank balances and transactions)
 - Financial data: balances, transactions, bills, projections
 - Stripe customer/subscription identifiers (never card data — see below)
@@ -16,7 +17,9 @@ control changes.
 
 | Threat | Control |
 |---|---|
-| Credential stuffing / brute force on login | bcrypt cost 12, password min length 10, strict rate limit on `/api/auth/*` (30 / 15 min / IP), generic "invalid email or password" errors |
+| Login-code guessing / brute force | 6-digit codes stored only as HMAC-SHA256 hashes keyed by a server secret (`CODE_HASH_SECRET`, falling back to `TOKEN_ENCRYPTION_KEY`); 10-minute expiry; single-use; max 5 verify attempts per code, then the code is dead; a new code supersedes earlier ones; 60-second per-email resend cooldown and 5 code requests/hour/email; stricter per-IP limiters on the code endpoints (15 requests, 30 verifies / 15 min) on top of the `/api/auth/*` limit; one generic "invalid or expired code" error for every failure |
+| Account enumeration via sign-in | `request-code` returns the identical response whether or not the email has an account (and whether or not a code was actually issued or email is configured). Accounts are created only when a code verifies |
+| Email account compromise | Email is the trust root of passwordless sign-in: whoever controls the mailbox controls the MyCash account. Mitigations on our side: short-lived single-use codes, attempt caps, and 30-day hashed sessions; users are told (Terms) to keep their email account secure. A second channel (phone/SMS codes) is planned as a future addition |
 | Stolen session cookie | Opaque 256-bit token; only its SHA-256 hash is stored; `httpOnly`, `SameSite=Lax`, `Secure` in production; 30-day expiry |
 | CSRF | Per-session synchronizer token required on every mutating API call |
 | Cross-user data access (IDOR) | Every query is scoped by `user_id`; another user's row is indistinguishable from a missing one (404). Covered in code review of `src/routes/core.js` and smoke-tested |
@@ -31,6 +34,16 @@ control changes.
 
 ## Design notes
 
+- **Passwordless by design:** sign-in is an emailed one-time code, so
+  the database holds no password hashes at all — the entire class of
+  credential-stuffing and password-reuse attacks has nothing to aim
+  at. The residual risks move to code guessing and mailbox compromise,
+  which the controls in the table above address. Login codes are
+  delivered via the Resend HTTPS API (droplet SMTP is unreliable);
+  in production a missing Resend configuration fails closed — codes
+  cannot be delivered, the endpoint still answers generically, and
+  the failure appears only in server logs. Codes are logged to the
+  console in development only, never in production.
 - **Encryption at rest:** Plaid access tokens are the only long-lived
   third-party secrets stored, and the only field-level encrypted column
   (`plaid_items.access_token_enc`). Account numbers are never stored —

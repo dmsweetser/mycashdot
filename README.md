@@ -59,7 +59,8 @@ src/
   server.js      Express app: helmet/CSP, rate limits, logging, routes
   engine.js      Pure cash-flow engine (no I/O) — heavily tested
   db.js          SQLite (better-sqlite3) schema + connection
-  auth.js        bcrypt passwords, hashed session tokens, CSRF, trial gate
+  auth.js        Passwordless email-code sign-in, hashed session tokens, CSRF, trial gate
+  mailer.js      Resend HTTPS email for sign-in codes (injectable transport)
   crypto.js      AES-256-GCM encryption for Plaid tokens
   plaid.js       Plaid Link token / exchange / sync / disconnect
   billing.js     Stripe Checkout, Billing Portal, webhook (source of truth)
@@ -77,6 +78,21 @@ test/            node:test suites
 - **Manual mode:** a user with no Plaid connection sets a starting
   balance + date and gets the full app. This is also the trial
   experience.
+- **Passwordless sign-in:** there are no passwords in MyCash — nothing
+  to forget, reuse, or breach. Signing up and logging in are the same
+  flow: enter an email, we email a 6-digit code, type it back. The
+  account (and its 30-day trial) is created the moment a code first
+  verifies for an email. Codes are stored only as HMAC-SHA256 hashes,
+  expire in 10 minutes, are single-use, allow at most 5 verify
+  attempts, and sit behind a 60-second resend cooldown, a
+  5-codes-per-hour-per-email cap, and stricter per-IP rate limits;
+  the request endpoint answers identically whether or not the email
+  has an account. Email is sent via the **Resend** HTTPS API (SMTP is
+  commonly blocked on droplets); without `RESEND_API_KEY`/`MAIL_FROM`,
+  development logs codes to the server console (never in production),
+  and production cannot deliver sign-in codes until they are set.
+  Phone (SMS) codes are a planned future addition — the code table
+  and flow are email-only for now.
 - **Trials & billing:** signup starts a 30-day local trial. Stripe
   Checkout (with a 30-day trial period) and the Billing Portal handle
   payment; **subscription state comes only from verified Stripe
@@ -120,11 +136,17 @@ with placeholders only — **never commit a real `.env`.**
 | `STRIPE_SECRET_KEY` | for billing | Stripe secret key |
 | `STRIPE_PRICE_ID` | for billing | The subscription price users check out with |
 | `STRIPE_WEBHOOK_SECRET` | for billing | Verifies webhook signatures |
+| `RESEND_API_KEY` | **in production** | Resend API key — sign-in codes are emailed, so nobody can sign in without this in production |
+| `MAIL_FROM` | **in production** | Verified sender for sign-in emails, e.g. `MyCash <no-reply@mycashdot.com>` |
+| `CODE_HASH_SECRET` | recommended | Secret for HMAC-hashing stored login codes; falls back to `TOKEN_ENCRYPTION_KEY` |
 
 Without Plaid variables the app runs in manual/demo mode and Plaid
 endpoints answer `503 plaid_not_configured`. Without Stripe variables,
 billing endpoints answer `503 billing_not_configured` and the local
-trial record governs access.
+trial record governs access. Without Resend variables, development
+prints sign-in codes to the server console so local work is possible,
+but production delivers no codes (the endpoint still answers
+generically; the failure is only in the server log).
 
 ## Local development
 
@@ -132,7 +154,7 @@ trial record governs access.
 npm install
 cp .env.example .env   # fill in what you have; empty is fine for manual mode
 npm run dev            # node --watch, http://localhost:8080
-npm test               # engine unit tests (node:test)
+npm test               # engine, login-code, and migration tests (node:test)
 ```
 
 Generate an encryption key when you need one:
@@ -182,6 +204,12 @@ The image (`node:20-slim`, multi-stage, non-root `node` user) exposes
       `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET`
 - [ ] **`TOKEN_ENCRYPTION_KEY`** generated once and stored in a
       password manager (losing it means every user reconnects their bank)
+- [ ] **Email for sign-in codes**: verify `mycashdot.com` in Resend
+      (SPF/DKIM DNS records at Namecheap), then set `RESEND_API_KEY`
+      and `MAIL_FROM` — sign-in is passwordless, so **nobody can sign
+      in until this works**. Also set `CODE_HASH_SECRET` (or rely on
+      `TOKEN_ENCRYPTION_KEY`) so stored code hashes are keyed by a
+      real secret
 - [ ] **Domain/TLS**: `mycashdot.com` DNS at the droplet + Caddy/nginx
       terminating HTTPS
 - [ ] **Reviewed legal pages**: `public/privacy.html` and
