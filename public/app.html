@@ -83,7 +83,18 @@
     <div class="view" id="viewHome">
       <div class="dot-stage" id="dotStage">
         <canvas id="dotCanvas"></canvas>
-        <div class="big-dot" id="bigDot"></div>
+        <div class="big-dot" id="bigDot" title="Tap me"></div>
+        <div class="dot-opts hidden" id="dotOpts">
+          <button class="dot-opt opt-left" id="optLow" type="button">
+            <span class="opt-label">Low point</span><span class="opt-sub" id="optLowSub"></span>
+          </button>
+          <button class="dot-opt opt-right" id="optPayday" type="button">
+            <span class="opt-label">Payday</span><span class="opt-sub" id="optPaydaySub"></span>
+          </button>
+          <button class="dot-opt opt-below" id="optAdd" type="button">
+            <span class="opt-label">+ Add one-time</span><span class="opt-sub" id="optAddSub"></span>
+          </button>
+        </div>
         <div class="dot-empty hidden" id="dotEmpty">
           <p>Your road ahead will appear here.</p>
           <p><button class="btn small" type="button" id="dotSeedBtn">Load sample data</button></p>
@@ -255,6 +266,34 @@
     <p>MyCashDot is a planning tool, not financial advice.</p>
   </footer>
 </main>
+
+<!-- Change a one-time entry -->
+<div class="modal hidden" id="adhocModal">
+  <div class="modal-card">
+    <h3>Change this one-time entry</h3>
+    <label class="occ-amount" for="adhocEditDesc">What is it?
+      <input id="adhocEditDesc" type="text">
+    </label>
+    <label class="occ-amount" for="adhocEditAmount">Amount ($)
+      <input id="adhocEditAmount" type="number" step="0.01" min="0">
+    </label>
+    <label class="occ-amount" for="adhocEditDir">Which way?
+      <select id="adhocEditDir">
+        <option value="out">Money out</option>
+        <option value="in">Money in</option>
+      </select>
+    </label>
+    <label class="occ-amount" for="adhocEditDate">Date
+      <input id="adhocEditDate" type="date">
+    </label>
+    <div class="modal-actions">
+      <button class="btn" id="adhocEditSave" type="button">Save</button>
+      <button class="btn secondary" id="adhocEditDelete" type="button">Delete it</button>
+      <button class="btn secondary" id="adhocEditCancel" type="button">Cancel</button>
+    </div>
+    <p class="error-text" id="adhocEditError"></p>
+  </div>
+</div>
 
 <!-- Change one single day of a repeating bill -->
 <div class="modal hidden" id="occModal">

@@ -199,6 +199,7 @@ function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = []
       name: entry.description,
       amount: round2(entry.amount),
       kind: 'adhoc',
+      adhocId: entry.id ?? null,
     });
   }
 

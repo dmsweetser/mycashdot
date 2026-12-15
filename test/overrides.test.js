@@ -43,6 +43,17 @@ test('engine: a one-time amount change moves only that day', () => {
   assert.equal(feb.balance, 740);
 });
 
+test('engine: one-time entries carry their id so the UI can edit them', () => {
+  const { rows } = engine.projectDaily({
+    startingBalance: 500, startDate: '2027-01-01', days: 10, bills: [],
+    adhoc: [{ id: 42, date: '2027-01-03', description: 'Gift', amount: -25 }],
+  });
+  const day = rows.find((r) => r.date === '2027-01-03');
+  assert.equal(day.due[0].kind, 'adhoc');
+  assert.equal(day.due[0].adhocId, 42);
+  assert.equal(day.balance, 475);
+});
+
 test('engine: a skipped once is listed but counts for nothing', () => {
   const overrides = new Map([['7|2027-01-10', { skipped: true }]]);
   const { rows } = engine.projectDaily({

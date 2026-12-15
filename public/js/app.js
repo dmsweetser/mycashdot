@@ -266,6 +266,14 @@ function renderDayDetail(row) {
       li.textContent = `${item.name} — ${signed ? '+' : '−'}${money(Math.abs(item.amount))}`;
       li.className = signed ? 'pos' : 'neg';
     }
+    if (item.billId || item.adhocId) {
+      li.classList.add('clickable');
+      li.title = 'Tap to change this one';
+      li.addEventListener('click', () => {
+        if (item.billId) openOccEditor(item, row.date);
+        else openAdhocEditor(item.adhocId);
+      });
+    }
     ul.appendChild(li);
   }
 }
@@ -297,6 +305,7 @@ const VIEW_IDS = {
 function showView(name) {
   if (!VIEW_IDS[name]) return;
   currentView = name;
+  if (name !== 'home') closeDotOpts();
   for (const [key, id] of Object.entries(VIEW_IDS)) {
     $(id).classList.toggle('hidden', key !== name);
   }
@@ -374,6 +383,7 @@ function renderDot() {
   $('dotToday').classList.toggle('hidden', row.date === todayISO());
   drawDotCanvas();
   renderNext7();
+  if (dotOptsOpen) refreshDotOpts();
 }
 
 /** The stage's background: one thick, smooth line — the trending
@@ -620,12 +630,16 @@ function renderNext7() {
         amt.textContent = `${signed ? '+' : '−'}${money(Math.abs(item.amount))}`;
       }
       div.append(day, name, amt);
-      if (item.billId) {
+      const open = item.billId
+        ? () => openOccEditor(item, row.date)
+        : item.adhocId
+          ? () => openAdhocEditor(item.adhocId)
+          : null;
+      if (open) {
         div.classList.add('n7-clickable');
         div.setAttribute('role', 'button');
         div.setAttribute('tabindex', '0');
         div.title = 'Tap to change this one';
-        const open = () => openOccEditor(item, row.date);
         div.addEventListener('click', open);
         div.addEventListener('keydown', (e) => {
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
@@ -639,6 +653,7 @@ function renderNext7() {
 
 /* ------- changing one single bill day: "just this once" ------- */
 let billsById = new Map();
+let adhocById = new Map();
 let occEdit = null; // { item, date } while the change-one-day card is open
 
 function openOccEditor(item, date) {
@@ -715,6 +730,54 @@ $('occSeries').addEventListener('click', async () => {
 $('occCancel').addEventListener('click', closeOccEditor);
 $('occModal').addEventListener('click', (e) => { if (e.target === $('occModal')) closeOccEditor(); });
 
+/* ------- changing a one-time entry (it is already just once) ------- */
+let adhocEditId = null;
+
+function openAdhocEditor(id) {
+  const a = adhocById.get(id);
+  if (!a) return;
+  adhocEditId = id;
+  $('adhocEditDesc').value = a.description;
+  $('adhocEditAmount').value = Math.abs(a.amount);
+  $('adhocEditDir').value = a.amount > 0 ? 'in' : 'out';
+  $('adhocEditDate').value = a.date;
+  $('adhocEditError').textContent = '';
+  $('adhocModal').classList.remove('hidden');
+}
+
+function closeAdhocEditor() {
+  $('adhocModal').classList.add('hidden');
+  adhocEditId = null;
+}
+
+$('adhocEditSave').addEventListener('click', async () => {
+  const desc = $('adhocEditDesc').value.trim();
+  const amt = Number($('adhocEditAmount').value);
+  const date = $('adhocEditDate').value;
+  if (!desc) { $('adhocEditError').textContent = 'Give it a name.'; return; }
+  if (!Number.isFinite(amt) || amt <= 0) { $('adhocEditError').textContent = 'Type an amount bigger than 0.'; return; }
+  if (!date) { $('adhocEditError').textContent = 'Pick a date.'; return; }
+  try {
+    await api(`/api/adhoc/${adhocEditId}`, {
+      method: 'PUT',
+      body: { date, description: desc, amount: amt * ($('adhocEditDir').value === 'in' ? 1 : -1) },
+    });
+    closeAdhocEditor();
+    await Promise.all([loadAdhoc(), loadProjection()]);
+  } catch (err) { $('adhocEditError').textContent = err.message; }
+});
+$('adhocEditDelete').addEventListener('click', async () => {
+  const a = adhocById.get(adhocEditId);
+  if (!confirm(`Delete "${a ? a.description : 'this entry'}"?`)) return;
+  try {
+    await api(`/api/adhoc/${adhocEditId}`, { method: 'DELETE' });
+    closeAdhocEditor();
+    await Promise.all([loadAdhoc(), loadProjection()]);
+  } catch (err) { $('adhocEditError').textContent = err.message; }
+});
+$('adhocEditCancel').addEventListener('click', closeAdhocEditor);
+$('adhocModal').addEventListener('click', (e) => { if (e.target === $('adhocModal')) closeAdhocEditor(); });
+
 function dotGo(idx) {
   if (!projRows.length) return;
   const target = Math.min(projRows.length - 1, Math.max(0, idx));
@@ -749,7 +812,129 @@ document.addEventListener('keydown', (e) => {
   if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
   if (e.key === 'ArrowLeft') dotGo(dotDest - (e.shiftKey ? 7 : 1));
   if (e.key === 'ArrowRight') dotGo(dotDest + (e.shiftKey ? 7 : 1));
+  if (e.key === 'Escape') closeDotOpts();
 });
+
+/* ------- tap the dot: options appear around it — Low point on the
+   left, Payday on the right, Add one-time below. Tap one, or drag
+   the dot itself onto one. A drag that misses springs the dot home
+   and leaves the options open for another try. ------- */
+let dotOptsOpen = false;
+
+function lowIndex() {
+  return projLow ? projRows.findIndex((r) => r.date === projLow.date) : -1;
+}
+function paydayIndex() {
+  if (!projRows.length) return -1;
+  const from = Math.max(lowIndex(), dotIdx);
+  for (let i = from + 1; i < projRows.length; i++) {
+    if (projRows[i].incomeIn > 0) return i;
+  }
+  return -1;
+}
+function refreshDotOpts() {
+  if (!projRows.length) return;
+  const li = lowIndex();
+  const pi = paydayIndex();
+  $('optLowSub').textContent = li >= 0 ? shortDay(projRows[li].date) : '';
+  $('optPaydaySub').textContent = pi >= 0 ? shortDay(projRows[pi].date) : 'none ahead';
+  $('optAddSub').textContent = `on ${shortDay(projRows[dotIdx].date)}`;
+  $('optLow').classList.toggle('here', li < 0 || li === dotIdx);
+  $('optPayday').classList.toggle('here', pi < 0 || pi === dotIdx);
+}
+function openDotOpts() {
+  if (!projRows.length) return;
+  refreshDotOpts();
+  $('dotOpts').classList.remove('hidden');
+  dotOptsOpen = true;
+}
+function closeDotOpts() {
+  $('dotOpts').classList.add('hidden');
+  dotOptsOpen = false;
+  markHot(null);
+}
+function markHot(name) {
+  $('optLow').classList.toggle('hot', name === 'low');
+  $('optPayday').classList.toggle('hot', name === 'payday');
+  $('optAdd').classList.toggle('hot', name === 'add');
+}
+function chipAt(x, y) {
+  const hits = [['low', $('optLow')], ['payday', $('optPayday')], ['add', $('optAdd')]];
+  for (const [name, el] of hits) {
+    if (el.classList.contains('here')) continue;
+    const r = el.getBoundingClientRect();
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return name;
+  }
+  return null;
+}
+function dotOptGo(idx) {
+  closeDotOpts();
+  if (idx >= 0) dotGo(idx);
+}
+function dotOptAdd() {
+  closeDotOpts();
+  const row = projRows[dotIdx];
+  if (!row) return;
+  $('adhocDate').value = row.date;
+  $('adhocDesc').value = '';
+  $('adhocAmount').value = '';
+  $('adhocDir').value = 'out';
+  showView('adhoc');
+  $('adhocDesc').focus();
+}
+$('optLow').addEventListener('click', () => dotOptGo(lowIndex()));
+$('optPayday').addEventListener('click', () => dotOptGo(paydayIndex()));
+$('optAdd').addEventListener('click', dotOptAdd);
+
+(function initDotGestures() {
+  const dot = $('bigDot');
+  let g = null;
+  dot.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    if (dotIntro) { dotIntro = null; dot.classList.remove('forming'); drawDotCanvas(); }
+    g = { x: e.clientX, y: e.clientY, t: performance.now(), dragging: false, hot: null };
+    try { dot.setPointerCapture(e.pointerId); } catch { /* older engines */ }
+  });
+  dot.addEventListener('pointermove', (e) => {
+    if (!g) return;
+    const dx = e.clientX - g.x;
+    const dy = e.clientY - g.y;
+    if (!g.dragging && Math.hypot(dx, dy) > 9) {
+      g.dragging = true;
+      dot.classList.add('dragging');
+      if (!dotOptsOpen) openDotOpts();
+    }
+    if (g.dragging) {
+      dot.style.transform = `translate(${dx}px, ${dy}px)`;
+      g.hot = chipAt(e.clientX, e.clientY);
+      markHot(g.hot);
+    }
+  });
+  dot.addEventListener('pointerup', () => {
+    if (!g) return;
+    const wasDrag = g.dragging;
+    const hot = g.hot;
+    const tapMs = performance.now() - g.t;
+    g = null;
+    dot.classList.remove('dragging');
+    dot.style.transform = '';
+    markHot(null);
+    if (wasDrag) {
+      if (hot === 'low') dotOptGo(lowIndex());
+      else if (hot === 'payday') dotOptGo(paydayIndex());
+      else if (hot === 'add') dotOptAdd();
+    } else if (tapMs < 500) {
+      if (dotOptsOpen) closeDotOpts();
+      else openDotOpts();
+    }
+  });
+  dot.addEventListener('pointercancel', () => {
+    g = null;
+    dot.classList.remove('dragging');
+    dot.style.transform = '';
+    markHot(null);
+  });
+})();
 
 /* Drag pans the BACKGROUND under the fixed dot (26 px per day, the
    dominant axis wins — drag left or up to go forward). Releasing
@@ -758,8 +943,10 @@ document.addEventListener('keydown', (e) => {
   const stage = $('dotStage');
   let drag = null;
   stage.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.dot-opt')) return; // option taps are taps, not pans
     if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; }
     if (dotIntro) { dotIntro = null; $('bigDot').classList.remove('forming'); drawDotCanvas(); }
+    closeDotOpts();
     dotDest = Math.round(dotPos);
     drag = { x: e.clientX, y: e.clientY, pos: dotPos };
     try { stage.setPointerCapture(e.pointerId); } catch { /* older engines */ }
@@ -871,6 +1058,7 @@ $('billForm').addEventListener('submit', async (e) => {
 
 async function loadAdhoc() {
   const { adhoc } = await api('/api/adhoc');
+  adhocById = new Map(adhoc.map((a) => [a.id, a]));
   const body = $('adhocBody');
   body.innerHTML = '';
   const recent = [...adhoc].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 25);
@@ -882,6 +1070,9 @@ async function loadAdhoc() {
     amt.className = `num ${a.amount > 0 ? 'pos' : 'neg'}`;
     amt.textContent = `${a.amount > 0 ? '+' : '−'}${money(Math.abs(a.amount))}`;
     const td = document.createElement('td');
+    const edit = document.createElement('button');
+    edit.className = 'link-btn'; edit.textContent = 'Edit';
+    edit.addEventListener('click', () => openAdhocEditor(a.id));
     const del = document.createElement('button');
     del.className = 'link-btn danger'; del.textContent = 'Delete';
     del.addEventListener('click', async () => {
@@ -889,7 +1080,7 @@ async function loadAdhoc() {
       await api(`/api/adhoc/${a.id}`, { method: 'DELETE' });
       await Promise.all([loadAdhoc(), loadProjection()]);
     });
-    td.appendChild(del);
+    td.append(edit, document.createTextNode(' '), del);
     tr.append(d, desc, amt, td);
     body.appendChild(tr);
   }
