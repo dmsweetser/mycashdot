@@ -1,0 +1,183 @@
+'use strict';
+
+const express = require('express');
+const Stripe = require('stripe');
+const { getDb } = require('./db');
+const auth = require('./auth');
+
+/**
+ * Stripe billing. Card data never touches this server — checkout and the
+ * billing portal are hosted by Stripe. Subscription state is derived
+ * ONLY from verified webhooks, never from the checkout success redirect.
+ *
+ * If Stripe env vars are unset, billing endpoints answer 503 and the app
+ * runs on the local trial record alone.
+ */
+
+function billingConfigured() {
+  return Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_PRICE_ID);
+}
+
+let stripeClient = null;
+function stripe() {
+  if (!process.env.STRIPE_SECRET_KEY) return null;
+  if (!stripeClient) stripeClient = new Stripe(process.env.STRIPE_SECRET_KEY);
+  return stripeClient;
+}
+
+function baseUrl() {
+  return (process.env.APP_BASE_URL || 'http://localhost:8080').replace(/\/$/, '');
+}
+
+function requireBilling(req, res, next) {
+  if (!billingConfigured()) return res.status(503).json({ error: 'billing_not_configured' });
+  next();
+}
+
+async function ensureCustomer(user) {
+  const s = stripe();
+  if (user.stripe_customer_id) return user.stripe_customer_id;
+  const customer = await s.customers.create({ email: user.email, metadata: { user_id: String(user.id) } });
+  getDb().prepare('UPDATE users SET stripe_customer_id = ? WHERE id = ?').run(customer.id, user.id);
+  return customer.id;
+}
+
+const router = express.Router();
+router.use(auth.requireAuth, auth.requireCsrf);
+
+router.get('/status', (req, res) => {
+  res.json({
+    configured: billingConfigured(),
+    subscriptionStatus: req.user.subscription_status,
+    trialEndsAt: req.user.trial_ends_at,
+  });
+});
+
+router.post('/checkout', requireBilling, async (req, res, next) => {
+  try {
+    const s = stripe();
+    const customerId = await ensureCustomer(req.user);
+    const session = await s.checkout.sessions.create({
+      mode: 'subscription',
+      customer: customerId,
+      line_items: [{ price: process.env.STRIPE_PRICE_ID, quantity: 1 }],
+      subscription_data: { trial_period_days: 30 },
+      success_url: `${baseUrl()}/app?billing=success`,
+      cancel_url: `${baseUrl()}/app?billing=cancelled`,
+    });
+    res.json({ url: session.url });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/portal', requireBilling, async (req, res, next) => {
+  try {
+    if (!req.user.stripe_customer_id) {
+      return res.status(400).json({ error: 'no_customer', message: 'Subscribe first, then manage billing here.' });
+    }
+    const s = stripe();
+    const session = await s.billingPortal.sessions.create({
+      customer: req.user.stripe_customer_id,
+      return_url: `${baseUrl()}/app`,
+    });
+    res.json({ url: session.url });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/* ------------------------------ webhooks ------------------------------ */
+
+function mapStripeStatus(status) {
+  switch (status) {
+    case 'trialing': return 'trialing';
+    case 'active': return 'active';
+    case 'past_due':
+    case 'unpaid': return 'past_due';
+    case 'canceled':
+    case 'incomplete_expired': return 'canceled';
+    default: return 'none';
+  }
+}
+
+function userByCustomer(customerId) {
+  return getDb().prepare('SELECT * FROM users WHERE stripe_customer_id = ?').get(customerId);
+}
+
+function applySubscription(sub) {
+  const user = userByCustomer(sub.customer);
+  if (!user) return;
+  getDb()
+    .prepare('UPDATE users SET stripe_subscription_id = ?, subscription_status = ?, trial_ends_at = ? WHERE id = ?')
+    .run(
+      sub.id,
+      mapStripeStatus(sub.status),
+      sub.trial_end ? new Date(sub.trial_end * 1000).toISOString() : user.trial_ends_at,
+      user.id
+    );
+}
+
+/** Mounted in server.js with express.raw() BEFORE the JSON parser. */
+async function webhookHandler(req, res) {
+  const s = stripe();
+  if (!s || !process.env.STRIPE_WEBHOOK_SECRET) {
+    return res.status(503).json({ error: 'billing_not_configured' });
+  }
+  let event;
+  try {
+    event = s.webhooks.constructEvent(req.body, req.get('stripe-signature'), process.env.STRIPE_WEBHOOK_SECRET);
+  } catch {
+    return res.status(400).json({ error: 'invalid_signature' });
+  }
+
+  try {
+    switch (event.type) {
+      case 'customer.subscription.created':
+      case 'customer.subscription.updated':
+        applySubscription(event.data.object);
+        break;
+      case 'customer.subscription.deleted': {
+        const sub = event.data.object;
+        const user = userByCustomer(sub.customer);
+        if (user) {
+          getDb()
+            .prepare("UPDATE users SET subscription_status = 'canceled', stripe_subscription_id = NULL WHERE id = ?")
+            .run(user.id);
+        }
+        break;
+      }
+      case 'invoice.payment_failed': {
+        const user = userByCustomer(event.data.object.customer);
+        if (user) {
+          getDb()
+            .prepare("UPDATE users SET subscription_status = 'past_due' WHERE id = ?")
+            .run(user.id);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  } catch (err) {
+    console.error(`stripe webhook handling failed for ${event.type}: ${err.message}`);
+    return res.status(500).json({ error: 'webhook_handling_failed' });
+  }
+  res.json({ received: true });
+}
+
+/** Best-effort cancellation of every subscription a user owns (account deletion). */
+async function cancelAllSubscriptionsForUser(user) {
+  const s = stripe();
+  if (!s || !user.stripe_customer_id) return;
+  try {
+    const subs = await s.subscriptions.list({ customer: user.stripe_customer_id, status: 'all', limit: 100 });
+    for (const sub of subs.data) {
+      if (sub.status !== 'canceled' && sub.status !== 'incomplete_expired') {
+        try { await s.subscriptions.cancel(sub.id); } catch { /* best effort */ }
+      }
+    }
+  } catch { /* best effort */ }
+}
+
+module.exports = { router, webhookHandler, billingConfigured, cancelAllSubscriptionsForUser };
