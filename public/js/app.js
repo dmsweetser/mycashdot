@@ -853,10 +853,15 @@ $('optAdd').addEventListener('click', dotOptAdd);
 
 /** The dot's vertical offset (px) when it rides the line at the
     fractional day `frac`, in the stage's current frame — the same
-    math the canvas draws with, so the dot stays glued to the line. */
+    math the canvas draws with (dotScale's range over the stage
+    height), so the dot stays glued to the line. */
 function dotLineY(frac) {
   if (!projRows.length) return 0;
-  const { pxPer } = dotScale();
+  const stage = $('dotStage');
+  const H = stage ? stage.clientHeight : 0;
+  if (!H) return 0;
+  const { lo, hi } = dotScale();
+  const pxPer = (H - 56) / (hi - lo);
   const balAt = (x) => {
     const c = Math.max(0, Math.min(projRows.length - 1, x));
     const a = Math.floor(c);
@@ -864,6 +869,24 @@ function dotLineY(frac) {
     return projRows[a].balance + (projRows[b].balance - projRows[a].balance) * (c - a);
   };
   return (balAt(dotPos) - balAt(frac)) * pxPer;
+}
+
+/** While the dot is being dragged, the world stays anchored — so
+    the readouts are updated for the day under the dot directly
+    (renderDot would re-derive the day from the world position). */
+function renderDotPreview(preview) {
+  const row = projRows[preview];
+  if (!row) return;
+  $('dotDate').textContent = prettyDate(row.date) + (row.date === todayISO() ? ' (today)' : '');
+  $('statBalance').textContent = money(row.balance);
+  const below = row.balance < cashThreshold;
+  $('statBalance').classList.toggle('below', below);
+  $('bigDot').classList.toggle('warn', below);
+  $('dotToday').classList.toggle('hidden', row.date === todayISO());
+  const saved = dotIdx;
+  dotIdx = preview;
+  renderNext7();
+  dotIdx = saved;
 }
 
 (function initDotGestures() {
@@ -874,7 +897,7 @@ function dotLineY(frac) {
     if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; }
     if (dotIntro) { dotIntro = null; dot.classList.remove('forming'); drawDotCanvas(); }
     dotDest = Math.round(dotPos);
-    g = { x: e.clientX, startIdx: dotIdx, dragging: false, t: performance.now() };
+    g = { x: e.clientX, startIdx: dotIdx, preview: dotIdx, dragging: false, t: performance.now() };
     try { dot.setPointerCapture(e.pointerId); } catch { /* older engines */ }
   });
   dot.addEventListener('pointermove', (e) => {
@@ -891,23 +914,24 @@ function dotLineY(frac) {
       const frac = g.startIdx + dx / PX_PER_DAY;
       dot.style.transform = `translate(${dx}px, ${dotLineY(frac)}px)`;
       const preview = Math.max(0, Math.min(projRows.length - 1, Math.round(frac)));
-      if (preview !== dotIdx) {
-        dotIdx = preview;
-        renderDot();
+      if (preview !== g.preview) {
+        g.preview = preview;
+        renderDotPreview(preview);
       }
     }
   });
-  const settle = () => {
+  const settle = (target) => {
     dot.classList.remove('dragging');
     dot.style.transform = ''; // the CSS transition carries it home
-    dotGo(dotIdx); // the world glides to the snapped day
+    dotGo(target); // the world glides to the snapped day
   };
   dot.addEventListener('pointerup', () => {
     if (!g) return;
     const wasDrag = g.dragging;
+    const target = g.preview;
     const tapMs = performance.now() - g.t;
     g = null;
-    if (wasDrag) settle();
+    if (wasDrag) settle(target);
     else if (tapMs < 500) {
       if (dotOptsOpen) closeDotOpts();
       else openDotOpts();
@@ -916,8 +940,9 @@ function dotLineY(frac) {
   dot.addEventListener('pointercancel', () => {
     if (!g) return;
     const wasDrag = g.dragging;
+    const target = g.preview;
     g = null;
-    if (wasDrag) settle();
+    if (wasDrag) settle(target);
     else { dot.classList.remove('dragging'); dot.style.transform = ''; }
   });
 })();
