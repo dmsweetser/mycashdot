@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy — MyCash</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div class="legal">
+    <div class="draft-banner">DRAFT — pending owner review</div>
+    <h1>Privacy Policy</h1>
+    <p class="muted">This is a plain-language draft of what MyCash stores and why. It will be replaced by a reviewed policy before public launch.</p>
+
+    <h2>What we store</h2>
+    <ul>
+      <li><strong>Account:</strong> your email address and a bcrypt-hashed password. We never store your password in plain text.</li>
+      <li><strong>Your cash-flow data:</strong> the bills, income, and one-off entries you create, and the starting balance you enter.</li>
+      <li><strong>If you connect a bank:</strong> a Plaid access token (encrypted at rest with AES-256-GCM), your institution's name, account names, account masks (last digits only), balances, and transactions Plaid returns. We never see or store your bank username or password — you enter those with Plaid and your bank directly. We never store full account or card numbers.</li>
+      <li><strong>If you subscribe:</strong> Stripe holds your payment details. We store your Stripe customer/subscription identifiers and subscription status only.</li>
+    </ul>
+
+    <h2>Why</h2>
+    <p>Solely to run the service: projecting your cash flow, showing your balances, and billing your subscription. We do not sell personal data, and we do not use your financial data for advertising.</p>
+
+    <h2>Sessions and cookies</h2>
+    <p>One strictly-necessary session cookie keeps you signed in. No tracking or advertising cookies.</p>
+
+    <h2>Deletion</h2>
+    <p>You can delete your account at any time from inside the app. Deletion disconnects your bank at Plaid, cancels your Stripe subscription, and permanently deletes your account and all associated data from our database.</p>
+
+    <h2>Contact</h2>
+    <p>Questions about your data: privacy@mycashdot.com (placeholder — to be confirmed by the owner).</p>
+
+    <p><a href="/">Back to MyCash</a></p>
+  </div>
+</body>
+</html>
