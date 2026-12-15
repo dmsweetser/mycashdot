@@ -31,6 +31,15 @@ app.use((req, res, next) => {
   next();
 });
 
+/* upgrade-insecure-requests (a helmet CSP default) tells browsers to
+   rewrite every request to HTTPS. That is right when the app is served
+   over HTTPS — and fatal when it is not (e.g. an HTTP try-out
+   deployment): the browser upgrades the stylesheet, the scripts, and
+   even form posts to an HTTPS port nothing listens on, leaving the
+   site unstyled and its forms dead. Keep the directive only when the
+   public base URL is HTTPS. */
+const servedOverHttps = (process.env.APP_BASE_URL || '').startsWith('https://');
+
 app.use(
   helmet({
     contentSecurityPolicy: {
@@ -41,6 +50,7 @@ app.use(
         connectSrc: ["'self'", 'https://cdn.plaid.com', 'https://*.plaid.com'],
         styleSrc: ["'self'"],
         imgSrc: ["'self'", 'data:'],
+        ...(servedOverHttps ? {} : { upgradeInsecureRequests: null }),
       },
     },
   })
