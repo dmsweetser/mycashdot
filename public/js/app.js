@@ -289,6 +289,7 @@ let projLow = null;
 let dotIdx = 0;
 let dotPos = 0; // fractional day position — the background pans, the dot never moves
 let dotDest = 0; // where the current glide is headed (rapid steps accumulate onto it)
+const PX_PER_DAY = 26; // stage pixels per day — the dot-drag and the canvas share this
 let dotAnim = null;
 let cashThreshold = 500; // below this much cash, the line turns red (user setting)
 let currentView = 'home';
