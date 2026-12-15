@@ -324,6 +324,38 @@ router.post('/demo/seed', auth.requireAuth, auth.requireWriteAccess, (req, res) 
 });
 
 /* ------------------------------------------------------------------ */
+/* Nonprofit declaration — MyCash is free for nonprofit workers.       */
+/* Self-declared and attestation-based: the user names their           */
+/* organization and we store it with the declaration time; no          */
+/* verification is performed for now. These routes are intentionally   */
+/* NOT behind requireWriteAccess — declaring is how a lapsed user      */
+/* regains full access. Declaring never touches any Stripe             */
+/* subscription the user may also have (they can cancel it themselves  */
+/* via the billing portal).                                            */
+/* ------------------------------------------------------------------ */
+
+router.post('/account/nonprofit', auth.requireAuth, (req, res) => {
+  const org = typeof req.body?.organization === 'string' ? req.body.organization.trim() : '';
+  if (org.length < 2 || org.length > 120) {
+    return res.status(400).json({
+      error: 'validation',
+      message: 'Please name the nonprofit you work for (2–120 characters).',
+    });
+  }
+  getDb()
+    .prepare('UPDATE users SET nonprofit_org = ?, nonprofit_declared_at = ? WHERE id = ?')
+    .run(org, new Date().toISOString(), req.user.id);
+  res.json({ user: auth.publicUser(auth.getUserById(req.user.id)) });
+});
+
+router.post('/account/nonprofit/remove', auth.requireAuth, (req, res) => {
+  getDb()
+    .prepare('UPDATE users SET nonprofit_org = NULL, nonprofit_declared_at = NULL WHERE id = ?')
+    .run(req.user.id);
+  res.json({ user: auth.publicUser(auth.getUserById(req.user.id)) });
+});
+
+/* ------------------------------------------------------------------ */
 /* Account deletion — removes Plaid items and any Stripe subscription  */
 /* through the integration modules (best effort), then deletes every   */
 /* local row via ON DELETE CASCADE. Always available, even read-only.   */

@@ -124,8 +124,16 @@ function requireAuth(req, res, next) {
  * subscription. Lapsed/canceled/past_due accounts stay read-only (all GETs
  * keep working). Billing and account-deletion routes are exempt and do not
  * use this middleware.
+ *
+ * Nonprofit exception (Daniel's policy): a user who has declared that
+ * they work at a nonprofit (users.nonprofit_org set) gets full access,
+ * free, regardless of subscription status. Declaration is
+ * ATTESTATION-BASED for now — the user states their organization and we
+ * take their word for it; no verification is performed. If verification
+ * is ever required, this is the single place the gate would change.
  */
 function requireWriteAccess(req, res, next) {
+  if (req.user && req.user.nonprofit_org) return next();
   const status = req.user && req.user.subscription_status;
   if (status === 'trialing' || status === 'active') return next();
   return res.status(402).json({
@@ -163,6 +171,8 @@ function publicUser(user) {
     trialEndsAt: user.trial_ends_at,
     trialDaysLeft,
     hasStripeCustomer: Boolean(user.stripe_customer_id),
+    nonprofitOrg: user.nonprofit_org || null,
+    nonprofitDeclaredAt: user.nonprofit_declared_at || null,
     manualStartBalance: user.manual_start_balance,
     manualStartDate: user.manual_start_date,
   };

@@ -14,7 +14,7 @@
 
     <h2>What we store</h2>
     <ul>
-      <li><strong>Account:</strong> your email address and a bcrypt-hashed password. We never store your password in plain text.</li>
+      <li><strong>Account:</strong> your email address and a bcrypt-hashed password. We never store your password in plain text. If you tell us you work at a nonprofit, we also store the organization name you provide (and when you told us) as part of your account, so we can keep your access free.</li>
       <li><strong>Your cash-flow data:</strong> the bills, income, and one-off entries you create, and the starting balance you enter.</li>
       <li><strong>If you connect a bank:</strong> a Plaid access token (encrypted at rest with AES-256-GCM), your institution's name, account names, account masks (last digits only), balances, and transactions Plaid returns. We never see or store your bank username or password — you enter those with Plaid and your bank directly. We never store full account or card numbers.</li>
       <li><strong>If you subscribe:</strong> Stripe holds your payment details. We store your Stripe customer/subscription identifiers and subscription status only.</li>

@@ -43,7 +43,7 @@
       </p>
       <p class="error-text" id="authError"></p>
       <button class="btn" type="submit" id="authSubmit">Log in</button>
-      <p class="muted" id="authNote">New accounts start with a 30-day free trial — no card required.</p>
+      <p class="muted" id="authNote">New accounts start with a 30-day free trial — no card required. Work at a nonprofit? MyCash is free for nonprofit employees.</p>
     </form>
   </section>
 
@@ -155,6 +155,22 @@
         <button class="btn small hidden" id="subscribeBtn">Subscribe</button>
         <button class="btn secondary small hidden" id="portalBtn">Manage billing</button>
       </p>
+      <h3>Work at a nonprofit?</h3>
+      <div id="nonprofitDeclare">
+        <p class="muted">MyCash is <strong>free for nonprofit employees</strong> — full access, no subscription. Tell us where you work and you're in.</p>
+        <form class="grid" id="nonprofitForm">
+          <div>
+            <label for="nonprofitOrg">Organization name</label>
+            <input id="nonprofitOrg" maxlength="120" required placeholder="e.g. Grace Church">
+          </div>
+          <div><button class="btn small" type="submit">I work at a nonprofit</button></div>
+        </form>
+      </div>
+      <div id="nonprofitActive" class="hidden">
+        <p><strong id="nonprofitOrgName"></strong> — Nonprofit access: <strong>free</strong>, full access, no subscription needed.</p>
+        <p class="muted hidden" id="nonprofitStripeNote">You also have a Stripe subscription on file. Nonprofit access keeps MyCash free either way — if you'd like to stop paying, you can cancel it under Manage billing above.</p>
+        <p><button class="btn secondary small" id="nonprofitRemoveBtn" type="button">Remove nonprofit access</button></p>
+      </div>
     </div>
 
     <div class="panel">

@@ -82,6 +82,21 @@ test/            node:test suites
   payment; **subscription state comes only from verified Stripe
   webhooks**. When a trial lapses with no subscription, the account
   becomes read-only — data stays viewable, edits stop.
+- **Free for nonprofit workers:** anyone who works at a nonprofit gets
+  MyCash free — full access, no Stripe subscription. It works by
+  **self-declaration**: in the Billing panel the user names their
+  organization (`POST /api/account/nonprofit`), and we store the org
+  name and declaration timestamp on the account
+  (`users.nonprofit_org`, `users.nonprofit_declared_at`). The
+  subscription gate (`requireWriteAccess` in `src/auth.js`) treats a
+  declared user as fully subscribed. Declaration is
+  **attestation-based (honor system) for now** — no verification is
+  performed; the gate is the single place to tighten if that changes.
+  Declaring does **not** cancel an existing Stripe subscription; the
+  billing panel tells the user they can cancel it via the billing
+  portal if they wish. Users can remove the declaration
+  (`POST /api/account/nonprofit/remove`), after which normal
+  trial/subscription rules apply again.
 - **Security:** see [SECURITY.md](SECURITY.md). Short version: bank
   credentials only ever go to Plaid, card data only to Stripe, Plaid
   tokens are AES-256-GCM encrypted at rest, sessions are hashed opaque

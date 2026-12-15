@@ -19,7 +19,26 @@ function getDb() {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.exec(SCHEMA);
+  migrate(db);
   return db;
+}
+
+/**
+ * Idempotent in-place migrations for databases created before a column
+ * existed. CREATE TABLE IF NOT EXISTS never alters an existing table,
+ * so additive columns are applied here by checking PRAGMA table_info
+ * and ALTERing only what's missing. Safe to run on every boot.
+ */
+function migrate(db) {
+  const userCols = db.pragma('table_info(users)').map((c) => c.name);
+  // Nonprofit free access (Dec 2026): self-declared organization name +
+  // when it was declared. See the gate in src/auth.js.
+  if (!userCols.includes('nonprofit_org')) {
+    db.exec('ALTER TABLE users ADD COLUMN nonprofit_org TEXT');
+  }
+  if (!userCols.includes('nonprofit_declared_at')) {
+    db.exec('ALTER TABLE users ADD COLUMN nonprofit_declared_at TEXT');
+  }
 }
 
 const SCHEMA = `
@@ -33,6 +52,11 @@ CREATE TABLE IF NOT EXISTS users (
   subscription_status TEXT NOT NULL DEFAULT 'none'
     CHECK (subscription_status IN ('trialing','active','past_due','canceled','none')),
   trial_ends_at TEXT,
+  -- Nonprofit free access: the organization the user declared they work
+  -- for, and when. NULL = not declared. Declaration is attestation-based
+  -- (honor system) for now; see src/auth.js requireWriteAccess.
+  nonprofit_org TEXT,
+  nonprofit_declared_at TEXT,
   -- Manual mode: a user with no Plaid connection projects from this start.
   manual_start_balance REAL,
   manual_start_date TEXT

@@ -104,7 +104,10 @@ async function enterApp() {
 
 function renderSubscriptionBanner() {
   const el = $('subBanner');
-  if (me.subscriptionStatus === 'trialing') {
+  if (me.nonprofitOrg) {
+    // Nonprofit access is free and full — no trial/subscription banners.
+    hideBanner(el);
+  } else if (me.subscriptionStatus === 'trialing') {
     showBanner(el, `Free trial: ${me.trialDaysLeft} day${me.trialDaysLeft === 1 ? '' : 's'} left (ends ${prettyDate(me.trialEndsAt)}).`, '');
   } else if (me.subscriptionStatus === 'active') {
     hideBanner(el);
@@ -374,8 +377,20 @@ $('manualForm').addEventListener('submit', async (e) => {
 async function loadBilling() {
   const status = await api('/api/billing/status').catch(() => ({ configured: false }));
   const el = $('billingStatus');
-  $('subscribeBtn').classList.toggle('hidden', !status.configured || me.subscriptionStatus === 'active');
+  const nonprofit = Boolean(me.nonprofitOrg);
+  // Declared nonprofit users never see the Subscribe CTA (access is
+  // free); Manage billing stays available if they have a Stripe
+  // customer, so they can cancel a subscription they no longer need.
+  $('subscribeBtn').classList.toggle('hidden', nonprofit || !status.configured || me.subscriptionStatus === 'active');
   $('portalBtn').classList.toggle('hidden', !status.configured || !me.hasStripeCustomer);
+  $('nonprofitDeclare').classList.toggle('hidden', nonprofit);
+  $('nonprofitActive').classList.toggle('hidden', !nonprofit);
+  if (nonprofit) {
+    $('nonprofitOrgName').textContent = me.nonprofitOrg;
+    $('nonprofitStripeNote').classList.toggle('hidden', !me.hasStripeCustomer);
+    el.textContent = 'Nonprofit access — free. No subscription needed.';
+    return;
+  }
   if (!status.configured) {
     el.textContent = me.subscriptionStatus === 'trialing'
       ? `Billing is not configured on this server yet; your local free trial runs until ${prettyDate(me.trialEndsAt)}.`
@@ -388,6 +403,31 @@ async function loadBilling() {
     el.textContent = `Subscription status: ${me.subscriptionStatus}. Subscribe to restore editing.`;
   }
 }
+
+$('nonprofitForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const data = await api('/api/account/nonprofit', {
+      method: 'POST',
+      body: { organization: $('nonprofitOrg').value },
+    });
+    me = data.user;
+    renderSubscriptionBanner();
+    await loadBilling();
+    showBanner($('infoBanner'), `Nonprofit access is on for ${me.nonprofitOrg} — full access, free. Thank you for the work you do.`, 'ok');
+  } catch (err) { alert(err.message); }
+});
+
+$('nonprofitRemoveBtn').addEventListener('click', async () => {
+  if (!confirm('Remove nonprofit access? If your trial has ended and you have no subscription, MyCash becomes read-only again.')) return;
+  try {
+    const data = await api('/api/account/nonprofit/remove', { method: 'POST' });
+    me = data.user;
+    $('nonprofitOrg').value = '';
+    renderSubscriptionBanner();
+    await loadBilling();
+  } catch (err) { alert(err.message); }
+});
 
 $('subscribeBtn').addEventListener('click', async () => {
   try {
