@@ -66,17 +66,12 @@ class CashTimeline {
     this.byDate = new Map(this.rows.map((r, i) => [r.date, i]));
     this.lowPoint = lowPoint;
     this.todayISO = todayISO;
-    let min = Infinity;
-    let max = -Infinity;
-    for (const r of this.rows) {
-      if (r.balance < min) min = r.balance;
-      if (r.balance > max) max = r.balance;
-    }
-    if (!Number.isFinite(min)) { min = 0; max = 1; }
-    if (max - min < 100) { max += 50; min -= 50; }
-    const pad = (max - min) * 0.15;
-    this.minBal = min - pad;
-    this.maxBal = max + pad;
+    /* Scale defaults until the first draw fits it to the visible
+       window (see _fitScale). Fitting to ALL rows flattened the line:
+       balances months away (paychecks accumulating) stretched the
+       scale until the weeks on screen were a sliver at the edge. */
+    this.minBal = 0;
+    this.maxBal = 1;
     const target = centerDate || todayISO;
     this.centerPos = target && this.byDate.has(target) ? this.byDate.get(target) : 0;
     this._emit();
@@ -229,6 +224,36 @@ class CashTimeline {
     return this.vertical ? [crossPx, m] : [m, crossPx];
   }
 
+  /** Fit the balance scale to the days currently in view (plus a few
+     days of margin, and the low point when it is on screen), so the
+     line fills the chart. Recomputed on every draw — panning and
+     zooming re-fit around the visible window. */
+  _fitScale() {
+    if (!this.rows.length) return;
+    const half = this._mainLen() / 2 / this.pxPerDay;
+    const i0 = Math.max(0, Math.floor(this.centerPos - half) - 3);
+    const i1 = Math.min(this.rows.length - 1, Math.ceil(this.centerPos + half) + 3);
+    let min = Infinity;
+    let max = -Infinity;
+    for (let i = i0; i <= i1; i++) {
+      const b = this.rows[i].balance;
+      if (b < min) min = b;
+      if (b > max) max = b;
+    }
+    if (this.lowPoint && this.lowPoint.date) {
+      const li = this.byDate.get(this.lowPoint.date);
+      if (li !== undefined && li >= i0 && li <= i1) {
+        if (this.lowPoint.amount < min) min = this.lowPoint.amount;
+        if (this.lowPoint.amount > max) max = this.lowPoint.amount;
+      }
+    }
+    if (!Number.isFinite(min)) { min = 0; max = 1; }
+    if (max - min < 100) { max += 50; min -= 50; }
+    const pad = (max - min) * 0.15;
+    this.minBal = min - pad;
+    this.maxBal = max + pad;
+  }
+
   _balanceAt(pos) {
     if (!this.rows.length) return 0;
     const lo = Math.floor(pos);
@@ -258,6 +283,7 @@ class CashTimeline {
       ctx.fillText('No projection yet — add bills or load the sample data.', w / 2, h / 2);
       return;
     }
+    this._fitScale();
 
     const V = this.vertical;
     const mainLen = this._mainLen();

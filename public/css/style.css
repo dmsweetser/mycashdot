@@ -111,6 +111,15 @@ main { padding: 22px 0 60px; }
   #timeline { height: 60vh; min-height: 360px; }
   .day-detail { gap: 14px; }
 }
+
+/* Narrow screens: data tables scroll sideways inside their panel
+   instead of overflowing the card, and the app bar compacts so the
+   stats sit on one line each instead of stacking into a tall block. */
+@media (max-width: 700px) {
+  .panel table { display: block; overflow-x: auto; white-space: nowrap; }
+  .appbar .wrap { gap: 8px 14px; }
+  .appbar .stat strong { display: inline; font-size: 1rem; margin-left: 4px; }
+}
 .timeline-tools { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
 .timeline-tools .hint { color: var(--muted); font-size: 0.85rem; }
 

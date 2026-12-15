@@ -12,7 +12,11 @@ const money = (n) =>
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function prettyDate(iso) {
   if (!iso) return '—';
-  const [y, m, d] = iso.split('-').map(Number);
+  /* Accept both date-only ("2027-01-14") and full ISO timestamps
+     ("2027-01-14T05:00:00.000Z", which is how trial_ends_at is stored) —
+     without the slice, the day parses as NaN and the UI prints
+     "undefined, Jan NaN, 2027". */
+  const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
   return `${WEEKDAYS[dt.getUTCDay()]}, ${MONTHS[m - 1]} ${d}, ${y}`;
 }
