@@ -159,6 +159,21 @@ $('authResend').addEventListener('click', async () => {
 
 $('authBack').addEventListener('click', showEmailStep);
 
+/* Mock mode only (the button is hidden otherwise, and the endpoint
+   itself 404s unless MOCK_MODE is on): skip the code entirely. */
+$('authMockLogin').addEventListener('click', async () => {
+  $('authError').textContent = '';
+  const email = $('authEmail').value.trim();
+  try {
+    const data = await api('/api/auth/mock-login', { method: 'POST', body: { email } });
+    csrfToken = data.csrfToken;
+    me = data.user;
+    enterApp();
+  } catch (err) {
+    $('authError').textContent = err.message;
+  }
+});
+
 $('logoutBtn').addEventListener('click', async () => {
   await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
   location.reload();
@@ -576,7 +591,10 @@ $('deleteAccountBtn').addEventListener('click', async () => {
   try {
     appConfig = await api('/api/config');
   } catch { appConfig = { mockMode: false }; }
-  if (appConfig.mockMode) $('mockBanner').classList.remove('hidden');
+  if (appConfig.mockMode) {
+    $('mockBanner').classList.remove('hidden');
+    $('authMockWrap').classList.remove('hidden');
+  }
   try {
     const data = await api('/api/me');
     csrfToken = data.csrfToken;

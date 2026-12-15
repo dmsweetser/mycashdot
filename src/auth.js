@@ -139,6 +139,18 @@ function verifyLoginCode(email, code) {
   return { user: createUser(email), created: true };
 }
 
+/**
+ * Mock-mode-only sign-in (Daniel's try-out request): skip the code
+ * entirely and sign in with just an email, creating the account (with
+ * its trial) if needed. The route that calls this answers 404 unless
+ * MOCK_MODE is on — this door does not exist in a real deployment.
+ */
+function mockLogin(email) {
+  const existing = getUserByEmail(email);
+  if (existing) return { user: existing, created: false };
+  return { user: createUser(email), created: true };
+}
+
 function getUserById(id) {
   return getDb().prepare('SELECT * FROM users WHERE id = ?').get(id);
 }
@@ -289,6 +301,7 @@ module.exports = {
   createUser,
   requestLoginCode,
   verifyLoginCode,
+  mockLogin,
   hashLoginCode,
   LOGIN_CODE_TTL_MS,
   LOGIN_CODE_COOLDOWN_MS,

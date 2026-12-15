@@ -86,6 +86,25 @@ router.post('/auth/verify-code', (req, res) => {
     .json({ user: auth.publicUser(user), csrfToken: session.csrfToken });
 });
 
+/**
+ * Mock-mode-only door (try-outs): sign in with just an email, no code.
+ * Answers 404 unless MOCK_MODE is on, so it cannot exist in production.
+ */
+router.post('/auth/mock-login', (req, res) => {
+  if (!mockMode()) return res.status(404).json({ error: 'not_found' });
+  const email = normalizeEmail(req.body);
+  if (!EMAIL_RE.test(email)) {
+    return res.status(400).json({ error: 'validation', message: 'A valid email is required.' });
+  }
+  const { user, created } = auth.mockLogin(email);
+  user.subscription_status = auth.effectiveStatus(user);
+  const session = auth.createSession(user.id);
+  auth.setSessionCookie(res, session.token);
+  res
+    .status(created ? 201 : 200)
+    .json({ user: auth.publicUser(user), csrfToken: session.csrfToken });
+});
+
 router.post('/auth/logout', (req, res) => {
   auth.destroySession(req.cookies && req.cookies[auth.COOKIE_NAME]);
   auth.clearSessionCookie(res);

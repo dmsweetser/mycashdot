@@ -81,6 +81,31 @@ async function signIn(email) {
   }
 }
 
+test('mock-login: 404 with mock OFF, email-only sign-in with mock ON', async () => {
+  delete process.env.MOCK_MODE;
+  const off = await req('POST', '/api/auth/mock-login', { body: { email: 'skipcode@example.com' } });
+  assert.equal(off.status, 404, 'mock-login must not exist with mock mode off');
+
+  process.env.MOCK_MODE = '1';
+  try {
+    const r = await req('POST', '/api/auth/mock-login', { body: { email: 'skipcode@example.com' } });
+    assert.equal(r.status, 201, 'first mock-login creates the account');
+    assert.equal(r.json.user.email, 'skipcode@example.com');
+    const cookie = sessionCookie(r);
+    const meRes = await req('GET', '/api/me', { cookie });
+    assert.equal(meRes.status, 200);
+    assert.equal(meRes.json.user.email, 'skipcode@example.com');
+
+    const again = await req('POST', '/api/auth/mock-login', { body: { email: 'skipcode@example.com' } });
+    assert.equal(again.status, 200, 'second mock-login is a plain sign-in');
+
+    const bad = await req('POST', '/api/auth/mock-login', { body: { email: 'not-an-email' } });
+    assert.equal(bad.status, 400);
+  } finally {
+    delete process.env.MOCK_MODE;
+  }
+});
+
 test('mock OFF: config says so, mock routes 404, billing still 503', async () => {
   delete process.env.MOCK_MODE;
 
