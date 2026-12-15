@@ -17,6 +17,7 @@ process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'mycash-guest-test-
 process.env.TOKEN_ENCRYPTION_KEY = crypto.randomBytes(32).toString('base64');
 process.env.CODE_HASH_SECRET = ['guest', 'test', 'secret'].join('-');
 process.env.MOCK_MODE = '1';
+process.env.GUEST_RATE_LIMIT_PER_HOUR = '100'; // the suite creates a guest per test
 
 const { app } = require('../src/server');
 const { getDb } = require('../src/db');

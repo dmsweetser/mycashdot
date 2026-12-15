@@ -80,8 +80,10 @@ const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHea
 const requestCodeLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 15, standardHeaders: true, legacyHeaders: false });
 const verifyCodeLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
 /* Guest demos are free to create but not free to farm: a handful per
-   hour per IP is plenty for a household trying the app. */
-const guestLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
+   hour per IP is plenty for a household trying the app. The cap is
+   an env knob mainly so the test suite can create its many guests. */
+const guestLimit = Number.parseInt(process.env.GUEST_RATE_LIMIT_PER_HOUR, 10);
+const guestLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: Number.isFinite(guestLimit) && guestLimit > 0 ? guestLimit : 5, standardHeaders: true, legacyHeaders: false });
 
 app.use('/api/auth/request-code', requestCodeLimiter);
 app.use('/api/auth/verify-code', verifyCodeLimiter);
