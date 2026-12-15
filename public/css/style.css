@@ -160,3 +160,87 @@ input, select {
 .auth-card .tabs button { flex: 1; }
 .error-text { color: var(--bad); font-size: 0.9rem; min-height: 1.2em; }
 .muted { color: var(--muted); font-size: 0.9rem; }
+
+/* ---------- dot-first home + hamburger drawer ----------
+   The home view is one large dot on a quiet stage. Today's balance is
+   the dashed "sea level" line; the dot rides above or below it as the
+   selected day changes. Everything else lives in the drawer. */
+#scrim { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.35); z-index: 30; }
+#drawer {
+  position: fixed; top: 0; bottom: 0; left: 0; width: 264px; z-index: 40;
+  background: var(--panel); border-right: 1px solid #e2e8f0;
+  padding: 18px 14px; box-shadow: 0 10px 40px rgba(15, 23, 42, 0.18);
+  transform: translateX(-102%); transition: transform 0.22s ease;
+}
+#drawer.open { transform: none; }
+.drawer-logo { font-weight: 800; font-size: 1.2rem; margin: 2px 6px 16px; }
+.drawer-logo .dot { color: var(--accent); }
+#drawer nav { display: flex; flex-direction: column; gap: 4px; }
+.drawer-item {
+  text-align: left; background: none; border: none; cursor: pointer;
+  padding: 10px 12px; border-radius: 8px; font-size: 1rem; color: var(--ink);
+  font-family: inherit;
+}
+.drawer-item:hover { background: #f1f5f9; }
+.drawer-item.active { background: #eff6ff; color: var(--accent); font-weight: 600; }
+
+.dot-stage {
+  position: relative; height: 330px; border-radius: var(--radius);
+  background: linear-gradient(#fbfdff, #eef4fb);
+  border: 1px solid #e2e8f0; overflow: hidden;
+  cursor: grab; touch-action: none;
+}
+.dot-stage:active { cursor: grabbing; }
+.dot-sea { position: absolute; left: 0; right: 0; border-top: 2px dashed #94a3b8; }
+.dot-sea span {
+  position: absolute; right: 10px; top: -9px; padding: 0 6px;
+  background: #f4f8fc; font-size: 11px; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--muted);
+}
+.big-dot {
+  position: absolute; left: 50%; width: 96px; height: 96px; margin-left: -48px;
+  border-radius: 50%; z-index: 2;
+  background: radial-gradient(circle at 35% 30%, #7db4fc, #2563eb 60%, #1e40af);
+  box-shadow: 0 10px 28px rgba(37, 99, 235, 0.35), inset 0 0 0 5px rgba(255, 255, 255, 0.85);
+  transition: top 0.16s ease-out;
+}
+.big-dot::after {
+  content: ''; position: absolute; inset: -5px; border-radius: 50%;
+  border: 2px solid rgba(37, 99, 235, 0.45);
+  animation: dotpulse 2.4s ease-out infinite;
+}
+@keyframes dotpulse {
+  0% { transform: scale(0.92); opacity: 0.9; }
+  70% { transform: scale(1.25); opacity: 0; }
+  100% { transform: scale(1.25); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .big-dot { transition: none; }
+  .big-dot::after { animation: none; }
+}
+.dot-empty {
+  position: absolute; inset: 0; z-index: 3;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; color: var(--muted); background: rgba(248, 250, 252, 0.78);
+  text-align: center; padding: 0 16px;
+}
+.dot-hint { text-align: center; color: var(--muted); font-size: 0.85rem; margin: 10px 0 0; transition: opacity 0.6s; }
+.dot-hint.faded { opacity: 0; }
+.dot-detail { text-align: center; margin: 14px 0 18px; }
+.dot-nav { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.dot-date { font-size: 1.05rem; font-weight: 600; min-width: 200px; }
+.dot-balance strong { font-size: 2.2rem; line-height: 1.2; }
+.dot-low { color: var(--muted); font-size: 0.92rem; }
+.dot-low strong { color: var(--bad); }
+
+.next7 .n7-row { display: flex; gap: 10px; align-items: baseline; padding: 7px 2px; border-bottom: 1px solid #eef2f7; }
+.next7 .n7-row:last-child { border-bottom: none; }
+.n7-day { color: var(--muted); font-size: 0.88rem; width: 96px; flex: none; }
+.n7-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.n7-amt { margin-left: auto; font-weight: 600; }
+
+@media (max-width: 700px) {
+  .dot-stage { height: 300px; }
+  .big-dot { width: 84px; height: 84px; margin-left: -42px; }
+  .dot-date { min-width: 168px; }
+}

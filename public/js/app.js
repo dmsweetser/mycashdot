@@ -185,6 +185,7 @@ async function enterApp() {
   $('authView').classList.add('hidden');
   $('appView').classList.remove('hidden');
   $('logoutBtn').classList.remove('hidden');
+  $('menuBtn').classList.remove('hidden');
   $('statUser').textContent = me.email;
   if (!timeline) {
     timeline = new CashTimeline($('timeline'), renderDayDetail);
@@ -224,8 +225,13 @@ async function loadProjection() {
       todayISO: todayISO(),
       centerDate: todayISO(),
     });
+    projRows = data.rows;
+    projLow = data.summary.lowPoint;
+    dotIdx = projRows.findIndex((r) => r.date === todayISO());
+    if (dotIdx < 0) dotIdx = 0;
+    renderDot();
     if (data.source === 'manual' && !me.manualStartBalance && !data.rows.length) {
-      showBanner($('infoBanner'), 'Set a starting balance below, or load the sample data to see the timeline in action.', 'ok');
+      showBanner($('infoBanner'), 'Set a starting balance under Accounts in the menu, or load the sample data to see MyCashDot in action.', 'ok');
     }
   } catch (err) {
     showBanner($('infoBanner'), `Could not load the projection: ${err.message}`, 'warn');
@@ -253,6 +259,180 @@ function renderDayDetail(row) {
     ul.appendChild(li);
   }
 }
+
+/* --------------------- dot-first home + views --------------------- */
+/* The home view is the dot: today's balance is the sea level, the dot
+   rides at the selected day's balance, and the next 7 days sit quietly
+   below. Every other panel lives behind the hamburger drawer. */
+let projRows = [];
+let projLow = null;
+let dotIdx = 0;
+let currentView = 'home';
+const VIEW_IDS = {
+  home: 'viewHome',
+  timeline: 'viewTimeline',
+  bills: 'viewBills',
+  adhoc: 'viewAdhoc',
+  accounts: 'accountsPanel',
+  billing: 'viewBilling',
+  settings: 'viewSettings',
+};
+
+function showView(name) {
+  if (!VIEW_IDS[name]) return;
+  currentView = name;
+  for (const [key, id] of Object.entries(VIEW_IDS)) {
+    $(id).classList.toggle('hidden', key !== name);
+  }
+  document.querySelectorAll('.drawer-item').forEach((b) =>
+    b.classList.toggle('active', b.dataset.view === name));
+  closeDrawer();
+  if (name === 'timeline') window.dispatchEvent(new Event('resize'));
+  if (name === 'home') renderDot();
+  window.scrollTo(0, 0);
+}
+
+function openDrawer() {
+  $('drawer').classList.add('open');
+  $('scrim').classList.remove('hidden');
+}
+function closeDrawer() {
+  $('drawer').classList.remove('open');
+  $('scrim').classList.add('hidden');
+}
+$('menuBtn').addEventListener('click', openDrawer);
+$('scrim').addEventListener('click', closeDrawer);
+document.querySelectorAll('.drawer-item').forEach((b) =>
+  b.addEventListener('click', () => showView(b.dataset.view)));
+
+/** Scale for the dot stage: fit to the near horizon (a week back,
+    ~two months ahead), so today's sea level sits comfortably in view
+    and the low point before payday is inside the range. */
+function dotScale() {
+  const rows = projRows;
+  const t = rows.findIndex((r) => r.date === todayISO());
+  const ti = t >= 0 ? t : 0;
+  const from = Math.max(0, ti - 7);
+  const to = Math.min(rows.length - 1, ti + 62);
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = from; i <= to; i++) {
+    if (rows[i].balance < lo) lo = rows[i].balance;
+    if (rows[i].balance > hi) hi = rows[i].balance;
+  }
+  if (!Number.isFinite(lo)) { lo = 0; hi = 1; }
+  if (hi - lo < 100) { hi += 50; lo -= 50; }
+  const pad = (hi - lo) * 0.18;
+  return { lo: lo - pad, hi: hi + pad, todayBal: rows[ti] ? rows[ti].balance : 0 };
+}
+
+function renderDot() {
+  const has = projRows.length > 0;
+  $('dotEmpty').classList.toggle('hidden', has);
+  $('bigDot').classList.toggle('hidden', !has);
+  $('dotSea').classList.toggle('hidden', !has);
+  if (!has) {
+    $('next7List').innerHTML = '';
+    $('next7Empty').classList.remove('hidden');
+    return;
+  }
+  dotIdx = Math.min(projRows.length - 1, Math.max(0, dotIdx));
+  const row = projRows[dotIdx];
+  const { lo, hi, todayBal } = dotScale();
+  const stage = $('dotStage');
+  const H = stage.clientHeight || 330;
+  const R = ($('bigDot').offsetHeight || 96) / 2;
+  const y = (bal) => {
+    const f = (Math.min(hi, Math.max(lo, bal)) - lo) / (hi - lo);
+    return (1 - f) * (H - 2 * R - 20) + R + 10;
+  };
+  $('dotSea').style.top = `${y(todayBal)}px`;
+  $('bigDot').style.top = `${y(row.balance) - R}px`;
+  $('dotDate').textContent = prettyDate(row.date) + (row.date === todayISO() ? ' (today)' : '');
+  $('statBalance').textContent = money(row.balance);
+  $('dotToday').classList.toggle('hidden', row.date === todayISO());
+  renderNext7();
+}
+
+function shortDay(iso) {
+  const [yy, mm, dd] = String(iso).slice(0, 10).split('-').map(Number);
+  const wd = new Date(Date.UTC(yy, mm - 1, dd)).getUTCDay();
+  return `${WEEKDAYS[wd].slice(0, 3)}, ${MONTHS[mm - 1]} ${dd}`;
+}
+
+function renderNext7() {
+  const list = $('next7List');
+  list.innerHTML = '';
+  let count = 0;
+  for (let i = dotIdx; i < Math.min(projRows.length, dotIdx + 7); i++) {
+    const row = projRows[i];
+    for (const item of row.due || []) {
+      count++;
+      const div = document.createElement('div');
+      div.className = 'n7-row';
+      const signed = item.kind === 'income' || (item.kind === 'adhoc' && item.amount > 0);
+      const day = document.createElement('span');
+      day.className = 'n7-day';
+      day.textContent = shortDay(row.date);
+      const name = document.createElement('span');
+      name.className = 'n7-name';
+      name.textContent = item.name;
+      const amt = document.createElement('span');
+      amt.className = `n7-amt ${signed ? 'pos' : 'neg'}`;
+      amt.textContent = `${signed ? '+' : '−'}${money(Math.abs(item.amount))}`;
+      div.append(day, name, amt);
+      list.appendChild(div);
+    }
+  }
+  $('next7Empty').classList.toggle('hidden', count > 0);
+}
+
+function dotGo(idx) {
+  if (!projRows.length) return;
+  const next = Math.min(projRows.length - 1, Math.max(0, idx));
+  if (next !== dotIdx) {
+    dotIdx = next;
+    renderDot();
+  }
+  $('dotHint').classList.add('faded');
+}
+
+$('dotPrev').addEventListener('click', () => dotGo(dotIdx - 1));
+$('dotNext').addEventListener('click', () => dotGo(dotIdx + 1));
+$('dotToday').addEventListener('click', () => {
+  const t = projRows.findIndex((r) => r.date === todayISO());
+  if (t >= 0) dotGo(t);
+});
+$('dotSeedBtn').addEventListener('click', () => $('seedBtn').click());
+
+document.addEventListener('keydown', (e) => {
+  if (currentView !== 'home' || $('appView').classList.contains('hidden')) return;
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+  if (e.key === 'ArrowLeft') dotGo(dotIdx - (e.shiftKey ? 7 : 1));
+  if (e.key === 'ArrowRight') dotGo(dotIdx + (e.shiftKey ? 7 : 1));
+});
+
+/* Drag on the stage travels through days: the dominant axis wins —
+   drag left or up to go forward, right or down to go back. */
+(function initDotDrag() {
+  const stage = $('dotStage');
+  let drag = null;
+  stage.addEventListener('pointerdown', (e) => {
+    drag = { x: e.clientX, y: e.clientY, idx: dotIdx };
+    try { stage.setPointerCapture(e.pointerId); } catch { /* older engines */ }
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!drag || !projRows.length) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    const main = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
+    dotGo(drag.idx + Math.round(-main / 14));
+  });
+  const end = () => { drag = null; };
+  stage.addEventListener('pointerup', end);
+  stage.addEventListener('pointercancel', end);
+})();
 
 /* ------------------------------- bills ------------------------------- */
 
