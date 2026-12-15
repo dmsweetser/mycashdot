@@ -226,9 +226,9 @@ input, select {
   70% { transform: scale(1.25); opacity: 0; }
   100% { transform: scale(1.25); opacity: 0; }
 }
-/* The dot can be tapped: options pop up around it — Low point on
-   the left, Payday on the right, Add one-time below — and the dot
-   itself can be dragged onto any of them. */
+/* The dot can be dragged along the line (it rides the line and
+   snaps to a day), and tapped: an Add one-time option pops up
+   below it. */
 .big-dot { pointer-events: auto; cursor: grab; }
 .big-dot.dragging { cursor: grabbing; transition: none; z-index: 6; }
 .dot-opts { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
@@ -245,15 +245,11 @@ input, select {
 }
 .dot-opt .opt-label { font-size: 14px; font-weight: 700; line-height: 1.15; }
 .dot-opt .opt-sub { font-size: 11px; color: var(--muted); line-height: 1.15; }
-.opt-left { left: 14px; top: 50%; margin-top: -26px; }
-.opt-right { right: 14px; top: 50%; margin-top: -26px; animation-delay: 0.04s; }
-.opt-below { left: 50%; bottom: 12px; transform: translateX(-50%); animation-delay: 0.08s; }
+.opt-below { left: 50%; bottom: 12px; transform: translateX(-50%); }
 @keyframes optpop {
   from { opacity: 0; scale: 0.7; }
   to { opacity: 1; scale: 1; }
 }
-.dot-opt.hot { border-color: var(--accent); background: #eaf2fd; }
-.dot-opt.here { opacity: 0.45; pointer-events: none; }
 #ddDue li.clickable { cursor: pointer; }
 #ddDue li.clickable:hover { text-decoration: underline; }
 

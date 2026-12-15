@@ -815,32 +815,17 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeDotOpts();
 });
 
-/* ------- tap the dot: options appear around it — Low point on the
-   left, Payday on the right, Add one-time below. Tap one, or drag
-   the dot itself onto one. A drag that misses springs the dot home
-   and leaves the options open for another try. ------- */
+/* ------- the dot's own gestures. Drag it and it rides the line
+   like a bead on a wire — sideways it follows your finger, up and
+   down it follows the line — while the day readout changes under
+   it; let go and it snaps to the nearest day and the world glides
+   there. Tap it and the one option pops up below: add a one-time
+   entry for the day you're standing on. ------- */
 let dotOptsOpen = false;
 
-function lowIndex() {
-  return projLow ? projRows.findIndex((r) => r.date === projLow.date) : -1;
-}
-function paydayIndex() {
-  if (!projRows.length) return -1;
-  const from = Math.max(lowIndex(), dotIdx);
-  for (let i = from + 1; i < projRows.length; i++) {
-    if (projRows[i].incomeIn > 0) return i;
-  }
-  return -1;
-}
 function refreshDotOpts() {
   if (!projRows.length) return;
-  const li = lowIndex();
-  const pi = paydayIndex();
-  $('optLowSub').textContent = li >= 0 ? shortDay(projRows[li].date) : '';
-  $('optPaydaySub').textContent = pi >= 0 ? shortDay(projRows[pi].date) : 'none ahead';
   $('optAddSub').textContent = `on ${shortDay(projRows[dotIdx].date)}`;
-  $('optLow').classList.toggle('here', li < 0 || li === dotIdx);
-  $('optPayday').classList.toggle('here', pi < 0 || pi === dotIdx);
 }
 function openDotOpts() {
   if (!projRows.length) return;
@@ -851,25 +836,6 @@ function openDotOpts() {
 function closeDotOpts() {
   $('dotOpts').classList.add('hidden');
   dotOptsOpen = false;
-  markHot(null);
-}
-function markHot(name) {
-  $('optLow').classList.toggle('hot', name === 'low');
-  $('optPayday').classList.toggle('hot', name === 'payday');
-  $('optAdd').classList.toggle('hot', name === 'add');
-}
-function chipAt(x, y) {
-  const hits = [['low', $('optLow')], ['payday', $('optPayday')], ['add', $('optAdd')]];
-  for (const [name, el] of hits) {
-    if (el.classList.contains('here')) continue;
-    const r = el.getBoundingClientRect();
-    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return name;
-  }
-  return null;
-}
-function dotOptGo(idx) {
-  closeDotOpts();
-  if (idx >= 0) dotGo(idx);
 }
 function dotOptAdd() {
   closeDotOpts();
@@ -882,57 +848,76 @@ function dotOptAdd() {
   showView('adhoc');
   $('adhocDesc').focus();
 }
-$('optLow').addEventListener('click', () => dotOptGo(lowIndex()));
-$('optPayday').addEventListener('click', () => dotOptGo(paydayIndex()));
 $('optAdd').addEventListener('click', dotOptAdd);
+
+/** The dot's vertical offset (px) when it rides the line at the
+    fractional day `frac`, in the stage's current frame — the same
+    math the canvas draws with, so the dot stays glued to the line. */
+function dotLineY(frac) {
+  if (!projRows.length) return 0;
+  const { pxPer } = dotScale();
+  const balAt = (x) => {
+    const c = Math.max(0, Math.min(projRows.length - 1, x));
+    const a = Math.floor(c);
+    const b = Math.min(projRows.length - 1, a + 1);
+    return projRows[a].balance + (projRows[b].balance - projRows[a].balance) * (c - a);
+  };
+  return (balAt(dotPos) - balAt(frac)) * pxPer;
+}
 
 (function initDotGestures() {
   const dot = $('bigDot');
   let g = null;
   dot.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
+    if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; }
     if (dotIntro) { dotIntro = null; dot.classList.remove('forming'); drawDotCanvas(); }
-    g = { x: e.clientX, y: e.clientY, t: performance.now(), dragging: false, hot: null };
+    dotDest = Math.round(dotPos);
+    g = { x: e.clientX, startIdx: dotIdx, dragging: false, t: performance.now() };
     try { dot.setPointerCapture(e.pointerId); } catch { /* older engines */ }
   });
   dot.addEventListener('pointermove', (e) => {
-    if (!g) return;
-    const dx = e.clientX - g.x;
-    const dy = e.clientY - g.y;
-    if (!g.dragging && Math.hypot(dx, dy) > 9) {
+    if (!g || !projRows.length) return;
+    const rawDx = e.clientX - g.x;
+    const dx = Math.max((0 - g.startIdx) * PX_PER_DAY,
+      Math.min((projRows.length - 1 - g.startIdx) * PX_PER_DAY, rawDx));
+    if (!g.dragging && Math.abs(rawDx) > 7) {
       g.dragging = true;
       dot.classList.add('dragging');
-      if (!dotOptsOpen) openDotOpts();
+      closeDotOpts();
     }
     if (g.dragging) {
-      dot.style.transform = `translate(${dx}px, ${dy}px)`;
-      g.hot = chipAt(e.clientX, e.clientY);
-      markHot(g.hot);
+      const frac = g.startIdx + dx / PX_PER_DAY;
+      dot.style.transform = `translate(${dx}px, ${dotLineY(frac)}px)`;
+      const preview = Math.max(0, Math.min(projRows.length - 1, Math.round(frac)));
+      if (preview !== dotIdx) {
+        dotIdx = preview;
+        renderDot();
+      }
     }
   });
+  const settle = () => {
+    dot.classList.remove('dragging');
+    dot.style.transform = ''; // the CSS transition carries it home
+    dotGo(dotIdx); // the world glides to the snapped day
+  };
   dot.addEventListener('pointerup', () => {
     if (!g) return;
     const wasDrag = g.dragging;
-    const hot = g.hot;
     const tapMs = performance.now() - g.t;
     g = null;
-    dot.classList.remove('dragging');
-    dot.style.transform = '';
-    markHot(null);
-    if (wasDrag) {
-      if (hot === 'low') dotOptGo(lowIndex());
-      else if (hot === 'payday') dotOptGo(paydayIndex());
-      else if (hot === 'add') dotOptAdd();
-    } else if (tapMs < 500) {
+    if (wasDrag) settle();
+    else if (tapMs < 500) {
       if (dotOptsOpen) closeDotOpts();
       else openDotOpts();
     }
   });
   dot.addEventListener('pointercancel', () => {
+    if (!g) return;
+    const wasDrag = g.dragging;
     g = null;
-    dot.classList.remove('dragging');
-    dot.style.transform = '';
-    markHot(null);
+    if (wasDrag) settle();
+    else { dot.classList.remove('dragging'); dot.style.transform = ''; }
   });
 })();
 
@@ -1097,6 +1082,7 @@ $('adhocForm').addEventListener('submit', async (e) => {
     $('adhocDesc').value = '';
     $('adhocAmount').value = '';
     await Promise.all([loadAdhoc(), loadProjection()]);
+    showView('home'); // straight back to the dot
   } catch (err) {
     alert(err.message);
   }
