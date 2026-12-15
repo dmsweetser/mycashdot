@@ -235,6 +235,7 @@ async function loadProjection() {
       centerDate: todayISO(),
     });
     projRows = data.rows;
+    projHasData = data.hasData !== false;
     projLow = data.summary.lowPoint;
     dotIdx = projRows.findIndex((r) => r.date === todayISO());
     if (dotIdx < 0) dotIdx = 0;
@@ -292,6 +293,7 @@ function renderDayDetail(row) {
    sit quietly below. Every other panel lives behind the drawer. */
 let projRows = [];
 let projLow = null;
+let projHasData = true; // false until the account has anything in it
 let dotIdx = 0;
 let dotPos = 0; // fractional day position — the background pans, the dot never moves
 let dotDest = 0; // where the current glide is headed (rapid steps accumulate onto it)
@@ -370,10 +372,13 @@ function dotScale() {
 }
 
 function renderDot() {
-  const has = projRows.length > 0;
+  const has = projRows.length > 0 && projHasData;
   $('dotEmpty').classList.toggle('hidden', has);
   $('bigDot').classList.toggle('hidden', !has);
   if (!has) {
+    $('dotDate').textContent = '—';
+    $('statBalance').textContent = '—';
+    $('statLow').textContent = '—';
     $('next7List').innerHTML = '';
     $('next7Empty').classList.remove('hidden');
     drawDotCanvas();

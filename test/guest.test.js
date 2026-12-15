@@ -93,6 +93,18 @@ test('a guest is created with demo data in the past and the future', async () =>
   assert.ok(proj.json.summary.lowPoint.amount < 500, 'the demo dips under the warning line');
 });
 
+test('hasData separates the demo from a brand-new account', async () => {
+  const guest = await makeGuest();
+  const gProj = await req('GET', '/api/projection', { cookie: guest.cookie });
+  assert.equal(gProj.json.hasData, true);
+
+  const login = await req('POST', '/api/auth/mock-login', { body: { email: 'brand-new@example.com' } });
+  assert.equal(login.status, 201);
+  const cookie = sessionCookie(login);
+  const rProj = await req('GET', '/api/projection', { cookie });
+  assert.equal(rProj.json.hasData, false, 'nothing entered yet');
+});
+
 test('guests can play — edits pass the write gate', async () => {
   const { cookie, csrf } = await makeGuest();
   const add = await req('POST', '/api/adhoc', {

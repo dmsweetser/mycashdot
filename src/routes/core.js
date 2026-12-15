@@ -474,6 +474,14 @@ router.get('/projection', auth.requireAuth, (req, res) => {
     source: start.source,
     startDate: start.startDate,
     startingBalance: start.startingBalance,
+    // False for a brand-new account with nothing entered yet — the
+    // home screen shows its "load sample data" invitation instead
+    // of a flat $0 line.
+    hasData:
+      bills.length > 0 ||
+      adhoc.length > 0 ||
+      start.source === 'plaid' ||
+      req.user.manual_start_balance !== null,
     rows,
     summary: {
       startDate: summary.startDate,
