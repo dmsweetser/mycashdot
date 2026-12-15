@@ -305,15 +305,23 @@ $('scrim').addEventListener('click', closeDrawer);
 document.querySelectorAll('.drawer-item').forEach((b) =>
   b.addEventListener('click', () => showView(b.dataset.view)));
 
-/** Scale for the dot stage: fit to the near horizon (a week back,
-    ~two months ahead), so today's sea level sits comfortably in view
-    and the low point before payday is inside the range. */
+/** Scale for the dot stage: fit to THIS pay cycle — a few days back
+    through the low point and the payday that ends it — so a dip toward
+    the low point moves the dot a clearly visible distance. (Fitting to
+    months of accumulating paychecks stretched the scale until a $370
+    dip moved the dot ~15px.) Balances beyond the cycle clamp at the
+    stage edges; the number still reads. */
 function dotScale() {
   const rows = projRows;
   const t = rows.findIndex((r) => r.date === todayISO());
   const ti = t >= 0 ? t : 0;
   const from = Math.max(0, ti - 7);
-  const to = Math.min(rows.length - 1, ti + 62);
+  let horizon = ti + 30;
+  if (projLow && projLow.date) {
+    const li = rows.findIndex((r) => r.date === projLow.date);
+    if (li >= ti) horizon = li + 2;
+  }
+  const to = Math.min(rows.length - 1, horizon);
   let lo = Infinity;
   let hi = -Infinity;
   for (let i = from; i <= to; i++) {
