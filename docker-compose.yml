@@ -1,0 +1,19 @@
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      DATA_DIR: /data
+      PORT: "8080"
+    ports:
+      - "8080:8080"
+    volumes:
+      # On DigitalOcean, replace this named volume with a bind mount of the
+      # droplet's block-storage volume, e.g. /mnt/mycash-data:/data, so the
+      # database lives on persistent storage outside the container.
+      - mycash-data:/data
+    restart: unless-stopped
+
+volumes:
+  mycash-data:
