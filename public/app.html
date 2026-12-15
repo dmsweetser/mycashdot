@@ -70,10 +70,24 @@
         </p>
       </div>
     </form>
+    <p class="muted hidden" id="demoBackWrap">
+      <button class="btn secondary small" type="button" id="demoBack">← Keep playing with the demo</button>
+    </p>
+    <p class="verse-line">“I can do all things through him who strengthens me.” — Philippians 4:13 (ESV)</p>
   </section>
 
   <!-- App -->
   <section id="appView" class="hidden">
+    <!-- Guest demo bar: shown while playing with demo money. Get
+         started / Log in swap to the sign-in card; signing in for
+         real leaves the demo behind. -->
+    <div id="demoBar" class="demo-bar hidden">
+      <span class="demo-text">Demo money — nothing here is real. Play all you want!</span>
+      <span class="demo-actions">
+        <button class="btn small" type="button" id="demoGetStarted">Get started</button>
+        <button class="btn secondary small" type="button" id="demoLogin">Log in</button>
+      </span>
+    </div>
     <div id="subBanner" class="banner warn hidden"></div>
     <div id="infoBanner" class="banner hidden"></div>
 
@@ -110,6 +124,16 @@
         <div id="next7List"></div>
         <p class="muted hidden" id="next7Empty">Nothing due in the next 7 days.</p>
       </div>
+      <figure class="verse-block">
+        <blockquote>
+          Not that I am speaking of being in need, for I have learned, in whatever
+          situation I am, to be content. I know how to be brought low, and I know
+          how to abound. In any and every circumstance, I have learned the secret
+          of facing plenty and hunger, abundance and need. I can do all things
+          through him who strengthens me.
+        </blockquote>
+        <figcaption>Philippians 4:11–13 (ESV)</figcaption>
+      </figure>
     </div>
 
     <div class="panel view hidden" id="viewTimeline">

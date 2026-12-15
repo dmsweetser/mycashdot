@@ -28,6 +28,7 @@ function todayISO() {
 
 let csrfToken = null;
 let me = null;
+let isGuest = false; // true while playing in the auto-created demo account
 let appConfig = { mockMode: false };
 let timeline = null;
 let editingBillId = null;
@@ -182,11 +183,13 @@ $('logoutBtn').addEventListener('click', async () => {
 /* ------------------------------- app ------------------------------- */
 
 async function enterApp() {
+  isGuest = Boolean(me && me.isGuest);
   $('authView').classList.add('hidden');
   $('appView').classList.remove('hidden');
-  $('logoutBtn').classList.remove('hidden');
+  $('demoBar').classList.toggle('hidden', !isGuest);
+  $('logoutBtn').classList.toggle('hidden', isGuest);
   $('menuBtn').classList.remove('hidden');
-  $('statUser').textContent = me.email;
+  $('statUser').textContent = isGuest ? '' : me.email;
   cashThreshold = me.cashThreshold ?? 500;
   $('thresholdAmount').value = cashThreshold;
   if (!timeline) {
@@ -202,7 +205,10 @@ async function enterApp() {
 
 function renderSubscriptionBanner() {
   const el = $('subBanner');
-  if (me.nonprofitOrg) {
+  if (isGuest) {
+    // The demo bar already says everything a guest needs to hear.
+    hideBanner(el);
+  } else if (me.nonprofitOrg) {
     // Nonprofit access is free and full — no trial/subscription banners.
     hideBanner(el);
   } else if (me.subscriptionStatus === 'trialing') {
@@ -1351,7 +1357,32 @@ $('deleteAccountBtn').addEventListener('click', async () => {
     me = data.user;
     enterApp();
   } catch {
-    $('authView').classList.remove('hidden');
-    showEmailStep();
+    // Signed out: land straight in the app with demo money — past
+    // and future both there to play with — instead of a form.
+    try {
+      const data = await api('/api/auth/guest', { method: 'POST' });
+      csrfToken = data.csrfToken;
+      me = data.user;
+      enterApp();
+    } catch {
+      $('authView').classList.remove('hidden');
+      showEmailStep();
+    }
   }
 })();
+
+/* The demo bar's two doors, and the way back. Both doors open the
+   same sign-in card (one flow makes accounts and signs in); the
+   card offers a path back to the demo while you're still a guest. */
+function showAuthCard() {
+  $('appView').classList.add('hidden');
+  $('authView').classList.remove('hidden');
+  $('demoBackWrap').classList.toggle('hidden', !isGuest);
+  showEmailStep();
+}
+$('demoGetStarted').addEventListener('click', showAuthCard);
+$('demoLogin').addEventListener('click', showAuthCard);
+$('demoBack').addEventListener('click', () => {
+  $('authView').classList.add('hidden');
+  $('appView').classList.remove('hidden');
+});

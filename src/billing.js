@@ -64,6 +64,17 @@ async function ensureCustomer(user) {
 
 const router = express.Router();
 router.use(auth.requireAuth, auth.requireCsrf);
+// Guest demo accounts play with the app, but money is where play
+// stops: no checkout, no portal until they make a real account.
+router.use((req, res, next) => {
+  if (req.user && req.user.is_guest && req.method === 'POST') {
+    return res.status(403).json({
+      error: 'guest_demo',
+      message: 'You are playing with the demo — tap Get started at the top to make your free account first.',
+    });
+  }
+  next();
+});
 
 router.get('/status', (req, res) => {
   res.json({

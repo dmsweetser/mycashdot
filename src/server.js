@@ -79,9 +79,13 @@ const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHea
    cooldown and hourly cap live in auth.js (requestLoginCode). */
 const requestCodeLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 15, standardHeaders: true, legacyHeaders: false });
 const verifyCodeLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
+/* Guest demos are free to create but not free to farm: a handful per
+   hour per IP is plenty for a household trying the app. */
+const guestLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
 
 app.use('/api/auth/request-code', requestCodeLimiter);
 app.use('/api/auth/verify-code', verifyCodeLimiter);
+app.use('/api/auth/guest', guestLimiter);
 app.use('/api/auth', authLimiter);
 app.use('/api', apiLimiter, auth.requireCsrf, coreRoutes);
 
@@ -128,8 +132,10 @@ sign in as anyone — <strong>never enable mock mode in production</strong>.</p>
 </body></html>`);
 });
 
-/* Pages */
-app.get('/', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
+/* Pages. The root lands you straight in the app (which opens into a
+   playable guest demo when you're signed out) — there is no separate
+   landing page anymore. */
+app.get('/', (req, res) => res.redirect('/app'));
 app.get('/app', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'app.html')));
 app.get('/privacy', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'privacy.html')));
 app.get('/terms', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'terms.html')));

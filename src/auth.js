@@ -23,6 +23,40 @@ function createUser(email) {
   return getUserById(info.lastInsertRowid);
 }
 
+/**
+ * Create a guest demo account: no email, no trial — just a row the
+ * demo data can hang off, so a visitor lands straight in the app and
+ * can play. Guests pass the write gate (playing is the point) but are
+ * blocked from billing, and signing in for real discards the guest
+ * (see discardGuest). Abandoned guests are swept after a week.
+ */
+function createGuestUser() {
+  const db = getDb();
+  const email = `guest-${crypto.randomBytes(8).toString('hex')}@demo.mycashdot.local`;
+  const info = db
+    .prepare(
+      `INSERT INTO users (email, subscription_status, is_guest)
+       VALUES (?, 'none', 1)`
+    )
+    .run(email);
+  return getUserById(info.lastInsertRowid);
+}
+
+/**
+ * If the request rides on a guest session, delete the guest account
+ * (every row cascades). Called when a guest signs in for real — the
+ * demo was a toy; the real account starts clean. Best effort.
+ */
+function discardGuest(req) {
+  if (req.user && req.user.is_guest) {
+    try {
+      getDb().prepare('DELETE FROM users WHERE id = ?').run(req.user.id);
+    } catch { /* the real sign-in matters more than the cleanup */ }
+    req.user = null;
+    req.session = null;
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Passwordless sign-in: emailed one-time codes.                       */
 /*                                                                     */
@@ -251,6 +285,7 @@ function requireAuth(req, res, next) {
  * is ever required, this is the single place the gate would change.
  */
 function requireWriteAccess(req, res, next) {
+  if (req.user && req.user.is_guest) return next(); // the demo is for playing with
   if (req.user && req.user.nonprofit_org) return next();
   const status = req.user && req.user.subscription_status;
   if (status === 'trialing' || status === 'active') return next();
@@ -293,6 +328,7 @@ function publicUser(user) {
     nonprofitDeclaredAt: user.nonprofit_declared_at || null,
     manualStartBalance: user.manual_start_balance,
     manualStartDate: user.manual_start_date,
+    isGuest: user.is_guest === 1,
     cashThreshold: user.cash_threshold ?? 500,
   };
 }
@@ -300,6 +336,8 @@ function publicUser(user) {
 module.exports = {
   COOKIE_NAME,
   createUser,
+  createGuestUser,
+  discardGuest,
   requestLoginCode,
   verifyLoginCode,
   mockLogin,

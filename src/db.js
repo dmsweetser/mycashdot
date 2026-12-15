@@ -42,6 +42,11 @@ function migrate(db) {
   if (!userCols.includes('cash_threshold')) {
     db.exec('ALTER TABLE users ADD COLUMN cash_threshold REAL DEFAULT 500');
   }
+  // Guest demo accounts: created automatically so the app can land
+  // visitors straight into a playable demo (see POST /api/auth/guest).
+  if (!userCols.includes('is_guest')) {
+    db.exec('ALTER TABLE users ADD COLUMN is_guest INTEGER NOT NULL DEFAULT 0');
+  }
   // Passwordless sign-in (Dec 2026): passwords are gone, so
   // users.password_hash must become nullable. SQLite cannot relax a
   // NOT NULL constraint in place, so a legacy table (password_hash
@@ -105,7 +110,10 @@ CREATE TABLE IF NOT EXISTS users (
   manual_start_date TEXT,
   -- Low-cash warning line (dollars): when the trend dips below this,
   -- the home line turns red. Default $500; the user can change it.
-  cash_threshold REAL DEFAULT 500
+  cash_threshold REAL DEFAULT 500,
+  -- 1 = a guest demo account (auto-created, seeded with demo data,
+  -- swept after a week). Signing in for real discards the guest.
+  is_guest INTEGER NOT NULL DEFAULT 0
 );`;
 
 const SCHEMA = `

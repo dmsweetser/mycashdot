@@ -79,6 +79,7 @@ router.post('/auth/verify-code', (req, res) => {
   }
   const { user, created } = result;
   user.subscription_status = auth.effectiveStatus(user);
+  auth.discardGuest(req); // a guest who signs in for real leaves the demo behind
   const session = auth.createSession(user.id);
   auth.setSessionCookie(res, session.token);
   res
@@ -98,12 +99,79 @@ router.post('/auth/mock-login', (req, res) => {
   }
   const { user, created } = auth.mockLogin(email);
   user.subscription_status = auth.effectiveStatus(user);
+  auth.discardGuest(req);
   const session = auth.createSession(user.id);
   auth.setSessionCookie(res, session.token);
   res
     .status(created ? 201 : 200)
     .json({ user: auth.publicUser(user), csrfToken: session.csrfToken });
 });
+
+/**
+ * Guest demo: a visitor with no session gets a throwaway account
+ * seeded with demo data that spans the past and the future, plus a
+ * real session — so the app can open straight into the dot, playable.
+ * Signing in for real discards the guest (see auth.discardGuest);
+ * abandoned guests are swept here once they are a week old.
+ */
+router.post('/auth/guest', (req, res) => {
+  const db = getDb();
+  db.prepare("DELETE FROM users WHERE is_guest = 1 AND created_at < datetime('now', '-7 days')").run();
+  const guest = auth.createGuestUser();
+  seedGuestDemo(db, guest.id);
+  const session = auth.createSession(guest.id);
+  auth.setSessionCookie(res, session.token);
+  res.status(201).json({ user: auth.publicUser(auth.getUserById(guest.id)), csrfToken: session.csrfToken });
+});
+
+/**
+ * The guest demo dataset: a month of life already lived (paychecks,
+ * rent, a car repair — balances with a past) and a month still to
+ * come, including one big repair bill that dips the line under the
+ * $500 warning before the next paycheck rescues it. The manual start
+ * (balance + date, 30 days ago) is what lets the projection walk
+ * through the past at all.
+ */
+function seedGuestDemo(db, userId) {
+  const today = engine.todayISO();
+  const d = (n) => engine.addDays(today, n);
+  // Rent lands on the 1st: anchor on the 1st of the month before
+  // last, so there is a rent behind the demo and another ahead.
+  const firstOfThisMonth = `${today.slice(0, 8)}01`;
+  const rentAnchor = `${engine.addDays(firstOfThisMonth, -32).slice(0, 8)}01`;
+  const bills = [
+    { name: 'Paycheck', amount: 1850, kind: 'income', frequency: 'biweekly', anchor_date: d(-15) },
+    { name: 'Rent', amount: 1450, kind: 'bill', frequency: 'monthly', anchor_date: rentAnchor },
+    { name: 'Groceries (weekly)', amount: 165, kind: 'bill', frequency: 'weekly', anchor_date: d(-10) },
+    { name: 'Electric', amount: 132.4, kind: 'bill', frequency: 'monthly', anchor_date: d(-20) },
+    { name: 'Internet', amount: 79.99, kind: 'bill', frequency: 'monthly', anchor_date: d(-12) },
+    { name: 'Car insurance', amount: 142, kind: 'bill', frequency: 'monthly', anchor_date: d(-14) },
+    { name: 'Phone', amount: 65, kind: 'bill', frequency: 'monthly', anchor_date: d(-24) },
+    { name: 'Gym', amount: 39, kind: 'bill', frequency: 'monthly', anchor_date: d(-25) },
+    { name: 'Side job', amount: 150, kind: 'income', frequency: 'monthly', anchor_date: d(-18) },
+  ];
+  const adhoc = [
+    { date: d(-21), description: 'Car repair', amount: -220 },
+    { date: d(-6), description: 'Birthday gift', amount: -40 },
+    { date: d(-1), description: 'Groceries top-up', amount: -58.25 },
+    { date: d(3), description: 'Concert tickets', amount: -85 },
+    { date: d(6), description: 'Car repair (the big one)', amount: -900 },
+    { date: d(9), description: 'Sold the old bike', amount: 120 },
+  ];
+  const insertBill = db.prepare(
+    `INSERT INTO bills (user_id, name, amount, kind, frequency, anchor_date, category)
+     VALUES (?, ?, ?, ?, ?, ?, 'Demo')`
+  );
+  const insertAdhoc = db.prepare(
+    'INSERT INTO adhoc (user_id, date, description, amount, note) VALUES (?, ?, ?, ?, ?)'
+  );
+  db.transaction(() => {
+    for (const b of bills) insertBill.run(userId, b.name, b.amount, b.kind, b.frequency, b.anchor_date);
+    for (const a of adhoc) insertAdhoc.run(userId, a.date, a.description, a.amount, 'Demo');
+    db.prepare('UPDATE users SET manual_start_balance = ?, manual_start_date = ? WHERE id = ?')
+      .run(600, d(-30), userId);
+  })();
+}
 
 router.post('/auth/logout', (req, res) => {
   auth.destroySession(req.cookies && req.cookies[auth.COOKIE_NAME]);
@@ -382,6 +450,26 @@ router.get('/projection', auth.requireAuth, (req, res) => {
     adhoc,
     overrides,
   });
+  // The engine's summary is anchored at the walk's start. When the
+  // walk starts in the past (a manual start date — and every guest
+  // demo), the headline low point must describe the CURRENT cycle:
+  // the lowest balance from today up to the next income day.
+  let lowPoint = summary.lowPoint;
+  if (leadIn > 0) {
+    const ti = rows.findIndex((r) => r.date === today);
+    if (ti >= 0) {
+      let lowEnd = rows.length;
+      for (let i = ti + 1; i < rows.length; i++) {
+        if (rows[i].incomeIn > 0) { lowEnd = i; break; }
+      }
+      lowPoint = null;
+      for (let i = ti; i < lowEnd; i++) {
+        if (lowPoint === null || rows[i].balance < lowPoint.amount) {
+          lowPoint = { date: rows[i].date, amount: rows[i].balance };
+        }
+      }
+    }
+  }
   res.json({
     source: start.source,
     startDate: start.startDate,
@@ -390,7 +478,7 @@ router.get('/projection', auth.requireAuth, (req, res) => {
     summary: {
       startDate: summary.startDate,
       endDate: summary.endDate,
-      lowPoint: summary.lowPoint,
+      lowPoint,
       dueNext7Days: summary.dueNext7Days,
       balanceToday: summary.balanceOn(today) ?? summary.startingBalance,
     },
