@@ -229,6 +229,7 @@ async function loadProjection() {
     projLow = data.summary.lowPoint;
     dotIdx = projRows.findIndex((r) => r.date === todayISO());
     if (dotIdx < 0) dotIdx = 0;
+    dotPos = dotIdx;
     renderDot();
     if (data.source === 'manual' && !me.manualStartBalance && !data.rows.length) {
       showBanner($('infoBanner'), 'Set a starting balance under Accounts in the menu, or load the sample data to see MyCashDot in action.', 'ok');
@@ -261,12 +262,16 @@ function renderDayDetail(row) {
 }
 
 /* --------------------- dot-first home + views --------------------- */
-/* The home view is the dot: today's balance is the sea level, the dot
-   rides at the selected day's balance, and the next 7 days sit quietly
-   below. Every other panel lives behind the hamburger drawer. */
+/* The home view is the dot — and the dot never moves. It sits pinned
+   to the center of the stage while the background (one thick line:
+   the trending cash) pans beneath it; the line's height where it
+   passes under the dot is the selected day's balance. The next 7 days
+   sit quietly below. Every other panel lives behind the drawer. */
 let projRows = [];
 let projLow = null;
 let dotIdx = 0;
+let dotPos = 0; // fractional day position — the background pans, the dot never moves
+let dotAnim = null;
 let currentView = 'home';
 const VIEW_IDS = {
   home: 'viewHome',
@@ -338,29 +343,91 @@ function renderDot() {
   const has = projRows.length > 0;
   $('dotEmpty').classList.toggle('hidden', has);
   $('bigDot').classList.toggle('hidden', !has);
-  $('dotSea').classList.toggle('hidden', !has);
   if (!has) {
     $('next7List').innerHTML = '';
     $('next7Empty').classList.remove('hidden');
+    drawDotCanvas();
     return;
   }
-  dotIdx = Math.min(projRows.length - 1, Math.max(0, dotIdx));
+  dotPos = Math.min(projRows.length - 1, Math.max(0, dotPos));
+  dotIdx = Math.round(dotPos);
   const row = projRows[dotIdx];
-  const { lo, hi, todayBal } = dotScale();
-  const stage = $('dotStage');
-  const H = stage.clientHeight || 330;
-  const R = ($('bigDot').offsetHeight || 96) / 2;
-  const y = (bal) => {
-    const f = (Math.min(hi, Math.max(lo, bal)) - lo) / (hi - lo);
-    return (1 - f) * (H - 2 * R - 20) + R + 10;
-  };
-  $('dotSea').style.top = `${y(todayBal)}px`;
-  $('bigDot').style.top = `${y(row.balance) - R}px`;
   $('dotDate').textContent = prettyDate(row.date) + (row.date === todayISO() ? ' (today)' : '');
   $('statBalance').textContent = money(row.balance);
   $('dotToday').classList.toggle('hidden', row.date === todayISO());
+  drawDotCanvas();
   renderNext7();
 }
+
+/** The stage's background: one thick, smooth line — the trending
+    cash — panning under the fixed dot, over a soft fill, with a faint
+    hairline at today's balance level. Nothing else is drawn. */
+function drawDotCanvas() {
+  const cv = $('dotCanvas');
+  const stage = $('dotStage');
+  if (!cv || !stage) return;
+  const W = stage.clientWidth;
+  const H = stage.clientHeight;
+  if (!W || !H) return;
+  const dpr = window.devicePixelRatio || 1;
+  const pw = Math.round(W * dpr);
+  const ph = Math.round(H * dpr);
+  if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  if (!projRows.length) return;
+  const { lo, hi, todayBal } = dotScale();
+  const y = (bal) => {
+    const f = (Math.min(hi, Math.max(lo, bal)) - lo) / (hi - lo);
+    return 16 + (1 - f) * (H - 32);
+  };
+  // Today's level: a faint hairline the trend crosses above and below.
+  ctx.beginPath();
+  ctx.setLineDash([5, 6]);
+  ctx.moveTo(0, y(todayBal));
+  ctx.lineTo(W, y(todayBal));
+  ctx.strokeStyle = 'rgba(100, 116, 139, 0.38)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  const cx = W / 2;
+  const px = 26; // stage pixels per day while panning
+  const i0 = Math.max(0, Math.floor(dotPos - cx / px) - 2);
+  const i1 = Math.min(projRows.length - 1, Math.ceil(dotPos + cx / px) + 2);
+  const pt = (i) => [cx + (i - dotPos) * px, y(projRows[i].balance)];
+  const trace = () => {
+    let p = pt(i0);
+    ctx.moveTo(p[0], p[1]);
+    for (let i = i0 + 1; i <= i1; i++) {
+      const q = pt(i);
+      ctx.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
+      p = q;
+    }
+    ctx.lineTo(p[0], p[1]);
+  };
+  ctx.beginPath();
+  trace();
+  const a = pt(i0);
+  const b = pt(i1);
+  ctx.lineTo(b[0], H);
+  ctx.lineTo(a[0], H);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(96, 155, 240, 0.10)';
+  ctx.fill();
+  ctx.beginPath();
+  trace();
+  ctx.strokeStyle = '#6fa8ec';
+  ctx.lineWidth = 10;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.stroke();
+}
+
+window.addEventListener('resize', () => {
+  if (currentView === 'home' && !$('appView').classList.contains('hidden')) drawDotCanvas();
+});
 
 function shortDay(iso) {
   const [yy, mm, dd] = String(iso).slice(0, 10).split('-').map(Number);
@@ -397,12 +464,21 @@ function renderNext7() {
 
 function dotGo(idx) {
   if (!projRows.length) return;
-  const next = Math.min(projRows.length - 1, Math.max(0, idx));
-  if (next !== dotIdx) {
-    dotIdx = next;
-    renderDot();
-  }
+  const target = Math.min(projRows.length - 1, Math.max(0, idx));
   $('dotHint').classList.add('faded');
+  if (dotAnim) cancelAnimationFrame(dotAnim);
+  const from = dotPos;
+  if (from === target) { renderDot(); return; }
+  const start = performance.now();
+  const dur = 170;
+  const stepFn = (t) => {
+    const k = Math.min(1, (t - start) / dur);
+    const e = 1 - Math.pow(1 - k, 2);
+    dotPos = from + (target - from) * e;
+    renderDot();
+    dotAnim = k < 1 ? requestAnimationFrame(stepFn) : null;
+  };
+  dotAnim = requestAnimationFrame(stepFn);
 }
 
 $('dotPrev').addEventListener('click', () => dotGo(dotIdx - 1));
@@ -421,13 +497,15 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') dotGo(dotIdx + (e.shiftKey ? 7 : 1));
 });
 
-/* Drag on the stage travels through days: the dominant axis wins —
-   drag left or up to go forward, right or down to go back. */
+/* Drag pans the BACKGROUND under the fixed dot (26 px per day, the
+   dominant axis wins — drag left or up to go forward). Releasing
+   settles on the nearest day. */
 (function initDotDrag() {
   const stage = $('dotStage');
   let drag = null;
   stage.addEventListener('pointerdown', (e) => {
-    drag = { x: e.clientX, y: e.clientY, idx: dotIdx };
+    if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; }
+    drag = { x: e.clientX, y: e.clientY, pos: dotPos };
     try { stage.setPointerCapture(e.pointerId); } catch { /* older engines */ }
   });
   stage.addEventListener('pointermove', (e) => {
@@ -435,9 +513,15 @@ document.addEventListener('keydown', (e) => {
     const dx = e.clientX - drag.x;
     const dy = e.clientY - drag.y;
     const main = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
-    dotGo(drag.idx + Math.round(-main / 14));
+    dotPos = Math.min(projRows.length - 1, Math.max(0, drag.pos - main / 26));
+    $('dotHint').classList.add('faded');
+    renderDot();
   });
-  const end = () => { drag = null; };
+  const end = () => {
+    if (!drag) return;
+    drag = null;
+    dotGo(Math.round(dotPos));
+  };
   stage.addEventListener('pointerup', end);
   stage.addEventListener('pointercancel', end);
 })();

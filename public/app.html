@@ -82,14 +82,14 @@
          7 days. Everything else lives behind the hamburger menu. -->
     <div class="view" id="viewHome">
       <div class="dot-stage" id="dotStage">
-        <div class="dot-sea" id="dotSea"><span>today</span></div>
+        <canvas id="dotCanvas"></canvas>
         <div class="big-dot" id="bigDot"></div>
         <div class="dot-empty hidden" id="dotEmpty">
           <p>Your road ahead will appear here.</p>
           <p><button class="btn small" type="button" id="dotSeedBtn">Load sample data</button></p>
         </div>
       </div>
-      <p class="dot-hint" id="dotHint">Drag to travel through days — the dot stays, the days move.</p>
+      <p class="dot-hint" id="dotHint">Drag — the days slide under the dot.</p>
       <div class="dot-detail">
         <div class="dot-nav">
           <button class="btn secondary small" id="dotPrev" aria-label="Previous day">‹</button>
