@@ -197,6 +197,7 @@ async function enterApp() {
   }
   renderSubscriptionBanner();
   await Promise.all([loadProjection(), loadBills(), loadAdhoc(), loadAccounts(), loadBilling()]);
+  playDotIntro();
 }
 
 function renderSubscriptionBanner() {
@@ -318,7 +319,10 @@ function closeDrawer() {
 $('menuBtn').addEventListener('click', openDrawer);
 $('scrim').addEventListener('click', closeDrawer);
 document.querySelectorAll('.drawer-item').forEach((b) =>
-  b.addEventListener('click', () => showView(b.dataset.view)));
+  b.addEventListener('click', () => {
+    showView(b.dataset.view);
+    if (b.dataset.view === 'home') playDotIntro(); // coming home re-forms the drop
+  }));
 
 /** Scale for the dot stage: fit to THIS pay cycle — a few days back
     through the low point and the payday that ends it — so a dip toward
@@ -462,6 +466,121 @@ function drawDotCanvas() {
   fillUnder('rgba(96, 155, 240, 0.10)');
   strokeLine('#6fa8ec');
   clippedBelow(() => strokeLine('#e05252'));
+}
+
+/* ------- the paint-drop entrance: paint swirls in from every side
+   of the stage and becomes the dot. Drawn on the stage canvas over
+   the scene while the real (DOM) dot is hidden in its .forming
+   state; when the swirl lands, the DOM drop pops in and takes over.
+   Plays on sign-in, when sample data first gives the stage a dot,
+   and whenever the user comes back Home from the menu. ------- */
+let dotIntro = null;
+
+function playDotIntro() {
+  if (!projRows.length || currentView !== 'home') return;
+  if ($('appView').classList.contains('hidden')) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const stage = $('dotStage');
+  const W = stage.clientWidth;
+  const H = stage.clientHeight;
+  if (!W || !H) return;
+  const shades = ['#a9cdf5', '#8fbdf2', '#c3ddfa', '#7fb0ec', '#bcd8f7'];
+  const drops = [];
+  const R0 = Math.hypot(W, H) / 2;
+  for (let i = 0; i < 16; i++) {
+    drops.push({
+      a0: (i / 16) * Math.PI * 2 + (Math.random() - 0.5) * 0.6,
+      r0: R0 * (0.8 + Math.random() * 0.4),
+      rad: 6 + Math.random() * 11,
+      delay: Math.random() * 140,
+      sweep: 2.6 + Math.random() * 1.8,
+      color: shades[i % shades.length],
+    });
+  }
+  dotIntro = { start: performance.now(), drops, cx: W / 2, cy: H / 2, dotR: ($('bigDot').offsetHeight || 96) / 2 };
+  $('bigDot').classList.add('forming');
+  const frame = (t) => {
+    if (!dotIntro) return; // cancelled (a drag grabbed the stage)
+    drawDotCanvas();
+    if (drawDotSwirl(t)) requestAnimationFrame(frame);
+    else {
+      dotIntro = null;
+      $('bigDot').classList.remove('forming');
+      drawDotCanvas();
+    }
+  };
+  requestAnimationFrame(frame);
+}
+
+/** One swirl frame. Returns true while the animation is still going. */
+function drawDotSwirl(t) {
+  const cv = $('dotCanvas');
+  const ctx = cv.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const { start, drops, cx, cy, dotR } = dotIntro;
+  const elapsed = t - start;
+  const DUR = 880;
+  const posOf = (d, local) => {
+    const e = 1 - Math.pow(1 - local, 3);
+    const r = d.r0 * (1 - e);
+    const a = d.a0 - d.sweep * e;
+    return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  };
+  let allDone = elapsed > 420;
+  for (const d of drops) {
+    const local = Math.min(1, Math.max(0, (elapsed - d.delay) / DUR));
+    if (local < 1) allDone = false;
+    if (local <= 0) continue;
+    // Paint streak: the arc of the path just travelled.
+    ctx.beginPath();
+    const steps = 6;
+    for (let s = 0; s <= steps; s++) {
+      const l = Math.max(0, local - (steps - s) * 0.022);
+      const [x, y] = posOf(d, l);
+      if (s === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = d.color;
+    ctx.globalAlpha = 0.32;
+    ctx.lineWidth = d.rad * 1.15;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    // The drop itself, shrinking a little as it pours in.
+    const [x, y] = posOf(d, local);
+    const rad = d.rad * (1 - 0.3 * local);
+    const g = ctx.createRadialGradient(x - rad * 0.3, y - rad * 0.3, rad * 0.15, x, y, rad);
+    g.addColorStop(0, '#eef6fe');
+    g.addColorStop(0.45, d.color);
+    g.addColorStop(1, d.color);
+    ctx.beginPath();
+    ctx.arc(x, y, rad, 0, Math.PI * 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+  }
+  // The drop forming at the center: grows with a soft overshoot as
+  // the swirl lands, like paint plopping into place.
+  const g0 = Math.min(1, Math.max(0, (elapsed - 330) / 620));
+  if (g0 > 0) {
+    const e = 1 - Math.pow(1 - g0, 3);
+    const over = 1 + 0.07 * Math.sin(g0 * Math.PI) * (1 - g0);
+    const R = dotR * e * over;
+    const g = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.35, R * 0.1, cx, cy, R);
+    g.addColorStop(0, '#e8f2fd');
+    g.addColorStop(0.55, '#bcd8f7');
+    g.addColorStop(1, '#a3c8f2');
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+  }
+  return !(allDone && g0 >= 1);
 }
 
 window.addEventListener('resize', () => {
@@ -640,6 +759,7 @@ document.addEventListener('keydown', (e) => {
   let drag = null;
   stage.addEventListener('pointerdown', (e) => {
     if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; }
+    if (dotIntro) { dotIntro = null; $('bigDot').classList.remove('forming'); drawDotCanvas(); }
     dotDest = Math.round(dotPos);
     drag = { x: e.clientX, y: e.clientY, pos: dotPos };
     try { stage.setPointerCapture(e.pointerId); } catch { /* older engines */ }
@@ -993,6 +1113,7 @@ $('seedBtn').addEventListener('click', async () => {
       const meData = await api('/api/me');
       me = meData.user;
       await Promise.all([loadProjection(), loadBills(), loadAdhoc(), loadAccounts()]);
+      playDotIntro();
       showBanner($('infoBanner'), 'Sample data loaded — a paycheck, eight bills, and a few one-time extras. Change or delete any of them.', 'ok');
     } else {
       showBanner($('infoBanner'), 'Sample data only loads into an empty account — you already have bills.', 'warn');
