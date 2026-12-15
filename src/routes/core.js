@@ -350,7 +350,7 @@ router.post('/demo/seed', auth.requireAuth, auth.requireWriteAccess, (req, res) 
 });
 
 /* ------------------------------------------------------------------ */
-/* Nonprofit declaration — MyCash is free for nonprofit workers.       */
+/* Nonprofit declaration — MyCashDot is free for nonprofit workers.       */
 /* Self-declared and attestation-based: the user names their           */
 /* organization and we store it with the declaration time; no          */
 /* verification is performed for now. These routes are intentionally   */

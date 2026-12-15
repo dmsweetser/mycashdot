@@ -23,7 +23,7 @@ function orientationForViewport(width, height) {
 }
 
 /**
- * CashTimeline — the MyCash signature view.
+ * CashTimeline — the MyCashDot signature view.
  *
  * A "you are here" dot is fixed at the CENTER of the timeline's main
  * axis. The day road scrolls underneath it (drag / wheel / touch /

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * MyCash cash-flow engine — pure functions, no I/O.
+ * MyCashDot cash-flow engine — pure functions, no I/O.
  *
  * Core semantics (these mirror Daniel's "Our Budget" spreadsheet exactly):
  *

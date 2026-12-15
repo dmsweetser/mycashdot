@@ -1,4 +1,4 @@
-# MyCash — production image.
+# MyCashDot — production image.
 # Debian slim (not Alpine) so the native modules (better-sqlite3, bcrypt)
 # build and run reliably against glibc.
 

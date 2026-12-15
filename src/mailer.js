@@ -9,7 +9,7 @@
  *
  * Configuration (environment only, never in the repo):
  *   RESEND_API_KEY  API key from resend.com
- *   MAIL_FROM       verified sender, e.g. "MyCash <no-reply@mycashdot.com>"
+ *   MAIL_FROM       verified sender, e.g. "MyCashDot <no-reply@mycashdot.com>"
  *                   (the domain must be verified in Resend — SPF/DKIM DNS
  *                   records — or mail will land in spam / be rejected)
  *
@@ -41,9 +41,9 @@ function mailConfigured() {
 async function sendLoginCodeEmail(email, code) {
   const message = {
     to: email,
-    subject: 'Your MyCash sign-in code',
+    subject: 'Your MyCashDot sign-in code',
     text: [
-      `Your MyCash sign-in code is ${code}.`,
+      `Your MyCashDot sign-in code is ${code}.`,
       '',
       'It expires in 10 minutes and works once.',
       '',
@@ -64,7 +64,7 @@ async function sendLoginCodeEmail(email, code) {
   if (!mailConfigured()) {
     if (process.env.NODE_ENV !== 'production') {
       console.log(
-        `[dev] MyCash sign-in code for ${email}: ${code} ` +
+        `[dev] MyCashDot sign-in code for ${email}: ${code} ` +
           '(email not configured — dev only; codes are never logged in production)'
       );
       return { delivered: false, reason: 'dev_log' };

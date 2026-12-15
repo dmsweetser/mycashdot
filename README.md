@@ -1,8 +1,8 @@
-# MyCash
+# MyCashDot
 
 **Know where your money is — and where it's going.**
 
-MyCash reproduces, as a web app, the cash-flow process behind a
+MyCashDot reproduces, as a web app, the cash-flow process behind a
 hand-built spreadsheet budget: recurring bills and income project
 forward day by day, one-off entries adjust the picture, and you can see
 today's balance, the low point before the next payday, and what's due
@@ -79,7 +79,7 @@ test/            node:test suites
 - **Manual mode:** a user with no Plaid connection sets a starting
   balance + date and gets the full app. This is also the trial
   experience.
-- **Passwordless sign-in:** there are no passwords in MyCash — nothing
+- **Passwordless sign-in:** there are no passwords in MyCashDot — nothing
   to forget, reuse, or breach. Signing up and logging in are the same
   flow: enter an email, we email a 6-digit code, type it back. The
   account (and its 30-day trial) is created the moment a code first
@@ -100,7 +100,7 @@ test/            node:test suites
   webhooks**. When a trial lapses with no subscription, the account
   becomes read-only — data stays viewable, edits stop.
 - **Free for nonprofit workers:** anyone who works at a nonprofit gets
-  MyCash free — full access, no Stripe subscription. It works by
+  MyCashDot free — full access, no Stripe subscription. It works by
   **self-declaration**: in the Billing panel the user names their
   organization (`POST /api/account/nonprofit`), and we store the org
   name and declaration timestamp on the account
@@ -139,7 +139,7 @@ with placeholders only — **never commit a real `.env`.**
 | `STRIPE_PRICE_ID` | for billing | The subscription price users check out with |
 | `STRIPE_WEBHOOK_SECRET` | for billing | Verifies webhook signatures |
 | `RESEND_API_KEY` | **in production** | Resend API key — sign-in codes are emailed, so nobody can sign in without this in production |
-| `MAIL_FROM` | **in production** | Verified sender for sign-in emails, e.g. `MyCash <no-reply@mycashdot.com>` |
+| `MAIL_FROM` | **in production** | Verified sender for sign-in emails, e.g. `MyCashDot <no-reply@mycashdot.com>` |
 | `CODE_HASH_SECRET` | recommended | Secret for HMAC-hashing stored login codes; falls back to `TOKEN_ENCRYPTION_KEY` |
 
 Without Plaid variables the app runs in manual/demo mode and Plaid

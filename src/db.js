@@ -81,7 +81,7 @@ const USERS_TABLE = `
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   email TEXT NOT NULL UNIQUE,
-  -- DEPRECATED (Dec 2026): MyCash is passwordless — sign-in is by
+  -- DEPRECATED (Dec 2026): MyCashDot is passwordless — sign-in is by
   -- emailed one-time code (see login_codes). This column is kept only
   -- so pre-passwordless databases keep their shape; it is never read
   -- or written anymore and is NULL for every account.

@@ -26,7 +26,7 @@ function createUser(email) {
 /* ------------------------------------------------------------------ */
 /* Passwordless sign-in: emailed one-time codes.                       */
 /*                                                                     */
-/* There are no passwords anywhere in MyCash. A user enters their      */
+/* There are no passwords anywhere in MyCashDot. A user enters their      */
 /* email, we email a 6-digit code, they type it back. Signup and       */
 /* login are the same flow: the account is created at the moment a     */
 /* code verifies for an email we have never seen.                      */

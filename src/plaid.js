@@ -195,7 +195,7 @@ router.post('/link-token', requirePlaid, auth.requireWriteAccess, async (req, re
     const c = plaidClient();
     const resp = await c.linkTokenCreate({
       user: { client_user_id: String(req.user.id) },
-      client_name: 'MyCash',
+      client_name: 'MyCashDot',
       products: [Products.Transactions],
       country_codes: [CountryCode.Us],
       language: 'en',

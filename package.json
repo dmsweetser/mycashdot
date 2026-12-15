@@ -9,12 +9,12 @@
     "plaid": "^31.0.0",
     "stripe": "^17.5.0"
   },
-  "description": "MyCash — cash-flow projection with a 'you are here' timeline. Recurring bills/income project forward from an anchor date; a fixed center dot reads the day beneath it.",
+  "description": "MyCashDot — cash-flow projection with a 'you are here' timeline. Recurring bills/income project forward from an anchor date; a fixed center dot reads the day beneath it.",
   "engines": {
     "node": ">=20"
   },
   "main": "src/server.js",
-  "name": "mycash",
+  "name": "mycashdot",
   "private": true,
   "scripts": {
     "dev": "node --watch src/server.js",

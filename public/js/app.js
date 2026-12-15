@@ -1,6 +1,6 @@
 'use strict';
 
-/* MyCash app wiring: auth, projection + timeline, bills, ad-hoc,
+/* MyCashDot app wiring: auth, projection + timeline, bills, ad-hoc,
    accounts (Plaid Link / manual), billing. */
 
 const $ = (id) => document.getElementById(id);
@@ -187,7 +187,7 @@ function renderSubscriptionBanner() {
   } else if (me.subscriptionStatus === 'past_due') {
     showBanner(el, 'Your subscription payment is past due. Update billing to restore editing.', 'warn');
   } else {
-    showBanner(el, 'Your trial has ended — MyCash is read-only until you subscribe. Your data is still here.', 'warn');
+    showBanner(el, 'Your trial has ended — MyCashDot is read-only until you subscribe. Your data is still here.', 'warn');
   }
 }
 
@@ -438,7 +438,7 @@ $('syncBtn').addEventListener('click', async () => {
 });
 
 $('disconnectBtn').addEventListener('click', async () => {
-  if (!confirm('Disconnect your bank and remove its accounts and transactions from MyCash?')) return;
+  if (!confirm('Disconnect your bank and remove its accounts and transactions from MyCashDot?')) return;
   try {
     await api('/api/plaid/disconnect', { method: 'POST' });
     await Promise.all([loadAccounts(), loadProjection()]);
@@ -513,7 +513,7 @@ $('nonprofitForm').addEventListener('submit', async (e) => {
 });
 
 $('nonprofitRemoveBtn').addEventListener('click', async () => {
-  if (!confirm('Remove nonprofit access? If your trial has ended and you have no subscription, MyCash becomes read-only again.')) return;
+  if (!confirm('Remove nonprofit access? If your trial has ended and you have no subscription, MyCashDot becomes read-only again.')) return;
   try {
     const data = await api('/api/account/nonprofit/remove', { method: 'POST' });
     me = data.user;

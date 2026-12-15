@@ -103,7 +103,7 @@ app.get('/mock-outbox', (req, res) => {
     )
     .join('');
   res.type('html').send(`<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Mock outbox — MyCash</title></head>
+<html lang="en"><head><meta charset="utf-8"><title>Mock outbox — MyCashDot</title></head>
 <body style="font-family:system-ui,sans-serif;margin:2rem;max-width:44rem">
 <h1>Mock outbox</h1>
 <p style="background:#fef2f2;border:1px solid #fecaca;color:#7f1d1d;padding:.75rem 1rem">
@@ -138,7 +138,7 @@ app.use((err, req, res, next) => {
 function start() {
   getDb(); // create/open the database and apply the schema
   app.listen(PORT, () => {
-    console.log(`MyCash listening on port ${PORT}`);
+    console.log(`MyCashDot listening on port ${PORT}`);
   });
 }
 
