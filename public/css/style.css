@@ -98,6 +98,15 @@ main { padding: 22px 0 60px; }
   cursor: grab; touch-action: none;
 }
 #timeline:active { cursor: grabbing; }
+
+/* Narrow / portrait viewports: the timeline turns VERTICAL (past at
+   the top, future at the bottom — see orientationForViewport in
+   public/js/timeline.js; keep this breakpoint in sync with it) and
+   gets a tall stage so a useful stretch of days fits on a phone. */
+@media (max-width: 768px), (max-width: 1024px) and (orientation: portrait) {
+  #timeline { height: 60vh; min-height: 360px; }
+  .day-detail { gap: 14px; }
+}
 .timeline-tools { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
 .timeline-tools .hint { color: var(--muted); font-size: 0.85rem; }
 

@@ -21,6 +21,14 @@ that day. Income appears as green dots above the curve, bills as red
 ticks below it, and the lowest point before payday is flagged so a
 tight week never sneaks up on you.
 
+The timeline is responsive. On laptops and desktops it runs
+**horizontally — past on the left, future on the right**. On mobile
+(narrow or portrait viewports) it turns **vertical — past at the top,
+future at the bottom** — with the dot still fixed at the center and the
+days scrolling beneath it. Orientation flips live on resize or rotate
+without losing the day you're standing on (one renderer, one
+date/balance → pixel mapping; see `public/js/timeline.js`).
+
 ## How the engine thinks (read this before changing it)
 
 The cash-flow engine (`src/engine.js`) is pure functions with two

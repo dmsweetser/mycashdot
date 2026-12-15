@@ -1,12 +1,42 @@
 'use strict';
 
 /**
+ * Timeline orientation — Daniel's spec:
+ *   - Desktop/laptop (wide viewport): HORIZONTAL, past on the LEFT,
+ *     future on the RIGHT.
+ *   - Mobile (narrow or portrait viewport): VERTICAL, past at the TOP,
+ *     future at the BOTTOM.
+ *
+ * Breakpoint (keep in sync with the #timeline media query in
+ * public/css/style.css): vertical when the viewport is at most 768px
+ * wide, or at most 1024px wide in portrait; horizontal otherwise.
+ * The decision is a pure function of viewport size so it can be unit
+ * tested headlessly (test/timeline.test.js).
+ */
+const ORIENTATION_MEDIA_QUERY =
+  '(max-width: 768px), (max-width: 1024px) and (orientation: portrait)';
+
+function orientationForViewport(width, height) {
+  if (width <= 768) return 'vertical';
+  if (width <= 1024 && height >= width) return 'vertical';
+  return 'horizontal';
+}
+
+/**
  * CashTimeline — the MyCash signature view.
  *
- * A "you are here" dot is fixed at the horizontal center of the canvas.
- * The day road scrolls underneath it (drag / wheel / touch / arrow keys);
- * the dot rides the balance curve, and onSelect fires with the row of
- * whatever day sits under the dot.
+ * A "you are here" dot is fixed at the CENTER of the timeline's main
+ * axis. The day road scrolls underneath it (drag / wheel / touch /
+ * arrow keys); the dot rides the balance curve, and onSelect fires
+ * with the row of whatever day sits under the dot.
+ *
+ * All drawing goes through one mapping, so both orientations share a
+ * single renderer:
+ *   _main(indexFloat)  date     -> main-axis position  (x horiz / y vert)
+ *   _cross(balance)    balance  -> cross-axis position (y horiz / x vert)
+ *   _point(i, balance) -> [x, y]
+ * centerPos is a float day index — orientation-independent — so
+ * flipping orientation (resize / rotate) never loses the selected day.
  */
 class CashTimeline {
   constructor(canvas, onSelect) {
@@ -19,11 +49,16 @@ class CashTimeline {
     this.pxPerDay = 18;
     this.lowPoint = null;
     this.todayISO = null;
+    this.orientation = 'horizontal';
     this.dragging = false;
-    this.lastX = 0;
+    this.lastMain = 0;
     this._bind();
     this._resize();
     this._pulse();
+  }
+
+  get vertical() {
+    return this.orientation === 'vertical';
   }
 
   setData(rows, { lowPoint = null, todayISO = null, centerDate = null } = {}) {
@@ -71,14 +106,15 @@ class CashTimeline {
     const c = this.canvas;
     c.addEventListener('pointerdown', (e) => {
       this.dragging = true;
-      this.lastX = e.clientX;
+      this.lastMain = this.vertical ? e.clientY : e.clientX;
       c.setPointerCapture(e.pointerId);
     });
     c.addEventListener('pointermove', (e) => {
       if (!this.dragging) return;
-      const dx = e.clientX - this.lastX;
-      this.lastX = e.clientX;
-      this._setCenter(this.centerPos - dx / this.pxPerDay, false);
+      const cur = this.vertical ? e.clientY : e.clientX;
+      const delta = cur - this.lastMain;
+      this.lastMain = cur;
+      this._setCenter(this.centerPos - delta / this.pxPerDay, false);
     });
     const endDrag = () => {
       if (!this.dragging) return;
@@ -94,17 +130,31 @@ class CashTimeline {
         this.pxPerDay = Math.min(64, Math.max(4, this.pxPerDay * factor));
         this.draw();
       } else {
-        const delta = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / this.pxPerDay;
+        // Vertical: the wheel's Y axis is the time axis. Horizontal:
+        // whichever wheel axis moves more drives the scrub.
+        const raw = this.vertical
+          ? e.deltaY
+          : Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        const delta = raw / this.pxPerDay;
         this._setCenter(this.centerPos + delta, false);
         clearTimeout(this._wheelSnap);
         this._wheelSnap = setTimeout(() => this._setCenter(Math.round(this.centerPos), true), 140);
       }
     }, { passive: false });
     c.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowLeft') { this._setCenter(Math.round(this.centerPos) - 1, true); e.preventDefault(); }
-      if (e.key === 'ArrowRight') { this._setCenter(Math.round(this.centerPos) + 1, true); e.preventDefault(); }
+      // Left/Up move toward the past, Right/Down toward the future —
+      // both pairs work in both orientations.
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { this._setCenter(Math.round(this.centerPos) - 1, true); e.preventDefault(); }
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { this._setCenter(Math.round(this.centerPos) + 1, true); e.preventDefault(); }
     });
     window.addEventListener('resize', () => this._resize());
+    window.addEventListener('orientationchange', () => this._resize());
+    if (window.matchMedia) {
+      const mql = window.matchMedia(ORIENTATION_MEDIA_QUERY);
+      const onFlip = () => this._resize();
+      if (mql.addEventListener) mql.addEventListener('change', onFlip);
+      else if (mql.addListener) mql.addListener(onFlip); // older Safari
+    }
   }
 
   _setCenter(pos, snap) {
@@ -114,7 +164,12 @@ class CashTimeline {
     this.draw();
   }
 
+  _syncOrientation() {
+    this.orientation = orientationForViewport(window.innerWidth || 0, window.innerHeight || 0);
+  }
+
   _resize() {
+    this._syncOrientation();
     const dpr = window.devicePixelRatio || 1;
     const w = this.canvas.clientWidth || 800;
     const h = this.canvas.clientHeight || 300;
@@ -126,15 +181,52 @@ class CashTimeline {
     this.draw();
   }
 
-  _x(indexFloat) {
-    return this.width / 2 + (indexFloat - this.centerPos) * this.pxPerDay;
+  /* ---------------- the one mapping: date/balance -> pixels -------- */
+
+  _mainLen() {
+    return this.vertical ? this.height : this.width;
   }
 
-  _y(balance) {
+  /** Date (float day index) -> main-axis pixel. */
+  _main(indexFloat) {
+    return this._mainLen() / 2 + (indexFloat - this.centerPos) * this.pxPerDay;
+  }
+
+  /** Cross-axis pixel range of the plot area: [floor, ceiling]. */
+  _crossRange() {
+    if (this.vertical) {
+      const left = 14;
+      const right = Math.max(left + 40, this.width - 66); // room for day labels on the right
+      return [left, right];
+    }
     const top = 34;
-    const bottom = this.height - 44;
+    const bottom = this.height - 44; // room for day labels along the bottom
+    return [bottom, top];
+  }
+
+  /** Balance -> cross-axis pixel. */
+  _cross(balance) {
+    const [floor, ceiling] = this._crossRange();
     const t = (balance - this.minBal) / (this.maxBal - this.minBal);
-    return bottom - t * (bottom - top);
+    return floor + t * (ceiling - floor);
+  }
+
+  /** Pixel direction of increasing balance along the cross axis. */
+  _crossDir() {
+    return this.vertical ? 1 : -1;
+  }
+
+  /** (day index, balance) -> [x, y]. */
+  _point(indexFloat, balance) {
+    const m = this._main(indexFloat);
+    const c = this._cross(balance);
+    return this.vertical ? [c, m] : [m, c];
+  }
+
+  /** (day index, raw cross-axis pixel) -> [x, y]. */
+  _pointRaw(indexFloat, crossPx) {
+    const m = this._main(indexFloat);
+    return this.vertical ? [crossPx, m] : [m, crossPx];
   }
 
   _balanceAt(pos) {
@@ -167,79 +259,101 @@ class CashTimeline {
       return;
     }
 
-    const startIdx = Math.floor(this.centerPos - w / 2 / this.pxPerDay) - 1;
-    const endIdx = Math.ceil(this.centerPos + w / 2 / this.pxPerDay) + 1;
+    const V = this.vertical;
+    const mainLen = this._mainLen();
+    const cd = this._crossDir();
+    // Shift a point along the cross axis; positive d = toward higher balance.
+    const shift = (x, y, d) => (V ? [x + d * cd, y] : [x, y + d * cd]);
 
-    // Balance area curve
+    const startIdx = Math.floor(this.centerPos - mainLen / 2 / this.pxPerDay) - 1;
+    const endIdx = Math.ceil(this.centerPos + mainLen / 2 / this.pxPerDay) + 1;
+    const i0 = Math.max(0, startIdx);
+    const i1 = Math.min(this.rows.length - 1, endIdx);
+
+    // Balance area curve, filled down to the cross-axis floor
+    const [crossFloor] = this._crossRange();
     ctx.beginPath();
-    let first = true;
-    for (let i = Math.max(0, startIdx); i <= Math.min(this.rows.length - 1, endIdx); i++) {
-      const x = this._x(i);
-      const y = this._y(this.rows[i].balance);
-      if (first) { ctx.moveTo(x, y); first = false; } else { ctx.lineTo(x, y); }
+    for (let i = i0; i <= i1; i++) {
+      const [x, y] = this._point(i, this.rows[i].balance);
+      if (i === i0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
     ctx.strokeStyle = '#2563eb';
     ctx.lineWidth = 2.5;
     ctx.stroke();
-    ctx.lineTo(this._x(Math.min(this.rows.length - 1, endIdx)), h - 44);
-    ctx.lineTo(this._x(Math.max(0, startIdx)), h - 44);
+    {
+      const [ax, ay] = this._pointRaw(i1, crossFloor);
+      const [bx, by] = this._pointRaw(i0, crossFloor);
+      ctx.lineTo(ax, ay);
+      ctx.lineTo(bx, by);
+    }
     ctx.closePath();
     ctx.fillStyle = 'rgba(37, 99, 235, 0.08)';
     ctx.fill();
 
     // Zero line, if in range
     if (this.minBal < 0 && this.maxBal > 0) {
-      const zy = this._y(0);
+      const z = this._cross(0);
       ctx.beginPath();
       ctx.setLineDash([4, 4]);
-      ctx.moveTo(0, zy);
-      ctx.lineTo(w, zy);
+      if (V) { ctx.moveTo(z, 0); ctx.lineTo(z, h); }
+      else { ctx.moveTo(0, z); ctx.lineTo(w, z); }
       ctx.strokeStyle = '#b91c1c';
       ctx.lineWidth = 1;
       ctx.stroke();
       ctx.setLineDash([]);
     }
 
-    // Day ticks + labels along the road
+    // Day ticks + labels along the road (bottom edge horizontally,
+    // right edge vertically)
     const steps = [1, 2, 3, 7, 14, 30, 61, 91];
     const labelStep = steps.find((s) => s * this.pxPerDay >= 64) || 91;
     ctx.font = '11px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    for (let i = Math.max(0, startIdx); i <= Math.min(this.rows.length - 1, endIdx); i++) {
-      const x = this._x(i);
+    for (let i = i0; i <= i1; i++) {
+      const m = this._main(i);
       ctx.beginPath();
-      ctx.moveTo(x, h - 40);
-      ctx.lineTo(x, h - 30);
+      if (V) { ctx.moveTo(w - 60, m); ctx.lineTo(w - 48, m); }
+      else { ctx.moveTo(m, h - 40); ctx.lineTo(m, h - 30); }
       ctx.strokeStyle = '#cbd5e1';
       ctx.lineWidth = 1;
       ctx.stroke();
       if (i % labelStep === 0) {
         ctx.fillStyle = '#64748b';
-        ctx.fillText(shortDate(this.rows[i].date), x, h - 14);
+        if (V) {
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(shortDate(this.rows[i].date), w - 44, m);
+          ctx.textBaseline = 'alphabetic';
+        } else {
+          ctx.textAlign = 'center';
+          ctx.fillText(shortDate(this.rows[i].date), m, h - 14);
+        }
       }
     }
     // The road line
     ctx.beginPath();
-    ctx.moveTo(0, h - 40);
-    ctx.lineTo(w, h - 40);
+    if (V) { ctx.moveTo(w - 54, 0); ctx.lineTo(w - 54, h); }
+    else { ctx.moveTo(0, h - 40); ctx.lineTo(w, h - 40); }
     ctx.strokeStyle = '#cbd5e1';
     ctx.stroke();
 
-    // Markers: income (dot above the curve), bills (tick below the curve)
-    for (let i = Math.max(0, startIdx); i <= Math.min(this.rows.length - 1, endIdx); i++) {
+    // Markers: income (dot toward the high-balance side of the curve),
+    // bills (tick away from it)
+    for (let i = i0; i <= i1; i++) {
       const r = this.rows[i];
-      const x = this._x(i);
-      const y = this._y(r.balance);
+      const [x, y] = this._point(i, r.balance);
       if (r.incomeIn > 0) {
+        const [mx, my] = shift(x, y, 10);
         ctx.beginPath();
-        ctx.arc(x, y - 10, 4, 0, Math.PI * 2);
+        ctx.arc(mx, my, 4, 0, Math.PI * 2);
         ctx.fillStyle = '#15803d';
         ctx.fill();
       }
       if (r.billsOut > 0) {
+        const [ax, ay] = shift(x, y, -5);
+        const [bx, by] = shift(x, y, -13);
         ctx.beginPath();
-        ctx.moveTo(x, y + 5);
-        ctx.lineTo(x, y + 13);
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
         ctx.strokeStyle = '#b91c1c';
         ctx.lineWidth = 2;
         ctx.stroke();
@@ -249,46 +363,56 @@ class CashTimeline {
     // Low-point flag
     if (this.lowPoint && this.byDate.has(this.lowPoint.date)) {
       const i = this.byDate.get(this.lowPoint.date);
-      const x = this._x(i);
-      if (x > -40 && x < w + 40) {
-        const y = this._y(this.lowPoint.amount);
+      const m = this._main(i);
+      if (m > -40 && m < mainLen + 40) {
+        const [px, py] = this._point(i, this.lowPoint.amount);
         ctx.beginPath();
         ctx.setLineDash([3, 4]);
-        ctx.moveTo(x, 26);
-        ctx.lineTo(x, y);
+        if (V) { ctx.moveTo(2, m); ctx.lineTo(px, m); }
+        else { ctx.moveTo(m, 26); ctx.lineTo(m, py); }
         ctx.strokeStyle = '#b91c1c';
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.fillStyle = '#b91c1c';
         ctx.font = 'bold 11px system-ui, sans-serif';
-        ctx.textAlign = x > w - 70 ? 'right' : 'left';
-        ctx.fillText('LOW', x + (x > w - 70 ? -4 : 4), 22);
+        if (V) {
+          ctx.textAlign = 'left';
+          ctx.fillText('LOW', 6, m - 6);
+        } else {
+          ctx.textAlign = m > w - 70 ? 'right' : 'left';
+          ctx.fillText('LOW', m + (m > w - 70 ? -4 : 4), 22);
+        }
       }
     }
 
     // Today marker (when it isn't the centered day)
     if (this.todayISO && this.byDate.has(this.todayISO)) {
       const i = this.byDate.get(this.todayISO);
-      const x = this._x(i);
-      if (Math.abs(x - w / 2) > 2 && x > 0 && x < w) {
+      const m = this._main(i);
+      if (Math.abs(m - mainLen / 2) > 2 && m > 0 && m < mainLen) {
         ctx.beginPath();
-        ctx.moveTo(x, 30);
-        ctx.lineTo(x, h - 40);
+        if (V) { ctx.moveTo(0, m); ctx.lineTo(w, m); }
+        else { ctx.moveTo(m, 30); ctx.lineTo(m, h - 40); }
         ctx.strokeStyle = 'rgba(100, 116, 139, 0.35)';
         ctx.stroke();
         ctx.fillStyle = '#64748b';
         ctx.font = '11px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('today', x, 22);
+        if (V) {
+          ctx.textAlign = 'left';
+          ctx.fillText('today', 6, m - 5);
+        } else {
+          ctx.textAlign = 'center';
+          ctx.fillText('today', m, 22);
+        }
       }
     }
 
     // Center guide + the "you are here" dot riding the curve
-    const cx = w / 2;
-    const cy = this._y(this._balanceAt(this.centerPos));
+    const cm = mainLen / 2;
+    const [cx, cy] = this._point(this.centerPos, this._balanceAt(this.centerPos));
     ctx.beginPath();
-    ctx.moveTo(cx, 14);
-    ctx.lineTo(cx, h - 40);
+    if (V) { ctx.moveTo(0, cm); ctx.lineTo(w, cm); }
+    else { ctx.moveTo(cm, 14); ctx.lineTo(cm, h - 40); }
     ctx.strokeStyle = 'rgba(37, 99, 235, 0.25)';
     ctx.lineWidth = 1;
     ctx.stroke();
@@ -316,4 +440,7 @@ function shortDate(iso) {
   return `${MONTHS[m - 1]} ${d}`;
 }
 
-window.CashTimeline = CashTimeline;
+if (typeof window !== 'undefined') window.CashTimeline = CashTimeline;
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { CashTimeline, orientationForViewport, ORIENTATION_MEDIA_QUERY };
+}
