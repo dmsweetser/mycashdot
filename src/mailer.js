@@ -55,6 +55,12 @@ async function sendLoginCodeEmail(email, code) {
 
   if (injectedTransport) return injectedTransport(message);
 
+  // Mock mode (try-out only, never production): the code goes to the
+  // mock outbox table + server log instead of being emailed. See
+  // src/mock.js. Lazy require to keep module load order irrelevant.
+  const { mockMode, mockMailTransport } = require('./mock');
+  if (mockMode()) return mockMailTransport(message);
+
   if (!mailConfigured()) {
     if (process.env.NODE_ENV !== 'production') {
       console.log(

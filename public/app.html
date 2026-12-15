@@ -26,6 +26,10 @@
 
 <main class="wrap">
 
+  <!-- Mock mode banner: shown by app.js when /api/config reports
+       mockMode — Plaid, Stripe and email are all simulated. -->
+  <div id="mockBanner" class="banner warn hidden">Mock mode — Plaid, Stripe and email are simulated.</div>
+
   <!-- Auth: passwordless. One form, two steps — email, then the
        6-digit code we email you. Signup and login are the same flow. -->
   <section id="authView" class="panel auth-card hidden">
@@ -91,6 +95,7 @@
         <p class="muted" id="plaidStatus">Checking bank connection…</p>
         <p>
           <button class="btn small hidden" id="connectBtn">Connect your bank</button>
+          <button class="btn small hidden" id="mockConnectBtn">Connect mock bank</button>
           <button class="btn secondary small hidden" id="syncBtn">Sync now</button>
           <button class="btn secondary small hidden" id="disconnectBtn">Disconnect</button>
         </p>

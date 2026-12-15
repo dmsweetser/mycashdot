@@ -10,6 +10,7 @@ const rateLimit = require('express-rate-limit');
 
 const { getDb } = require('./db');
 const auth = require('./auth');
+const mock = require('./mock');
 const coreRoutes = require('./routes/core');
 
 const app = express();
@@ -83,6 +84,39 @@ try {
   const billingRoutes = require('./billing').router;
   app.use('/api/billing', billingRoutes);
 } catch { /* billing module failed to load; core app still runs */ }
+
+/* Mock-mode try-out page: lists sign-in codes from the last 15 minutes
+   out of the mock outbox. NO AUTH, deliberately — this is how you sign
+   in when email is simulated. The handler answers 404 unless mock mode
+   is on, so with MOCK_MODE off the page is indistinguishable from a
+   route that doesn't exist. NEVER enable mock mode in production:
+   anyone who can reach this page can sign in as anyone. */
+app.get('/mock-outbox', (req, res) => {
+  if (!mock.mockMode()) return res.status(404).send('Not found');
+  const esc = (s) =>
+    String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const rows = mock
+    .recentMockCodes(15)
+    .map(
+      (r) =>
+        `<tr><td>${esc(r.email)}</td><td><strong>${esc(r.code)}</strong></td><td>${esc(r.created_at)} UTC</td></tr>`
+    )
+    .join('');
+  res.type('html').send(`<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Mock outbox — MyCash</title></head>
+<body style="font-family:system-ui,sans-serif;margin:2rem;max-width:44rem">
+<h1>Mock outbox</h1>
+<p style="background:#fef2f2;border:1px solid #fecaca;color:#7f1d1d;padding:.75rem 1rem">
+<strong>Warning:</strong> this page exists <strong>only in mock mode</strong> (try-out only).
+Sign-in codes are shown here instead of being emailed. Anyone who can open this page can
+sign in as anyone — <strong>never enable mock mode in production</strong>.</p>
+<p>Codes from the last 15 minutes, newest first. Codes expire 10 minutes after they are issued.</p>
+<table border="1" cellspacing="0" cellpadding="6">
+<thead><tr><th>Email</th><th>Code</th><th>Issued</th></tr></thead>
+<tbody>${rows || '<tr><td colspan="3">No codes yet — request one from the sign-in form.</td></tr>'}</tbody>
+</table>
+</body></html>`);
+});
 
 /* Pages */
 app.get('/', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));

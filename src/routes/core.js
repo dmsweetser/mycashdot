@@ -5,8 +5,15 @@ const { getDb } = require('../db');
 const auth = require('../auth');
 const engine = require('../engine');
 const mailer = require('../mailer');
+const { mockMode } = require('../mock');
 
 const router = express.Router();
+
+/* Public runtime config the frontend adapts to. Currently just the
+   mock-mode flag (see src/mock.js) — no secrets, safe unauthenticated. */
+router.get('/config', (req, res) => {
+  res.json({ mockMode: mockMode() });
+});
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const isISODate = (s) => typeof s === 'string' && ISO_DATE.test(s) && !Number.isNaN(Date.parse(s));

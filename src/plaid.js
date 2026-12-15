@@ -1,10 +1,13 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const express = require('express');
 const { Configuration, PlaidApi, PlaidEnvironments, Products, CountryCode } = require('plaid');
 const { getDb } = require('./db');
 const auth = require('./auth');
+const engine = require('./engine');
 const { encryptSecret, decryptSecret, encryptionKey } = require('./crypto');
+const { mockMode } = require('./mock');
 
 /**
  * Plaid integration. Bank credentials never touch this server — the user
@@ -44,6 +47,49 @@ function requirePlaid(req, res, next) {
   next();
 }
 
+/* ------------------------- mock mode (try-out) ------------------------- */
+/* Everything below in this section exists only when MOCK_MODE is on
+   (see src/mock.js). With mock mode off, /mock-connect answers 404 and
+   sync/disconnect behave exactly as they do without mock code. */
+
+function requireMockMode(req, res, next) {
+  if (!mockMode()) return res.status(404).json({ error: 'not_found' });
+  next();
+}
+
+/** Plaid-config check that mock mode bypasses (a mock item needs no keys). */
+function requirePlaidUnlessMock(req, res, next) {
+  if (mockMode()) return next();
+  return requirePlaid(req, res, next);
+}
+
+/** Mock sync: a no-op success — the fake transactions are written once,
+    at mock-connect time, and never change afterwards. */
+function mockSyncNoop(req, res, next) {
+  if (!mockMode()) return next();
+  return auth.requireWriteAccess(req, res, () => {
+    const { n } = getDb()
+      .prepare('SELECT COUNT(*) AS n FROM plaid_items WHERE user_id = ?')
+      .get(req.user.id);
+    res.json({ synced: true, mock: true, items: n, added: 0, modified: 0, removed: 0 });
+  });
+}
+
+/* Plausible activity for the mock account: [daysAgo, name, amount].
+   Amounts use Plaid's convention (positive = money out), like /sync. */
+const MOCK_TRANSACTIONS = [
+  [1, 'Payroll — ACME CORP', -2150.0],
+  [2, 'GREEN VALLEY GROCERY', 86.43],
+  [3, 'CITY ELECTRIC UTILITY', 132.4],
+  [4, 'BLUE DOOR COFFEE', 6.75],
+  [5, 'SHELL OIL 57442', 41.2],
+  [6, 'MAPLE ST APARTMENTS — RENT', 1450.0],
+  [8, 'STREAMBOX SUBSCRIPTION', 15.99],
+  [9, 'Transfer from savings', -200.0],
+  [11, 'LUIGIS TRATTORIA', 52.3],
+  [13, 'CVS PHARMACY', 23.18],
+];
+
 function upsertAccounts(db, userId, itemRowId, plaidAccounts) {
   const find = db.prepare('SELECT id FROM accounts WHERE user_id = ? AND plaid_account_id = ?');
   const update = db.prepare(
@@ -78,7 +124,70 @@ router.get('/status', (req, res) => {
   const items = getDb()
     .prepare('SELECT institution_name, created_at FROM plaid_items WHERE user_id = ?')
     .all(req.user.id);
-  res.json({ configured: plaidConfigured(), connected: items.length > 0, items });
+  res.json({ configured: plaidConfigured(), mock: mockMode(), connected: items.length > 0, items });
+});
+
+/**
+ * Mock connect (mock mode only; 404 otherwise): creates a fake item +
+ * account + transactions through the same tables the real exchange
+ * uses, so the projection, accounts list, and disconnect all behave
+ * exactly as they would for a real bank. The stored access token is a
+ * dummy value, encrypted with the same helper as real tokens.
+ */
+router.post('/mock-connect', requireMockMode, auth.requireWriteAccess, (req, res, next) => {
+  try {
+    if (!encryptionKey()) {
+      return res.status(503).json({ error: 'token_encryption_not_configured' });
+    }
+    const db = getDb();
+    const suffix = crypto.randomBytes(4).toString('hex');
+    const plaidItemId = `mock-item-${req.user.id}-${suffix}`;
+    const plaidAccountId = `mock-account-${req.user.id}-${suffix}`;
+    const info = db
+      .prepare(
+        'INSERT INTO plaid_items (user_id, plaid_item_id, access_token_enc, institution_name) VALUES (?, ?, ?, ?)'
+      )
+      .run(req.user.id, plaidItemId, encryptSecret('mock-access-token'), 'Mock Bank');
+    upsertAccounts(db, req.user.id, info.lastInsertRowid, [
+      {
+        account_id: plaidAccountId,
+        name: 'Mock Checking',
+        mask: '1234',
+        type: 'depository',
+        balances: { current: 2847.16, available: 2790.42 },
+      },
+    ]);
+    const acctRow = db
+      .prepare('SELECT id FROM accounts WHERE user_id = ? AND plaid_account_id = ?')
+      .get(req.user.id, plaidAccountId);
+    const upsertTx = db.prepare(
+      `INSERT INTO plaid_transactions (user_id, account_id, plaid_transaction_id, date, name, amount, pending)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(plaid_transaction_id) DO UPDATE SET date = excluded.date, name = excluded.name,
+         amount = excluded.amount, pending = excluded.pending, account_id = excluded.account_id`
+    );
+    const today = engine.todayISO();
+    MOCK_TRANSACTIONS.forEach(([daysAgo, name, amount], i) => {
+      upsertTx.run(
+        req.user.id,
+        acctRow.id,
+        `mock-tx-${plaidItemId}-${i + 1}`,
+        engine.addDays(today, -daysAgo),
+        name,
+        amount,
+        0
+      );
+    });
+    res.status(201).json({
+      connected: true,
+      mock: true,
+      institution: 'Mock Bank',
+      accounts: 1,
+      transactions: MOCK_TRANSACTIONS.length,
+    });
+  } catch (err) {
+    next(err);
+  }
 });
 
 router.post('/link-token', requirePlaid, auth.requireWriteAccess, async (req, res, next) => {
@@ -132,7 +241,7 @@ router.post('/exchange', requirePlaid, auth.requireWriteAccess, async (req, res,
   }
 });
 
-router.post('/sync', requirePlaid, auth.requireWriteAccess, async (req, res, next) => {
+router.post('/sync', mockSyncNoop, requirePlaid, auth.requireWriteAccess, async (req, res, next) => {
   try {
     const db = getDb();
     const c = plaidClient();
@@ -186,7 +295,11 @@ router.post('/sync', requirePlaid, auth.requireWriteAccess, async (req, res, nex
   }
 });
 
-router.post('/disconnect', requirePlaid, async (req, res, next) => {
+/* In mock mode this must work without Plaid keys (requirePlaidUnlessMock).
+   The Plaid-side removal is safe for fake items: removeAllItemsForUser
+   returns early when Plaid is unconfigured, and each itemRemove call is
+   individually try/caught, so a fake item id can never error the request. */
+router.post('/disconnect', requirePlaidUnlessMock, async (req, res, next) => {
   try {
     await removeAllItemsForUser(req.user.id);
     const db = getDb();

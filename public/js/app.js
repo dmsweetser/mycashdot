@@ -22,6 +22,7 @@ function todayISO() {
 
 let csrfToken = null;
 let me = null;
+let appConfig = { mockMode: false };
 let timeline = null;
 let editingBillId = null;
 
@@ -366,10 +367,16 @@ async function loadAccounts() {
   const status = await api('/api/plaid/status').catch(() => ({ configured: false, connected: false }));
   const { accounts } = await api('/api/accounts');
   const statusEl = $('plaidStatus');
-  $('connectBtn').classList.toggle('hidden', !status.configured || status.connected);
+  const mock = appConfig.mockMode;
+  $('connectBtn').classList.toggle('hidden', mock || !status.configured || status.connected);
+  $('mockConnectBtn').classList.toggle('hidden', !mock || status.connected);
   $('syncBtn').classList.toggle('hidden', !status.connected);
   $('disconnectBtn').classList.toggle('hidden', !status.connected);
-  if (!status.configured) {
+  if (mock) {
+    statusEl.textContent = status.connected
+      ? `Connected: ${status.items.map((i) => i.institution_name || 'Bank').join(', ')} (simulated).`
+      : 'Mock mode: connect the simulated bank to try the full flow, or use manual mode below.';
+  } else if (!status.configured) {
     statusEl.textContent = 'Bank connection (Plaid) is not configured on this server — manual mode is fully available below.';
   } else if (status.connected) {
     statusEl.textContent = `Connected: ${status.items.map((i) => i.institution_name || 'Bank').join(', ')}.`;
@@ -414,6 +421,15 @@ $('connectBtn').addEventListener('click', async () => {
   }
 });
 
+$('mockConnectBtn').addEventListener('click', async () => {
+  try {
+    await api('/api/plaid/mock-connect', { method: 'POST' });
+    await Promise.all([loadAccounts(), loadProjection()]);
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
 $('syncBtn').addEventListener('click', async () => {
   try {
     await api('/api/plaid/sync', { method: 'POST' });
@@ -453,8 +469,10 @@ async function loadBilling() {
   // Declared nonprofit users never see the Subscribe CTA (access is
   // free); Manage billing stays available if they have a Stripe
   // customer, so they can cancel a subscription they no longer need.
-  $('subscribeBtn').classList.toggle('hidden', nonprofit || !status.configured || me.subscriptionStatus === 'active');
-  $('portalBtn').classList.toggle('hidden', !status.configured || !me.hasStripeCustomer);
+  const canSubscribe = status.configured || status.mock;
+  const canPortal = status.mock || (status.configured && me.hasStripeCustomer);
+  $('subscribeBtn').classList.toggle('hidden', nonprofit || !canSubscribe || me.subscriptionStatus === 'active');
+  $('portalBtn').classList.toggle('hidden', !canPortal);
   $('nonprofitDeclare').classList.toggle('hidden', nonprofit);
   $('nonprofitActive').classList.toggle('hidden', !nonprofit);
   if (nonprofit) {
@@ -463,7 +481,11 @@ async function loadBilling() {
     el.textContent = 'Nonprofit access — free. No subscription needed.';
     return;
   }
-  if (!status.configured) {
+  if (status.mock) {
+    el.textContent = me.subscriptionStatus === 'active'
+      ? 'Mock mode — billing is simulated. Your subscription shows active (simulated; no charge was made).'
+      : 'Mock mode — billing is simulated. Subscribe activates a simulated subscription — no card, no charge.';
+  } else if (!status.configured) {
     el.textContent = me.subscriptionStatus === 'trialing'
       ? `Billing is not configured on this server yet; your local free trial runs until ${prettyDate(me.trialEndsAt)}.`
       : 'Billing is not configured on this server.';
@@ -545,6 +567,10 @@ $('deleteAccountBtn').addEventListener('click', async () => {
 (async function boot() {
   $('adhocDate').value = todayISO();
   $('manualDate').value = todayISO();
+  try {
+    appConfig = await api('/api/config');
+  } catch { appConfig = { mockMode: false }; }
+  if (appConfig.mockMode) $('mockBanner').classList.remove('hidden');
   try {
     const data = await api('/api/me');
     csrfToken = data.csrfToken;

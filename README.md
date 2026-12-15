@@ -64,6 +64,7 @@ src/
   crypto.js      AES-256-GCM encryption for Plaid tokens
   plaid.js       Plaid Link token / exchange / sync / disconnect
   billing.js     Stripe Checkout, Billing Portal, webhook (source of truth)
+  mock.js        Mock mode (MOCK_MODE=1): simulated email/Plaid/Stripe for try-outs
   routes/core.js Auth, bills, ad-hoc, projection, accounts, demo, deletion
 public/          Vanilla HTML/CSS/JS — no build step
   js/timeline.js The center-dot canvas timeline
@@ -125,6 +126,7 @@ with placeholders only — **never commit a real `.env`.**
 
 | Variable | Required | Purpose |
 |---|---|---|
+| `MOCK_MODE` | no | `1` = simulate Plaid/Stripe/email for try-outs (see "Mock / try-out mode") — **never in production** |
 | `NODE_ENV` | no | `production` enables Secure cookies |
 | `PORT` | no | Listen port (default 8080) |
 | `APP_BASE_URL` | for billing | Public URL, used for Stripe redirect targets |
@@ -147,6 +149,36 @@ trial record governs access. Without Resend variables, development
 prints sign-in codes to the server console so local work is possible,
 but production delivers no codes (the endpoint still answers
 generically; the failure is only in the server log).
+
+## Mock / try-out mode
+
+Set `MOCK_MODE=1` to simulate all three external integrations, so the
+app can be tried end to end with no Plaid, Stripe, or Resend accounts:
+
+- **Email:** sign-in codes are not emailed. They are written to a
+  `mock_outbox` table (and the server log as `[mock] code for …`) and
+  listed on **`GET /mock-outbox`** — an unauthenticated page showing
+  codes from the last 15 minutes. Request a code on the sign-in form,
+  then read it there.
+- **Plaid:** the Accounts panel shows **Connect mock bank**, which
+  creates a fake "Mock Bank" item with a Mock Checking account
+  (mask 1234, balance $2,847.16) and ten plausible transactions
+  through the same tables the real Plaid exchange uses. Sync is a
+  no-op success; Disconnect works normally.
+- **Stripe:** Subscribe flips the account to a simulated `active`
+  subscription locally (no card, no charge) and the billing portal
+  button just returns to the app. The Billing panel says billing is
+  simulated, and a banner in `/app` marks mock mode throughout.
+
+`GET /api/config` exposes `{ mockMode }` so the frontend can adapt.
+With `MOCK_MODE` off, none of this exists: the mock endpoints answer
+404 and every integration behaves exactly as described elsewhere in
+this README.
+
+> **Warning:** mock mode is for trying the app out only. The
+> /mock-outbox page is unauthenticated — anyone who can reach the
+> server can read sign-in codes and sign in as anyone. **Never enable
+> mock mode in production.**
 
 ## Local development
 

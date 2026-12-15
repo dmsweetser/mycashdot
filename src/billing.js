@@ -4,6 +4,7 @@ const express = require('express');
 const Stripe = require('stripe');
 const { getDb } = require('./db');
 const auth = require('./auth');
+const { mockMode } = require('./mock');
 
 /**
  * Stripe billing. Card data never touches this server — checkout and the
@@ -34,6 +35,25 @@ function requireBilling(req, res, next) {
   next();
 }
 
+/* ------------------------- mock mode (try-out) ------------------------- */
+/* Only when MOCK_MODE is on (see src/mock.js): checkout flips the local
+   subscription_status to 'active' with no Stripe involved, and the
+   portal simply returns the user to the app. With mock mode off these
+   middlewares pass straight through to the real Stripe handlers. */
+
+function mockCheckout(req, res, next) {
+  if (!mockMode()) return next();
+  getDb()
+    .prepare("UPDATE users SET subscription_status = 'active' WHERE id = ?")
+    .run(req.user.id);
+  res.json({ mock: true, url: '/app' });
+}
+
+function mockPortal(req, res, next) {
+  if (!mockMode()) return next();
+  res.json({ mock: true, url: '/app' });
+}
+
 async function ensureCustomer(user) {
   const s = stripe();
   if (user.stripe_customer_id) return user.stripe_customer_id;
@@ -48,12 +68,13 @@ router.use(auth.requireAuth, auth.requireCsrf);
 router.get('/status', (req, res) => {
   res.json({
     configured: billingConfigured(),
+    mock: mockMode(),
     subscriptionStatus: req.user.subscription_status,
     trialEndsAt: req.user.trial_ends_at,
   });
 });
 
-router.post('/checkout', requireBilling, async (req, res, next) => {
+router.post('/checkout', mockCheckout, requireBilling, async (req, res, next) => {
   try {
     const s = stripe();
     const customerId = await ensureCustomer(req.user);
@@ -71,7 +92,7 @@ router.post('/checkout', requireBilling, async (req, res, next) => {
   }
 });
 
-router.post('/portal', requireBilling, async (req, res, next) => {
+router.post('/portal', mockPortal, requireBilling, async (req, res, next) => {
   try {
     if (!req.user.stripe_customer_id) {
       return res.status(400).json({ error: 'no_customer', message: 'Subscribe first, then manage billing here.' });

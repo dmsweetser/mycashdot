@@ -175,6 +175,17 @@ CREATE TABLE IF NOT EXISTS adhoc (
 );
 CREATE INDEX IF NOT EXISTS idx_adhoc_user ON adhoc(user_id);
 
+-- Mock mode ONLY (see src/mock.js): sign-in codes "emailed" while
+-- MOCK_MODE is on land here in PLAINTEXT so the try-out page
+-- /mock-outbox can show them. The table stays empty in any real
+-- deployment — mock mode must never be enabled in production.
+CREATE TABLE IF NOT EXISTS mock_outbox (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL,
+  code TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS plaid_transactions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
