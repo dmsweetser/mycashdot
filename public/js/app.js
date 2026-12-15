@@ -460,7 +460,6 @@ function drawDotCanvas() {
     ctx.restore();
   };
   fillUnder('rgba(96, 155, 240, 0.10)');
-  clippedBelow(() => fillUnder('rgba(224, 82, 82, 0.12)'));
   strokeLine('#6fa8ec');
   clippedBelow(() => strokeLine('#e05252'));
 }
