@@ -187,6 +187,8 @@ async function enterApp() {
   $('logoutBtn').classList.remove('hidden');
   $('menuBtn').classList.remove('hidden');
   $('statUser').textContent = me.email;
+  cashThreshold = me.cashThreshold ?? 500;
+  $('thresholdAmount').value = cashThreshold;
   if (!timeline) {
     timeline = new CashTimeline($('timeline'), renderDayDetail);
     $('todayBtn').addEventListener('click', () => timeline.centerOn(todayISO()));
@@ -236,7 +238,7 @@ async function loadProjection() {
       showBanner($('infoBanner'), 'Set a starting balance under Accounts in the menu, or load the sample data to see MyCashDot in action.', 'ok');
     }
   } catch (err) {
-    showBanner($('infoBanner'), `Could not load the projection: ${err.message}`, 'warn');
+    showBanner($('infoBanner'), `Couldn't load your money: ${err.message}`, 'warn');
   }
 }
 
@@ -247,7 +249,7 @@ function renderDayDetail(row) {
   const parts = [];
   if (row.incomeIn) parts.push(`+${money(row.incomeIn)} in`);
   if (row.billsOut) parts.push(`−${money(row.billsOut)} bills`);
-  if (row.adhocNet) parts.push(`${row.adhocNet > 0 ? '+' : '−'}${money(Math.abs(row.adhocNet))} one-offs`);
+  if (row.adhocNet) parts.push(`${row.adhocNet > 0 ? '+' : '−'}${money(Math.abs(row.adhocNet))} one-time`);
   $('ddNet').textContent = parts.length ? parts.join(' · ') : 'No activity';
   const ul = $('ddDue');
   ul.innerHTML = '';
@@ -256,8 +258,13 @@ function renderDayDetail(row) {
   for (const item of due) {
     const li = document.createElement('li');
     const signed = item.kind === 'income' || (item.kind === 'adhoc' && item.amount > 0);
-    li.textContent = `${item.name} — ${signed ? '+' : '−'}${money(Math.abs(item.amount))}`;
-    li.className = signed ? 'pos' : 'neg';
+    if (item.skipped) {
+      li.textContent = `${item.name} — skipped`;
+      li.className = 'dd-skipped';
+    } else {
+      li.textContent = `${item.name} — ${signed ? '+' : '−'}${money(Math.abs(item.amount))}`;
+      li.className = signed ? 'pos' : 'neg';
+    }
     ul.appendChild(li);
   }
 }
@@ -274,6 +281,7 @@ let dotIdx = 0;
 let dotPos = 0; // fractional day position — the background pans, the dot never moves
 let dotDest = 0; // where the current glide is headed (rapid steps accumulate onto it)
 let dotAnim = null;
+let cashThreshold = 500; // below this much cash, the line turns red (user setting)
 let currentView = 'home';
 const VIEW_IDS = {
   home: 'viewHome',
@@ -356,14 +364,20 @@ function renderDot() {
   const row = projRows[dotIdx];
   $('dotDate').textContent = prettyDate(row.date) + (row.date === todayISO() ? ' (today)' : '');
   $('statBalance').textContent = money(row.balance);
+  const below = row.balance < cashThreshold;
+  $('statBalance').classList.toggle('below', below);
+  $('bigDot').classList.toggle('warn', below);
   $('dotToday').classList.toggle('hidden', row.date === todayISO());
   drawDotCanvas();
   renderNext7();
 }
 
 /** The stage's background: one thick, smooth line — the trending
-    cash — panning under the fixed dot, over a soft fill, with a faint
-    hairline at today's balance level. Nothing else is drawn. */
+    cash — over a soft fill, with a faint hairline at today's balance
+    level. The world moves in BOTH directions under the pinned dot:
+    sideways for the days, and up/down so the dot is always exactly
+    ON the line. Wherever the cash drops below the warning amount
+    (cashThreshold, default $500), the line turns red. */
 function drawDotCanvas() {
   const cv = $('dotCanvas');
   const stage = $('dotStage');
@@ -380,11 +394,15 @@ function drawDotCanvas() {
   ctx.clearRect(0, 0, W, H);
   if (!projRows.length) return;
   const { lo, hi, todayBal } = dotScale();
-  const y = (bal) => {
-    const f = (Math.min(hi, Math.max(lo, bal)) - lo) / (hi - lo);
-    return 16 + (1 - f) * (H - 32);
-  };
-  // Today's level: a faint hairline the trend crosses above and below.
+  // The balance under the dot right now (between days while gliding).
+  const iA = Math.floor(dotPos);
+  const iB = Math.min(projRows.length - 1, iA + 1);
+  const selBal = projRows[iA].balance + (projRows[iB].balance - projRows[iA].balance) * (dotPos - iA);
+  const pxPer = (H - 56) / (hi - lo); // stage pixels per dollar
+  const y = (bal) => H / 2 + (selBal - bal) * pxPer;
+
+  // Today's level: a faint hairline that rides with the world, so the
+  // line crossing above or below it reads as up or down from today.
   ctx.beginPath();
   ctx.setLineDash([5, 6]);
   ctx.moveTo(0, y(todayBal));
@@ -400,6 +418,7 @@ function drawDotCanvas() {
   const i1 = Math.min(projRows.length - 1, Math.ceil(dotPos + cx / px) + 2);
   const pt = (i) => [cx + (i - dotPos) * px, y(projRows[i].balance)];
   const trace = () => {
+    ctx.beginPath();
     let p = pt(i0);
     ctx.moveTo(p[0], p[1]);
     for (let i = i0 + 1; i <= i1; i++) {
@@ -409,22 +428,41 @@ function drawDotCanvas() {
     }
     ctx.lineTo(p[0], p[1]);
   };
-  ctx.beginPath();
-  trace();
-  const a = pt(i0);
-  const b = pt(i1);
-  ctx.lineTo(b[0], H);
-  ctx.lineTo(a[0], H);
-  ctx.closePath();
-  ctx.fillStyle = 'rgba(96, 155, 240, 0.10)';
-  ctx.fill();
-  ctx.beginPath();
-  trace();
-  ctx.strokeStyle = '#6fa8ec';
-  ctx.lineWidth = 10;
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  ctx.stroke();
+  const fillUnder = (style) => {
+    trace();
+    const a = pt(i0);
+    const b = pt(i1);
+    ctx.lineTo(b[0], H);
+    ctx.lineTo(a[0], H);
+    ctx.closePath();
+    ctx.fillStyle = style;
+    ctx.fill();
+  };
+  const strokeLine = (style) => {
+    trace();
+    ctx.strokeStyle = style;
+    ctx.lineWidth = 10;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  };
+  // Below the warning amount, everything is red. Drawing the same
+  // path again, clipped to the strip under the warning level, puts
+  // the color change exactly where the line crosses it.
+  const ty = y(cashThreshold);
+  const clippedBelow = (fn) => {
+    if (ty >= H) return; // the whole view is under the line — nothing to tint
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, Math.max(0, ty), W, H);
+    ctx.clip();
+    fn();
+    ctx.restore();
+  };
+  fillUnder('rgba(96, 155, 240, 0.10)');
+  clippedBelow(() => fillUnder('rgba(224, 82, 82, 0.12)'));
+  strokeLine('#6fa8ec');
+  clippedBelow(() => strokeLine('#e05252'));
 }
 
 window.addEventListener('resize', () => {
@@ -455,14 +493,109 @@ function renderNext7() {
       name.className = 'n7-name';
       name.textContent = item.name;
       const amt = document.createElement('span');
-      amt.className = `n7-amt ${signed ? 'pos' : 'neg'}`;
-      amt.textContent = `${signed ? '+' : '−'}${money(Math.abs(item.amount))}`;
+      if (item.skipped) {
+        div.classList.add('n7-skipped');
+        amt.className = 'n7-amt n7-skip-label';
+        amt.textContent = 'skipped';
+      } else {
+        amt.className = `n7-amt ${signed ? 'pos' : 'neg'}`;
+        amt.textContent = `${signed ? '+' : '−'}${money(Math.abs(item.amount))}`;
+      }
       div.append(day, name, amt);
+      if (item.billId) {
+        div.classList.add('n7-clickable');
+        div.setAttribute('role', 'button');
+        div.setAttribute('tabindex', '0');
+        div.title = 'Tap to change this one';
+        const open = () => openOccEditor(item, row.date);
+        div.addEventListener('click', open);
+        div.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+        });
+      }
       list.appendChild(div);
     }
   }
   $('next7Empty').classList.toggle('hidden', count > 0);
 }
+
+/* ------- changing one single bill day: "just this once" ------- */
+let billsById = new Map();
+let occEdit = null; // { item, date } while the change-one-day card is open
+
+function openOccEditor(item, date) {
+  occEdit = { item, date };
+  $('occTitle').textContent = item.name;
+  $('occWhen').textContent = prettyDate(date);
+  $('occAmount').value = item.amount;
+  const note = $('occNote');
+  if (item.skipped) {
+    note.textContent = `You skipped this one. The usual amount is ${money(item.seriesAmount)}.`;
+    note.classList.remove('hidden');
+  } else if (item.overridden) {
+    note.textContent = `You changed this one. The usual amount is ${money(item.seriesAmount)}.`;
+    note.classList.remove('hidden');
+  } else {
+    note.classList.add('hidden');
+  }
+  $('occUndo').classList.toggle('hidden', !(item.overridden || item.skipped));
+  $('occError').textContent = '';
+  $('occModal').classList.remove('hidden');
+}
+
+function closeOccEditor() {
+  $('occModal').classList.add('hidden');
+  occEdit = null;
+}
+
+function occAmountOrError() {
+  const v = Number($('occAmount').value);
+  if (!Number.isFinite(v) || v <= 0) {
+    $('occError').textContent = 'Type an amount bigger than 0 — or use "Skip this once".';
+    return null;
+  }
+  return v;
+}
+
+async function occSave(body) {
+  try {
+    await api(`/api/bills/${occEdit.item.billId}/override`, { method: 'PUT', body: { date: occEdit.date, ...body } });
+    closeOccEditor();
+    await loadProjection();
+  } catch (err) { $('occError').textContent = err.message; }
+}
+
+$('occOnce').addEventListener('click', () => {
+  const v = occAmountOrError();
+  if (v !== null) occSave({ amount: v });
+});
+$('occSkip').addEventListener('click', () => occSave({ skipped: true }));
+$('occUndo').addEventListener('click', async () => {
+  try {
+    await api(`/api/bills/${occEdit.item.billId}/override/${occEdit.date}`, { method: 'DELETE' });
+    closeOccEditor();
+    await loadProjection();
+  } catch (err) { $('occError').textContent = err.message; }
+});
+$('occSeries').addEventListener('click', async () => {
+  const v = occAmountOrError();
+  if (v === null) return;
+  const b = billsById.get(occEdit.item.billId);
+  if (!b) { $('occError').textContent = "Couldn't find that bill."; return; }
+  try {
+    await api(`/api/bills/${b.id}`, {
+      method: 'PUT',
+      body: {
+        name: b.name, amount: v, kind: b.kind, frequency: b.frequency,
+        anchor_date: b.anchor_date, end_date: b.end_date, category: b.category, active: b.active,
+      },
+    });
+    closeOccEditor();
+    await Promise.all([loadBills(), loadProjection()]);
+  } catch (err) { $('occError').textContent = err.message; }
+});
+$('occCancel').addEventListener('click', closeOccEditor);
+$('occModal').addEventListener('click', (e) => { if (e.target === $('occModal')) closeOccEditor(); });
 
 function dotGo(idx) {
   if (!projRows.length) return;
@@ -534,6 +667,7 @@ document.addEventListener('keydown', (e) => {
 
 async function loadBills() {
   const { bills } = await api('/api/bills');
+  billsById = new Map(bills.map((b) => [b.id, b]));
   const body = $('billsBody');
   body.innerHTML = '';
   for (const b of bills) {
@@ -757,6 +891,23 @@ $('manualForm').addEventListener('submit', async (e) => {
   } catch (err) { alert(err.message); }
 });
 
+$('thresholdForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const v = Number($('thresholdAmount').value);
+  if (!Number.isFinite(v) || v < 0) {
+    showBanner($('infoBanner'), 'The warning amount must be 0 or more.', 'warn');
+    return;
+  }
+  try {
+    const data = await api('/api/settings', { method: 'PUT', body: { cashThreshold: v } });
+    me = data.user;
+    cashThreshold = me.cashThreshold ?? 500;
+    $('thresholdSaved').classList.remove('hidden');
+    setTimeout(() => $('thresholdSaved').classList.add('hidden'), 2500);
+    renderDot();
+  } catch (err) { showBanner($('infoBanner'), `Couldn't save that: ${err.message}`, 'warn'); }
+});
+
 /* ------------------------------- billing ------------------------------- */
 
 async function loadBilling() {
@@ -843,7 +994,7 @@ $('seedBtn').addEventListener('click', async () => {
       const meData = await api('/api/me');
       me = meData.user;
       await Promise.all([loadProjection(), loadBills(), loadAdhoc(), loadAccounts()]);
-      showBanner($('infoBanner'), 'Sample data loaded — a paycheck, eight bills, and a few one-offs. Edit or delete any of them.', 'ok');
+      showBanner($('infoBanner'), 'Sample data loaded — a paycheck, eight bills, and a few one-time extras. Change or delete any of them.', 'ok');
     } else {
       showBanner($('infoBanner'), 'Sample data only loads into an empty account — you already have bills.', 'warn');
     }

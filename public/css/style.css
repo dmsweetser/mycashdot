@@ -212,6 +212,39 @@ input, select {
   70% { transform: scale(1.25); opacity: 0; }
   100% { transform: scale(1.25); opacity: 0; }
 }
+/* The selected day is under the warning amount: the dot's ring and
+   the balance both take the warning color (the line does too). */
+.big-dot.warn {
+  box-shadow: 0 10px 28px rgba(224, 82, 82, 0.35), inset 0 0 0 5px rgba(224, 82, 82, 0.55);
+}
+.big-dot.warn::after { border-color: rgba(224, 82, 82, 0.55); }
+.dot-balance strong.below { color: var(--bad); }
+
+/* Next-7 rows for repeating bills can be tapped to change one day. */
+.n7-clickable { cursor: pointer; border-radius: 6px; }
+.n7-clickable:hover { background: #eef4fc; }
+.n7-skipped .n7-name { color: var(--muted); text-decoration: line-through; }
+.n7-skip-label { color: var(--muted); font-weight: 600; }
+.dd-skipped { color: var(--muted); text-decoration: line-through; }
+
+/* Change-one-day card */
+.modal {
+  position: fixed; inset: 0; z-index: 60;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px;
+}
+.modal.hidden { display: none; }
+.modal-card {
+  background: var(--panel); border-radius: var(--radius);
+  box-shadow: 0 18px 50px rgba(15, 23, 42, 0.3);
+  padding: 20px; width: 100%; max-width: 380px;
+}
+.modal-card h3 { margin: 0 0 2px; }
+.occ-amount { display: block; margin: 12px 0 4px; font-weight: 600; font-size: 14px; }
+.occ-amount input { display: block; width: 100%; margin-top: 4px; }
+.modal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
 @media (prefers-reduced-motion: reduce) {
   .big-dot::after { animation: none; }
 }

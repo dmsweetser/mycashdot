@@ -124,16 +124,36 @@ router.get('/csrf', auth.requireAuth, (req, res) => {
 /* ------------------------------------------------------------------ */
 
 router.put('/settings', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
-  const { manualStartBalance, manualStartDate } = req.body || {};
-  if (manualStartBalance !== null && !isFiniteNumber(manualStartBalance)) {
-    return res.status(400).json({ error: 'validation', message: 'manualStartBalance must be a number.' });
+  /* Partial update: only the fields present in the body are touched,
+     so saving one setting never wipes another. */
+  const body = req.body || {};
+  const sets = [];
+  const vals = [];
+  if ('manualStartBalance' in body) {
+    if (body.manualStartBalance !== null && !isFiniteNumber(body.manualStartBalance)) {
+      return res.status(400).json({ error: 'validation', message: 'manualStartBalance must be a number.' });
+    }
+    sets.push('manual_start_balance = ?');
+    vals.push(body.manualStartBalance ?? null);
   }
-  if (manualStartDate !== null && manualStartDate !== undefined && !isISODate(manualStartDate)) {
-    return res.status(400).json({ error: 'validation', message: 'manualStartDate must be YYYY-MM-DD.' });
+  if ('manualStartDate' in body) {
+    if (body.manualStartDate !== null && body.manualStartDate !== undefined && !isISODate(body.manualStartDate)) {
+      return res.status(400).json({ error: 'validation', message: 'manualStartDate must be YYYY-MM-DD.' });
+    }
+    sets.push('manual_start_date = ?');
+    vals.push(body.manualStartDate ?? null);
   }
+  if ('cashThreshold' in body) {
+    if (!isFiniteNumber(body.cashThreshold) || body.cashThreshold < 0 || body.cashThreshold > 1e9) {
+      return res.status(400).json({ error: 'validation', message: 'cashThreshold must be a number, 0 or more.' });
+    }
+    sets.push('cash_threshold = ?');
+    vals.push(body.cashThreshold);
+  }
+  if (!sets.length) return res.status(400).json({ error: 'validation', message: 'Nothing to update.' });
   getDb()
-    .prepare('UPDATE users SET manual_start_balance = ?, manual_start_date = ? WHERE id = ?')
-    .run(manualStartBalance ?? null, manualStartDate ?? null, req.user.id);
+    .prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`)
+    .run(...vals, req.user.id);
   res.json({ user: auth.publicUser(auth.getUserById(req.user.id)) });
 });
 
@@ -198,6 +218,56 @@ router.put('/bills/:id', auth.requireAuth, auth.requireWriteAccess, (req, res) =
 router.delete('/bills/:id', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
   const info = getDb().prepare('DELETE FROM bills WHERE id = ? AND user_id = ?').run(req.params.id, req.user.id);
   if (info.changes === 0) return res.status(404).json({ error: 'not_found' });
+  // Its one-time changes go with it (the FK cascades too; explicit is safer).
+  getDb().prepare('DELETE FROM bill_overrides WHERE bill_id = ? AND user_id = ?').run(req.params.id, req.user.id);
+  res.json({ ok: true });
+});
+
+/* ------------------------------------------------------------------ */
+/* One-time changes to a single occurrence ("just this once")          */
+/* ------------------------------------------------------------------ */
+
+function getOwnedBill(req) {
+  return getDb()
+    .prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?')
+    .get(req.params.id, req.user.id);
+}
+
+router.put('/bills/:id/override', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
+  const bill = getOwnedBill(req);
+  if (!bill) return res.status(404).json({ error: 'not_found' });
+  const { date, amount, skipped } = req.body || {};
+  if (!isISODate(date)) {
+    return res.status(400).json({ error: 'validation', message: 'date must be YYYY-MM-DD.' });
+  }
+  // The date must be a real day of this series — asking the engine for
+  // that single day's occurrences answers anchor/frequency/end/active
+  // in one shot.
+  if (!engine.generateOccurrences(bill, date, date).includes(date)) {
+    return res.status(400).json({ error: 'validation', message: 'That date is not one of this bill\'s days.' });
+  }
+  const isSkip = skipped === true;
+  if (!isSkip && !isFiniteNumber(amount)) {
+    return res.status(400).json({ error: 'validation', message: 'Give an amount, or skip this once.' });
+  }
+  if (!isSkip && amount <= 0) {
+    return res.status(400).json({ error: 'validation', message: 'Amount must be more than 0 — to make it nothing, skip this once.' });
+  }
+  getDb()
+    .prepare(
+      `INSERT INTO bill_overrides (user_id, bill_id, date, amount, skipped) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, bill_id, date) DO UPDATE SET amount = excluded.amount, skipped = excluded.skipped`
+    )
+    .run(req.user.id, bill.id, date, isSkip ? null : amount, isSkip ? 1 : 0);
+  res.json({ ok: true });
+});
+
+router.delete('/bills/:id/override/:date', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
+  const bill = getOwnedBill(req);
+  if (!bill) return res.status(404).json({ error: 'not_found' });
+  getDb()
+    .prepare('DELETE FROM bill_overrides WHERE user_id = ? AND bill_id = ? AND date = ?')
+    .run(req.user.id, bill.id, req.params.date);
   res.json({ ok: true });
 });
 
@@ -300,12 +370,17 @@ router.get('/projection', auth.requireAuth, (req, res) => {
   const leadIn = start.startDate < today ? engine.diffDays(start.startDate, today) : 0;
   const bills = getDb().prepare('SELECT * FROM bills WHERE user_id = ?').all(req.user.id);
   const adhoc = getDb().prepare('SELECT * FROM adhoc WHERE user_id = ?').all(req.user.id);
+  const overrideRows = getDb().prepare('SELECT * FROM bill_overrides WHERE user_id = ?').all(req.user.id);
+  const overrides = new Map(
+    overrideRows.map((o) => [`${o.bill_id}|${o.date}`, { amount: o.amount, skipped: o.skipped === 1 }])
+  );
   const { rows, summary } = engine.projectDaily({
     startingBalance: start.startingBalance,
     startDate: start.startDate,
     days: leadIn + days,
     bills,
     adhoc,
+    overrides,
   });
   res.json({
     source: start.source,

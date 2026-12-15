@@ -39,6 +39,9 @@ function migrate(db) {
   if (!userCols.includes('nonprofit_declared_at')) {
     db.exec('ALTER TABLE users ADD COLUMN nonprofit_declared_at TEXT');
   }
+  if (!userCols.includes('cash_threshold')) {
+    db.exec('ALTER TABLE users ADD COLUMN cash_threshold REAL DEFAULT 500');
+  }
   // Passwordless sign-in (Dec 2026): passwords are gone, so
   // users.password_hash must become nullable. SQLite cannot relax a
   // NOT NULL constraint in place, so a legacy table (password_hash
@@ -99,7 +102,10 @@ CREATE TABLE IF NOT EXISTS users (
   nonprofit_declared_at TEXT,
   -- Manual mode: a user with no Plaid connection projects from this start.
   manual_start_balance REAL,
-  manual_start_date TEXT
+  manual_start_date TEXT,
+  -- Low-cash warning line (dollars): when the trend dips below this,
+  -- the home line turns red. Default $500; the user can change it.
+  cash_threshold REAL DEFAULT 500
 );`;
 
 const SCHEMA = `
@@ -174,6 +180,22 @@ CREATE TABLE IF NOT EXISTS adhoc (
   note TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_adhoc_user ON adhoc(user_id);
+
+-- One-time changes to a single occurrence of a bill/income series:
+-- "just this once" amount changes and skips, without touching the
+-- series itself. amount NULL + skipped 0 never occurs (a row exists
+-- only when one of them is set). Applied by the engine at projection
+-- time; the series row is never modified.
+CREATE TABLE IF NOT EXISTS bill_overrides (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  bill_id INTEGER NOT NULL REFERENCES bills(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,               -- the occurrence date being changed
+  amount REAL,                      -- replacement amount for this once (NULL = keep series amount)
+  skipped INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (user_id, bill_id, date)
+);
+CREATE INDEX IF NOT EXISTS idx_bill_overrides_user ON bill_overrides(user_id);
 
 -- Mock mode ONLY (see src/mock.js): sign-in codes "emailed" while
 -- MOCK_MODE is on land here in PLAINTEXT so the try-out page

@@ -145,6 +145,10 @@ const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
  *   frequency, anchor_date, end_date, active}.
  * @param {Array}  args.adhoc ad-hoc rows: {date, description, amount} where
  *   amount is SIGNED cash flow (positive = in, negative = out).
+ * @param {Map}    [args.overrides] one-time occurrence changes, keyed
+ *   `${billId}|${date}` -> {amount?, skipped?}: a changed amount replaces
+ *   the series amount for that date only; a skipped occurrence is listed
+ *   in `due` (flagged, so the UI can show it greyed) but counts for 0.
  * @returns {{rows: Array, summary: object}}
  *   rows[i] = {date, incomeIn, billsOut, adhocNet, balance, due:[...]}
  *   where balance is the END-of-day balance and due lists that day's items
@@ -156,7 +160,7 @@ const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
  *   the window it is the lowest balance in the whole window.
  *   dueNext7Days covers [startDate, startDate + 6 days].
  */
-function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = [] }) {
+function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = [], overrides = null }) {
   if (!Number.isFinite(startingBalance)) throw new Error('startingBalance must be a number');
   if (!Number.isInteger(days) || days < 1) throw new Error('days must be a positive integer');
   const endDate = addDays(startDate, days - 1);
@@ -169,7 +173,20 @@ function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = []
   };
   for (const bill of bills) {
     for (const date of generateOccurrences(bill, startDate, endDate)) {
-      addDue(date, { name: bill.name, amount: round2(bill.amount), kind: bill.kind });
+      const ov = overrides ? overrides.get(`${bill.id}|${date}`) : undefined;
+      if (ov && ov.skipped) {
+        addDue(date, {
+          name: bill.name, amount: round2(bill.amount), kind: bill.kind,
+          billId: bill.id, skipped: true, seriesAmount: round2(bill.amount),
+        });
+      } else if (ov && ov.amount !== null && ov.amount !== undefined) {
+        addDue(date, {
+          name: bill.name, amount: round2(ov.amount), kind: bill.kind,
+          billId: bill.id, overridden: true, seriesAmount: round2(bill.amount),
+        });
+      } else {
+        addDue(date, { name: bill.name, amount: round2(bill.amount), kind: bill.kind, billId: bill.id });
+      }
     }
   }
 
@@ -193,6 +210,7 @@ function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = []
     let incomeIn = 0;
     let billsOut = 0;
     for (const item of due) {
+      if (item.skipped) continue; // a skipped once counts for nothing
       if (item.kind === 'income') incomeIn += item.amount;
       else if (item.kind === 'bill') billsOut += item.amount;
     }

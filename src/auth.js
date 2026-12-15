@@ -293,6 +293,7 @@ function publicUser(user) {
     nonprofitDeclaredAt: user.nonprofit_declared_at || null,
     manualStartBalance: user.manual_start_balance,
     manualStartDate: user.manual_start_date,
+    cashThreshold: user.cash_threshold ?? 500,
   };
 }
 

@@ -24,7 +24,7 @@
     <button class="drawer-item active" data-view="home">Home</button>
     <button class="drawer-item" data-view="timeline">Full timeline</button>
     <button class="drawer-item" data-view="bills">Bills &amp; income</button>
-    <button class="drawer-item" data-view="adhoc">One-off entries</button>
+    <button class="drawer-item" data-view="adhoc">One-time entries</button>
     <button class="drawer-item" data-view="accounts">Accounts</button>
     <button class="drawer-item" data-view="billing">Billing</button>
     <button class="drawer-item" data-view="settings">Settings</button>
@@ -156,29 +156,29 @@
         </div>
         <div><button class="btn secondary small" type="submit">Save starting balance</button></div>
       </form>
-      <p class="muted">Manual mode is the full app — bills, ad-hoc entries, and the projection all work without a bank connection.</p>
+      <p class="muted">No bank needed — bills, one-time entries, and the whole money picture work with just a starting balance you type in.</p>
     </div>
 
     <div class="panel view hidden" id="viewBills">
       <h2>Bills &amp; income</h2>
-      <p class="muted">Each series starts on its anchor date and repeats forward from there — occurrences never appear before the anchor.</p>
+      <p class="muted">Every bill starts on its first date and repeats from there. Nothing ever shows up before that first date.</p>
       <table>
-        <thead><tr><th>Name</th><th>Kind</th><th class="num">Amount</th><th>Frequency</th><th>Anchor</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Type</th><th class="num">Amount</th><th>How often</th><th>First date</th><th></th></tr></thead>
         <tbody id="billsBody"></tbody>
       </table>
       <h3 id="billFormTitle">Add a bill or income</h3>
       <form class="grid" id="billForm">
         <div><label for="billName">Name</label><input id="billName" required></div>
         <div><label for="billAmount">Amount ($)</label><input id="billAmount" type="number" step="0.01" min="0.01" required></div>
-        <div><label for="billKind">Kind</label>
-          <select id="billKind"><option value="bill">Bill (out)</option><option value="income">Income (in)</option></select></div>
-        <div><label for="billFreq">Frequency</label>
+        <div><label for="billKind">Type</label>
+          <select id="billKind"><option value="bill">Money out (bill)</option><option value="income">Money in (pay, etc.)</option></select></div>
+        <div><label for="billFreq">How often</label>
           <select id="billFreq">
             <option value="once">Once</option><option value="weekly">Weekly</option>
             <option value="biweekly" selected>Biweekly</option><option value="monthly">Monthly</option>
             <option value="quarterly">Quarterly</option><option value="annual">Annual</option>
           </select></div>
-        <div><label for="billAnchor">Anchor date</label><input id="billAnchor" type="date" required></div>
+        <div><label for="billAnchor">First date</label><input id="billAnchor" type="date" required></div>
         <div><label for="billEnd">End date (optional)</label><input id="billEnd" type="date"></div>
         <div><label for="billCategory">Category (optional)</label><input id="billCategory"></div>
         <div>
@@ -189,7 +189,7 @@
     </div>
 
     <div class="panel view hidden" id="viewAdhoc">
-      <h2>One-off entries (ad-hoc)</h2>
+      <h2>One-time entries</h2>
       <form class="grid" id="adhocForm">
         <div><label for="adhocDate">Date</label><input id="adhocDate" type="date" required></div>
         <div><label for="adhocDesc">Description</label><input id="adhocDesc" required></div>
@@ -230,6 +230,14 @@
     </div>
 
     <div class="panel view hidden" id="viewSettings">
+      <h2>Low-cash warning</h2>
+      <p class="muted">When your cash is about to drop below this much, the line on the home screen turns red there — so you can see trouble coming.</p>
+      <form id="thresholdForm" class="inline-form">
+        <label for="thresholdAmount">Warn me below ($)</label>
+        <input id="thresholdAmount" type="number" step="0.01" min="0" required>
+        <button class="btn small" type="submit">Save</button>
+        <span class="muted hidden" id="thresholdSaved">Saved ✓</span>
+      </form>
       <h2>Getting started &amp; danger zone</h2>
       <p>
         <button class="btn secondary small" id="seedBtn">Load sample data</button>
@@ -247,6 +255,28 @@
     <p>MyCashDot is a planning tool, not financial advice.</p>
   </footer>
 </main>
+
+<!-- Change one single day of a repeating bill -->
+<div class="modal hidden" id="occModal">
+  <div class="modal-card">
+    <h3 id="occTitle">Change this bill</h3>
+    <p class="muted" id="occWhen"></p>
+    <p class="muted hidden" id="occNote"></p>
+    <label class="occ-amount" for="occAmount">Amount ($)
+      <input id="occAmount" type="number" step="0.01" min="0">
+    </label>
+    <div class="modal-actions">
+      <button class="btn" id="occOnce" type="button">Just this once</button>
+      <button class="btn secondary" id="occSeries" type="button">Every time</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn secondary" id="occSkip" type="button">Skip this once</button>
+      <button class="btn secondary hidden" id="occUndo" type="button">Undo my change</button>
+      <button class="btn secondary" id="occCancel" type="button">Cancel</button>
+    </div>
+    <p class="error-text" id="occError"></p>
+  </div>
+</div>
 
 <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
 <script src="/js/timeline.js"></script>
