@@ -6,7 +6,9 @@
 const $ = (id) => document.getElementById(id);
 const money = (n) =>
   n === null || n === undefined ? '—' : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n);
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/* MONTHS comes from timeline.js, which app.html loads before this file.
+   Do NOT redeclare it here: both are classic scripts sharing one global
+   scope, and a duplicate const is a SyntaxError that kills this file. */
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function prettyDate(iso) {
   if (!iso) return '—';

@@ -34,6 +34,10 @@ a { color: var(--accent); }
 .route-demo { margin: 34px auto 8px; max-width: 680px; position: relative; height: 92px; }
 .route-demo .route { position: absolute; left: 0; right: 0; top: 46px; height: 4px; background: var(--line); border-radius: 2px; }
 .route-demo .tick { position: absolute; top: 38px; width: 2px; height: 20px; background: var(--line); }
+.route-demo .tick.t1 { left: 12%; }
+.route-demo .tick.t2 { left: 30%; }
+.route-demo .tick.t3 { left: 68%; }
+.route-demo .tick.t4 { left: 86%; }
 .route-demo .here {
   position: absolute; left: 50%; top: 47px; width: 18px; height: 18px; margin: -9px 0 0 -9px;
   background: var(--accent); border: 3px solid #fff; border-radius: 50%;
@@ -110,7 +114,7 @@ main { padding: 22px 0 60px; }
 .timeline-tools { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
 .timeline-tools .hint { color: var(--muted); font-size: 0.85rem; }
 
-.day-detail { display: flex; gap: 26px; flex-wrap: wrap; }
+.day-detail { display: flex; gap: 26px; flex-wrap: wrap; margin-top: 14px; }
 .day-detail .dd-main { min-width: 180px; }
 .day-detail .dd-date { font-weight: 700; font-size: 1.05rem; }
 .day-detail .dd-balance { font-size: 1.5rem; font-weight: 800; }
