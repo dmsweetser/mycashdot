@@ -1,6 +1,5 @@
 {
   "dependencies": {
-    "bcrypt": "^5.1.1",
     "better-sqlite3": "^11.8.1",
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.4.7",
@@ -10,7 +9,7 @@
     "plaid": "^31.0.0",
     "stripe": "^17.5.0"
   },
-  "description": "MyCash \u2014 cash-flow projection with a 'you are here' timeline. Recurring bills/income project forward from an anchor date; a fixed center dot reads the day beneath it.",
+  "description": "MyCash — cash-flow projection with a 'you are here' timeline. Recurring bills/income project forward from an anchor date; a fixed center dot reads the day beneath it.",
   "engines": {
     "node": ">=20"
   },

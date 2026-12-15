@@ -39,13 +39,53 @@ function migrate(db) {
   if (!userCols.includes('nonprofit_declared_at')) {
     db.exec('ALTER TABLE users ADD COLUMN nonprofit_declared_at TEXT');
   }
+  // Passwordless sign-in (Dec 2026): passwords are gone, so
+  // users.password_hash must become nullable. SQLite cannot relax a
+  // NOT NULL constraint in place, so a legacy table (password_hash
+  // NOT NULL) is rebuilt: copy into a fresh table with the current
+  // schema, swap names, done — the documented SQLite procedure, run
+  // with foreign keys off so child tables keep pointing at "users".
+  const pwCol = db.pragma('table_info(users)').find((c) => c.name === 'password_hash');
+  if (pwCol && pwCol.notnull === 1) {
+    rebuildUsersTable(db);
+  }
 }
 
-const SCHEMA = `
+function rebuildUsersTable(db) {
+  const oldCols = db.pragma('table_info(users)').map((c) => c.name);
+  db.pragma('foreign_keys = OFF');
+  db.pragma('legacy_alter_table = ON');
+  try {
+    db.transaction(() => {
+      db.exec(USERS_TABLE.replace('CREATE TABLE IF NOT EXISTS users', 'CREATE TABLE users_new'));
+      const newCols = db.pragma('table_info(users_new)').map((c) => c.name);
+      const shared = oldCols.filter((c) => newCols.includes(c));
+      const list = shared.join(', ');
+      db.exec(`INSERT INTO users_new (${list}) SELECT ${list} FROM users`);
+      db.exec('DROP TABLE users');
+      db.exec('ALTER TABLE users_new RENAME TO users');
+    })();
+  } finally {
+    db.pragma('legacy_alter_table = OFF');
+    db.pragma('foreign_keys = ON');
+  }
+  const bad = db.pragma('foreign_key_check');
+  if (bad.length > 0) {
+    throw new Error(`users table rebuild left ${bad.length} foreign key violation(s)`);
+  }
+}
+
+// The users table definition lives in its own constant because the
+// migration above rebuilds the table from it (see rebuildUsersTable).
+const USERS_TABLE = `
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   email TEXT NOT NULL UNIQUE,
-  password_hash TEXT NOT NULL,
+  -- DEPRECATED (Dec 2026): MyCash is passwordless — sign-in is by
+  -- emailed one-time code (see login_codes). This column is kept only
+  -- so pre-passwordless databases keep their shape; it is never read
+  -- or written anymore and is NULL for every account.
+  password_hash TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   stripe_customer_id TEXT,
   stripe_subscription_id TEXT,
@@ -60,7 +100,21 @@ CREATE TABLE IF NOT EXISTS users (
   -- Manual mode: a user with no Plaid connection projects from this start.
   manual_start_balance REAL,
   manual_start_date TEXT
+);`;
+
+const SCHEMA = `
+${USERS_TABLE}
+
+CREATE TABLE IF NOT EXISTS login_codes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL,
+  code_hash TEXT NOT NULL,          -- HMAC-SHA256(email:code); the code itself is never stored
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,         -- 10 minutes from creation
+  attempts INTEGER NOT NULL DEFAULT 0,
+  used_at TEXT                      -- set on success or when superseded by a newer code
 );
+CREATE INDEX IF NOT EXISTS idx_login_codes_email ON login_codes(email);
 
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY,              -- sha256(session token); the token itself is never stored

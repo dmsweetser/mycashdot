@@ -1,36 +1,142 @@
 'use strict';
 
-const bcrypt = require('bcrypt');
+const crypto = require('node:crypto');
 const { getDb } = require('./db');
 const { hashToken, randomToken } = require('./crypto');
 
-const BCRYPT_COST = 12;
-const MIN_PASSWORD_LENGTH = 10;
 const SESSION_TTL_DAYS = 30;
 const TRIAL_DAYS = 30;
 const COOKIE_NAME = 'mc_session';
 
 const isProd = () => process.env.NODE_ENV === 'production';
 
-function hashPassword(password) {
-  return bcrypt.hash(password, BCRYPT_COST);
-}
-
-function checkPassword(password, hash) {
-  return bcrypt.compare(password, hash);
-}
-
 /** Create a user in the local 30-day trial state. */
-function createUser(email, passwordHash) {
+function createUser(email) {
   const db = getDb();
   const trialEnds = new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000).toISOString();
   const info = db
     .prepare(
-      `INSERT INTO users (email, password_hash, subscription_status, trial_ends_at)
-       VALUES (?, ?, 'trialing', ?)`
+      `INSERT INTO users (email, subscription_status, trial_ends_at)
+       VALUES (?, 'trialing', ?)`
     )
-    .run(email, passwordHash, trialEnds);
+    .run(email, trialEnds);
   return getUserById(info.lastInsertRowid);
+}
+
+/* ------------------------------------------------------------------ */
+/* Passwordless sign-in: emailed one-time codes.                       */
+/*                                                                     */
+/* There are no passwords anywhere in MyCash. A user enters their      */
+/* email, we email a 6-digit code, they type it back. Signup and       */
+/* login are the same flow: the account is created at the moment a     */
+/* code verifies for an email we have never seen.                      */
+/*                                                                     */
+/* Abuse controls (this flow IS the credential now, so these are the   */
+/* security core):                                                     */
+/*   - only an HMAC-SHA256 hash of the code is stored, keyed by a      */
+/*     server secret, so a database copy alone cannot recover codes    */
+/*   - codes expire in 10 minutes and are single-use                   */
+/*   - at most 5 verify attempts per code, then the code is dead       */
+/*   - requesting a new code supersedes every earlier unused one       */
+/*   - 60-second cooldown between code requests per email, and at      */
+/*     most 5 code requests per email per hour (plus the stricter      */
+/*     per-IP rate limiters on the endpoints in server.js)             */
+/*   - request-code answers identically whether or not the email has   */
+/*     an account, so it cannot be used to enumerate users             */
+/* ------------------------------------------------------------------ */
+
+const LOGIN_CODE_TTL_MS = 10 * 60 * 1000;
+const LOGIN_CODE_COOLDOWN_MS = 60 * 1000;
+const LOGIN_CODE_MAX_PER_HOUR = 5;
+const LOGIN_CODE_MAX_ATTEMPTS = 5;
+
+function codeHashSecret() {
+  // A dedicated secret if set; otherwise reuse the Plaid-token key;
+  // otherwise a dev-only constant (codes are still rate-limited, but a
+  // real secret must be set in production — see README go-live list).
+  return (
+    process.env.CODE_HASH_SECRET ||
+    process.env.TOKEN_ENCRYPTION_KEY ||
+    'mycash-dev-only-code-secret'
+  );
+}
+
+function hashLoginCode(email, code) {
+  return crypto.createHmac('sha256', codeHashSecret()).update(`${email}:${code}`).digest('hex');
+}
+
+/**
+ * Issue a login code for an email (account or not — the caller cannot
+ * tell the difference). Returns { issued: true, code } or
+ * { issued: false, reason: 'cooldown' | 'hourly_cap' }; on a refusal
+ * the previously issued code (if still live) remains valid.
+ */
+function requestLoginCode(email) {
+  const db = getDb();
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+
+  const last = db
+    .prepare('SELECT created_at FROM login_codes WHERE email = ? ORDER BY id DESC LIMIT 1')
+    .get(email);
+  if (last && now - Date.parse(last.created_at) < LOGIN_CODE_COOLDOWN_MS) {
+    return { issued: false, reason: 'cooldown' };
+  }
+  const hourAgo = new Date(now - 60 * 60 * 1000).toISOString();
+  const { n } = db
+    .prepare('SELECT COUNT(*) AS n FROM login_codes WHERE email = ? AND created_at > ?')
+    .get(email, hourAgo);
+  if (n >= LOGIN_CODE_MAX_PER_HOUR) {
+    return { issued: false, reason: 'hourly_cap' };
+  }
+
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+  const expires = new Date(now + LOGIN_CODE_TTL_MS).toISOString();
+  db.transaction(() => {
+    // A new code supersedes every earlier unused one for this email.
+    db.prepare('UPDATE login_codes SET used_at = ? WHERE email = ? AND used_at IS NULL').run(nowIso, email);
+    db.prepare(
+      'INSERT INTO login_codes (email, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?)'
+    ).run(email, hashLoginCode(email, code), nowIso, expires);
+    // Prune history older than a day (recent rows feed the hourly cap).
+    db.prepare('DELETE FROM login_codes WHERE created_at < ?').run(
+      new Date(now - 24 * 60 * 60 * 1000).toISOString()
+    );
+  })();
+  return { issued: true, code };
+}
+
+/**
+ * Verify a login code. On success returns { user, created } — creating
+ * the account (with its 30-day trial) if this email has never signed
+ * in. Every failure returns null; the caller answers with one generic
+ * "invalid or expired code" message so nothing distinguishes a wrong
+ * code from an expired, exhausted, or nonexistent one.
+ */
+function verifyLoginCode(email, code) {
+  if (!email || typeof code !== 'string' || !/^\d{6}$/.test(code)) return null;
+  const db = getDb();
+  const row = db
+    .prepare(
+      'SELECT * FROM login_codes WHERE email = ? AND used_at IS NULL ORDER BY id DESC LIMIT 1'
+    )
+    .get(email);
+  if (!row) return null;
+  if (new Date(row.expires_at) <= new Date()) return null;
+  if (row.attempts >= LOGIN_CODE_MAX_ATTEMPTS) return null;
+
+  const expected = Buffer.from(row.code_hash, 'hex');
+  const actual = Buffer.from(hashLoginCode(email, code), 'hex');
+  if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
+    db.prepare('UPDATE login_codes SET attempts = attempts + 1 WHERE id = ?').run(row.id);
+    return null;
+  }
+
+  // Single-use: consume the code before anything else happens.
+  db.prepare('UPDATE login_codes SET used_at = ? WHERE id = ?').run(new Date().toISOString(), row.id);
+  const existing = getUserByEmail(email);
+  if (existing) return { user: existing, created: false };
+  return { user: createUser(email), created: true };
 }
 
 function getUserById(id) {
@@ -179,12 +285,15 @@ function publicUser(user) {
 }
 
 module.exports = {
-  BCRYPT_COST,
-  MIN_PASSWORD_LENGTH,
   COOKIE_NAME,
-  hashPassword,
-  checkPassword,
   createUser,
+  requestLoginCode,
+  verifyLoginCode,
+  hashLoginCode,
+  LOGIN_CODE_TTL_MS,
+  LOGIN_CODE_COOLDOWN_MS,
+  LOGIN_CODE_MAX_PER_HOUR,
+  LOGIN_CODE_MAX_ATTEMPTS,
   getUserById,
   getUserByEmail,
   effectiveStatus,

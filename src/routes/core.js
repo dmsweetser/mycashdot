@@ -4,6 +4,7 @@ const express = require('express');
 const { getDb } = require('../db');
 const auth = require('../auth');
 const engine = require('../engine');
+const mailer = require('../mailer');
 
 const router = express.Router();
 
@@ -15,49 +16,67 @@ const isFiniteNumber = (n) => typeof n === 'number' && Number.isFinite(n);
 /* Auth                                                                */
 /* ------------------------------------------------------------------ */
 
-function validateCredentials(body) {
-  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-  const password = typeof body.password === 'string' ? body.password : '';
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'A valid email is required.' };
-  if (password.length < auth.MIN_PASSWORD_LENGTH) {
-    return { error: `Password must be at least ${auth.MIN_PASSWORD_LENGTH} characters.` };
-  }
-  return { email, password };
+function normalizeEmail(body) {
+  return typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
 }
 
-router.post('/auth/signup', async (req, res, next) => {
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Step 1 of passwordless sign-in: email a 6-digit code. The response is
+ * ALWAYS the same generic success — whether the email has an account,
+ * whether a code was actually issued (cooldown / hourly cap), and
+ * whether email delivery is even configured — so this endpoint cannot
+ * be used to enumerate accounts or probe the server's configuration.
+ * The stricter code-endpoint rate limiters in server.js also apply.
+ */
+router.post('/auth/request-code', async (req, res, next) => {
   try {
-    const v = validateCredentials(req.body || {});
-    if (v.error) return res.status(400).json({ error: 'validation', message: v.error });
-    if (auth.getUserByEmail(v.email)) {
-      return res.status(409).json({ error: 'email_taken', message: 'An account with that email already exists.' });
+    const email = normalizeEmail(req.body);
+    if (!EMAIL_RE.test(email)) {
+      return res.status(400).json({ error: 'validation', message: 'A valid email is required.' });
     }
-    const hash = await auth.hashPassword(v.password);
-    const user = auth.createUser(v.email, hash);
-    const session = auth.createSession(user.id);
-    auth.setSessionCookie(res, session.token);
-    res.status(201).json({ user: auth.publicUser(user), csrfToken: session.csrfToken });
+    const result = auth.requestLoginCode(email);
+    if (result.issued) {
+      try {
+        await mailer.sendLoginCodeEmail(email, result.code);
+      } catch (err) {
+        // Delivery failure must not change the response (enumeration) —
+        // log the provider error only, never the address or the code.
+        console.error(`login code email failed: ${err.message}`);
+      }
+    }
+    res.json({
+      ok: true,
+      message: 'If that email can sign in, a 6-digit code is on its way.',
+    });
   } catch (err) {
     next(err);
   }
 });
 
-router.post('/auth/login', async (req, res, next) => {
-  try {
-    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    const user = auth.getUserByEmail(email);
-    // Generic message either way — never reveal which part failed.
-    if (!user || !(await auth.checkPassword(password, user.password_hash))) {
-      return res.status(401).json({ error: 'invalid_credentials', message: 'Invalid email or password.' });
-    }
-    user.subscription_status = auth.effectiveStatus(user);
-    const session = auth.createSession(user.id);
-    auth.setSessionCookie(res, session.token);
-    res.json({ user: auth.publicUser(user), csrfToken: session.csrfToken });
-  } catch (err) {
-    next(err);
+/**
+ * Step 2: verify the code. Signup and login are the same moment — a
+ * successful verify for a new email creates the account (and starts
+ * its 30-day trial). Every failure gets one generic message.
+ */
+router.post('/auth/verify-code', (req, res) => {
+  const email = normalizeEmail(req.body);
+  const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+  const result = auth.verifyLoginCode(email, code);
+  if (!result) {
+    return res.status(401).json({
+      error: 'invalid_code',
+      message: 'That code is invalid or has expired. Request a new one and try again.',
+    });
   }
+  const { user, created } = result;
+  user.subscription_status = auth.effectiveStatus(user);
+  const session = auth.createSession(user.id);
+  auth.setSessionCookie(res, session.token);
+  res
+    .status(created ? 201 : 200)
+    .json({ user: auth.publicUser(user), csrfToken: session.csrfToken });
 });
 
 router.post('/auth/logout', (req, res) => {

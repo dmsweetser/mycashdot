@@ -62,7 +62,15 @@ app.use(auth.attachSession);
 
 const apiLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 600, standardHeaders: true, legacyHeaders: false });
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
+/* Login codes are the credential now, so the two code endpoints get
+   tighter per-IP caps on top of authLimiter — request-code especially,
+   since each issued code can cost an email send. The per-email
+   cooldown and hourly cap live in auth.js (requestLoginCode). */
+const requestCodeLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 15, standardHeaders: true, legacyHeaders: false });
+const verifyCodeLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
 
+app.use('/api/auth/request-code', requestCodeLimiter);
+app.use('/api/auth/verify-code', verifyCodeLimiter);
 app.use('/api/auth', authLimiter);
 app.use('/api', apiLimiter, auth.requireCsrf, coreRoutes);
 
