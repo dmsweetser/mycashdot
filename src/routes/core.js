@@ -1,0 +1,350 @@
+'use strict';
+
+const express = require('express');
+const { getDb } = require('../db');
+const auth = require('../auth');
+const engine = require('../engine');
+
+const router = express.Router();
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const isISODate = (s) => typeof s === 'string' && ISO_DATE.test(s) && !Number.isNaN(Date.parse(s));
+const isFiniteNumber = (n) => typeof n === 'number' && Number.isFinite(n);
+
+/* ------------------------------------------------------------------ */
+/* Auth                                                                */
+/* ------------------------------------------------------------------ */
+
+function validateCredentials(body) {
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'A valid email is required.' };
+  if (password.length < auth.MIN_PASSWORD_LENGTH) {
+    return { error: `Password must be at least ${auth.MIN_PASSWORD_LENGTH} characters.` };
+  }
+  return { email, password };
+}
+
+router.post('/auth/signup', async (req, res, next) => {
+  try {
+    const v = validateCredentials(req.body || {});
+    if (v.error) return res.status(400).json({ error: 'validation', message: v.error });
+    if (auth.getUserByEmail(v.email)) {
+      return res.status(409).json({ error: 'email_taken', message: 'An account with that email already exists.' });
+    }
+    const hash = await auth.hashPassword(v.password);
+    const user = auth.createUser(v.email, hash);
+    const session = auth.createSession(user.id);
+    auth.setSessionCookie(res, session.token);
+    res.status(201).json({ user: auth.publicUser(user), csrfToken: session.csrfToken });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/auth/login', async (req, res, next) => {
+  try {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const user = auth.getUserByEmail(email);
+    // Generic message either way — never reveal which part failed.
+    if (!user || !(await auth.checkPassword(password, user.password_hash))) {
+      return res.status(401).json({ error: 'invalid_credentials', message: 'Invalid email or password.' });
+    }
+    user.subscription_status = auth.effectiveStatus(user);
+    const session = auth.createSession(user.id);
+    auth.setSessionCookie(res, session.token);
+    res.json({ user: auth.publicUser(user), csrfToken: session.csrfToken });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/auth/logout', (req, res) => {
+  auth.destroySession(req.cookies && req.cookies[auth.COOKIE_NAME]);
+  auth.clearSessionCookie(res);
+  res.json({ ok: true });
+});
+
+router.get('/me', auth.requireAuth, (req, res) => {
+  res.json({ user: auth.publicUser(req.user), csrfToken: req.session.csrfToken });
+});
+
+router.get('/csrf', auth.requireAuth, (req, res) => {
+  res.json({ csrfToken: req.session.csrfToken });
+});
+
+/* ------------------------------------------------------------------ */
+/* Settings (manual starting balance)                                  */
+/* ------------------------------------------------------------------ */
+
+router.put('/settings', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
+  const { manualStartBalance, manualStartDate } = req.body || {};
+  if (manualStartBalance !== null && !isFiniteNumber(manualStartBalance)) {
+    return res.status(400).json({ error: 'validation', message: 'manualStartBalance must be a number.' });
+  }
+  if (manualStartDate !== null && manualStartDate !== undefined && !isISODate(manualStartDate)) {
+    return res.status(400).json({ error: 'validation', message: 'manualStartDate must be YYYY-MM-DD.' });
+  }
+  getDb()
+    .prepare('UPDATE users SET manual_start_balance = ?, manual_start_date = ? WHERE id = ?')
+    .run(manualStartBalance ?? null, manualStartDate ?? null, req.user.id);
+  res.json({ user: auth.publicUser(auth.getUserById(req.user.id)) });
+});
+
+/* ------------------------------------------------------------------ */
+/* Bills CRUD — every query is scoped by user_id; a row owned by       */
+/* another user is indistinguishable from a missing row (404).         */
+/* ------------------------------------------------------------------ */
+
+function validateBill(body) {
+  const b = {
+    name: typeof body.name === 'string' ? body.name.trim() : '',
+    amount: body.amount,
+    kind: body.kind === 'income' ? 'income' : 'bill',
+    frequency: body.frequency,
+    anchor_date: body.anchor_date,
+    end_date: body.end_date || null,
+    category: typeof body.category === 'string' ? body.category.trim() || null : null,
+    active: body.active === undefined ? 1 : body.active ? 1 : 0,
+  };
+  if (!b.name) return { error: 'Name is required.' };
+  if (!isFiniteNumber(b.amount) || b.amount <= 0) return { error: 'Amount must be a positive number.' };
+  if (!engine.FREQUENCIES.includes(b.frequency)) return { error: 'Invalid frequency.' };
+  if (!isISODate(b.anchor_date)) return { error: 'anchor_date must be YYYY-MM-DD.' };
+  if (b.end_date && !isISODate(b.end_date)) return { error: 'end_date must be YYYY-MM-DD.' };
+  return { bill: b };
+}
+
+router.get('/bills', auth.requireAuth, (req, res) => {
+  const rows = getDb()
+    .prepare('SELECT * FROM bills WHERE user_id = ? ORDER BY anchor_date, id')
+    .all(req.user.id);
+  res.json({ bills: rows });
+});
+
+router.post('/bills', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
+  const v = validateBill(req.body || {});
+  if (v.error) return res.status(400).json({ error: 'validation', message: v.error });
+  const b = v.bill;
+  const info = getDb()
+    .prepare(
+      `INSERT INTO bills (user_id, name, amount, kind, frequency, anchor_date, end_date, category, active)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(req.user.id, b.name, b.amount, b.kind, b.frequency, b.anchor_date, b.end_date, b.category, b.active);
+  res.status(201).json({ bill: getDb().prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?').get(info.lastInsertRowid, req.user.id) });
+});
+
+router.put('/bills/:id', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
+  const v = validateBill(req.body || {});
+  if (v.error) return res.status(400).json({ error: 'validation', message: v.error });
+  const b = v.bill;
+  const info = getDb()
+    .prepare(
+      `UPDATE bills SET name = ?, amount = ?, kind = ?, frequency = ?, anchor_date = ?,
+       end_date = ?, category = ?, active = ? WHERE id = ? AND user_id = ?`
+    )
+    .run(b.name, b.amount, b.kind, b.frequency, b.anchor_date, b.end_date, b.category, b.active, req.params.id, req.user.id);
+  if (info.changes === 0) return res.status(404).json({ error: 'not_found' });
+  res.json({ bill: getDb().prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id) });
+});
+
+router.delete('/bills/:id', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
+  const info = getDb().prepare('DELETE FROM bills WHERE id = ? AND user_id = ?').run(req.params.id, req.user.id);
+  if (info.changes === 0) return res.status(404).json({ error: 'not_found' });
+  res.json({ ok: true });
+});
+
+/* ------------------------------------------------------------------ */
+/* Ad-hoc CRUD — amount is SIGNED cash flow (positive in, negative out) */
+/* ------------------------------------------------------------------ */
+
+function validateAdhoc(body) {
+  const a = {
+    date: body.date,
+    description: typeof body.description === 'string' ? body.description.trim() : '',
+    amount: body.amount,
+    note: typeof body.note === 'string' ? body.note.trim() || null : null,
+  };
+  if (!isISODate(a.date)) return { error: 'date must be YYYY-MM-DD.' };
+  if (!a.description) return { error: 'Description is required.' };
+  if (!isFiniteNumber(a.amount) || a.amount === 0) return { error: 'Amount must be a non-zero number.' };
+  return { adhoc: a };
+}
+
+router.get('/adhoc', auth.requireAuth, (req, res) => {
+  const rows = getDb()
+    .prepare('SELECT * FROM adhoc WHERE user_id = ? ORDER BY date, id')
+    .all(req.user.id);
+  res.json({ adhoc: rows });
+});
+
+router.post('/adhoc', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
+  const v = validateAdhoc(req.body || {});
+  if (v.error) return res.status(400).json({ error: 'validation', message: v.error });
+  const a = v.adhoc;
+  const info = getDb()
+    .prepare('INSERT INTO adhoc (user_id, date, description, amount, note) VALUES (?, ?, ?, ?, ?)')
+    .run(req.user.id, a.date, a.description, a.amount, a.note);
+  res.status(201).json({ adhoc: getDb().prepare('SELECT * FROM adhoc WHERE id = ? AND user_id = ?').get(info.lastInsertRowid, req.user.id) });
+});
+
+router.put('/adhoc/:id', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
+  const v = validateAdhoc(req.body || {});
+  if (v.error) return res.status(400).json({ error: 'validation', message: v.error });
+  const a = v.adhoc;
+  const info = getDb()
+    .prepare('UPDATE adhoc SET date = ?, description = ?, amount = ?, note = ? WHERE id = ? AND user_id = ?')
+    .run(a.date, a.description, a.amount, a.note, req.params.id, req.user.id);
+  if (info.changes === 0) return res.status(404).json({ error: 'not_found' });
+  res.json({ adhoc: getDb().prepare('SELECT * FROM adhoc WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id) });
+});
+
+router.delete('/adhoc/:id', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
+  const info = getDb().prepare('DELETE FROM adhoc WHERE id = ? AND user_id = ?').run(req.params.id, req.user.id);
+  if (info.changes === 0) return res.status(404).json({ error: 'not_found' });
+  res.json({ ok: true });
+});
+
+/* ------------------------------------------------------------------ */
+/* Accounts + projection                                               */
+/* ------------------------------------------------------------------ */
+
+router.get('/accounts', auth.requireAuth, (req, res) => {
+  const rows = getDb()
+    .prepare('SELECT id, name, mask, type, current_balance, available_balance, updated_at FROM accounts WHERE user_id = ? ORDER BY id')
+    .all(req.user.id);
+  res.json({ accounts: rows });
+});
+
+/**
+ * Starting point for the projection: a connected Plaid depository account
+ * if the user has one (its available balance, from today); otherwise the
+ * user's manual starting balance and date.
+ */
+function projectionStart(user) {
+  const account = getDb()
+    .prepare(
+      `SELECT * FROM accounts WHERE user_id = ? AND type = 'depository'
+       ORDER BY (available_balance IS NULL), id LIMIT 1`
+    )
+    .get(user.id);
+  const today = engine.todayISO();
+  if (account) {
+    return {
+      source: 'plaid',
+      startingBalance: account.available_balance ?? account.current_balance ?? 0,
+      startDate: today,
+    };
+  }
+  return {
+    source: 'manual',
+    startingBalance: user.manual_start_balance ?? 0,
+    startDate: user.manual_start_date && user.manual_start_date <= today ? user.manual_start_date : today,
+  };
+}
+
+router.get('/projection', auth.requireAuth, (req, res) => {
+  const requested = Number.parseInt(req.query.days, 10);
+  const days = Number.isFinite(requested) ? Math.min(730, Math.max(1, requested)) : 180;
+  const start = projectionStart(req.user);
+  const today = engine.todayISO();
+  // If the (manual) start date is in the past, extend the walk so the
+  // window still covers `days` days from today.
+  const leadIn = start.startDate < today ? engine.diffDays(start.startDate, today) : 0;
+  const bills = getDb().prepare('SELECT * FROM bills WHERE user_id = ?').all(req.user.id);
+  const adhoc = getDb().prepare('SELECT * FROM adhoc WHERE user_id = ?').all(req.user.id);
+  const { rows, summary } = engine.projectDaily({
+    startingBalance: start.startingBalance,
+    startDate: start.startDate,
+    days: leadIn + days,
+    bills,
+    adhoc,
+  });
+  res.json({
+    source: start.source,
+    startDate: start.startDate,
+    startingBalance: start.startingBalance,
+    rows,
+    summary: {
+      startDate: summary.startDate,
+      endDate: summary.endDate,
+      lowPoint: summary.lowPoint,
+      dueNext7Days: summary.dueNext7Days,
+      balanceToday: summary.balanceOn(today) ?? summary.startingBalance,
+    },
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Demo seed — clearly labeled sample data for trying the app.         */
+/* ------------------------------------------------------------------ */
+
+router.post('/demo/seed', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
+  const db = getDb();
+  const existing = db.prepare('SELECT COUNT(*) AS n FROM bills WHERE user_id = ?').get(req.user.id).n;
+  if (existing > 0) return res.json({ seeded: false, reason: 'data_exists' });
+
+  const today = engine.todayISO();
+  const d = (n) => engine.addDays(today, n);
+  const sampleBills = [
+    { name: 'Sample Paycheck', amount: 2150, kind: 'income', frequency: 'biweekly', anchor_date: d(-3) },
+    { name: 'Sample Rent', amount: 1450, kind: 'bill', frequency: 'monthly', anchor_date: d(-(new Date().getUTCDate() - 1)) },
+    { name: 'Sample Electric', amount: 132.4, kind: 'bill', frequency: 'monthly', anchor_date: d(-10) },
+    { name: 'Sample Internet', amount: 79.99, kind: 'bill', frequency: 'monthly', anchor_date: d(-6) },
+    { name: 'Sample Car Insurance', amount: 142, kind: 'bill', frequency: 'monthly', anchor_date: d(-14) },
+    { name: 'Sample Phone', amount: 65, kind: 'bill', frequency: 'monthly', anchor_date: d(-2) },
+    { name: 'Sample Groceries (weekly)', amount: 165, kind: 'bill', frequency: 'weekly', anchor_date: d(-5) },
+    { name: 'Sample Gym', amount: 39, kind: 'bill', frequency: 'monthly', anchor_date: d(-8) },
+    { name: 'Sample Streaming', amount: 15.99, kind: 'bill', frequency: 'monthly', anchor_date: d(-1) },
+  ];
+  const insertBill = db.prepare(
+    `INSERT INTO bills (user_id, name, amount, kind, frequency, anchor_date, category)
+     VALUES (?, ?, ?, ?, ?, ?, 'Sample data')`
+  );
+  const sampleAdhoc = [
+    { date: d(-1), description: 'Sample: car repair', amount: -220 },
+    { date: d(0), description: 'Sample: side-job payment', amount: 150 },
+    { date: d(2), description: 'Sample: birthday gift', amount: -40 },
+  ];
+  const insertAdhoc = db.prepare(
+    'INSERT INTO adhoc (user_id, date, description, amount, note) VALUES (?, ?, ?, ?, ?)'
+  );
+  const seedAll = db.transaction(() => {
+    for (const b of sampleBills) insertBill.run(req.user.id, b.name, b.amount, b.kind, b.frequency, b.anchor_date);
+    for (const a of sampleAdhoc) insertAdhoc.run(req.user.id, a.date, a.description, a.amount, 'Sample data');
+    if (req.user.manual_start_balance === null || req.user.manual_start_balance === undefined) {
+      db.prepare('UPDATE users SET manual_start_balance = ?, manual_start_date = ? WHERE id = ?')
+        .run(1240.55, today, req.user.id);
+    }
+  });
+  seedAll();
+  res.status(201).json({ seeded: true, bills: sampleBills.length, adhoc: sampleAdhoc.length });
+});
+
+/* ------------------------------------------------------------------ */
+/* Account deletion — removes Plaid items and any Stripe subscription  */
+/* through the integration modules (best effort), then deletes every   */
+/* local row via ON DELETE CASCADE. Always available, even read-only.   */
+/* ------------------------------------------------------------------ */
+
+router.delete('/account', auth.requireAuth, async (req, res, next) => {
+  try {
+    try {
+      const plaid = require('../plaid');
+      await plaid.removeAllItemsForUser(req.user.id);
+    } catch { /* plaid module unavailable or unconfigured — local rows still cascade */ }
+    try {
+      const billing = require('../billing');
+      await billing.cancelAllSubscriptionsForUser(req.user);
+    } catch { /* billing module unavailable or unconfigured */ }
+    getDb().prepare('DELETE FROM users WHERE id = ?').run(req.user.id);
+    auth.clearSessionCookie(res);
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+module.exports = router;
