@@ -9,6 +9,9 @@
   --good: #15803d;
   --bad: #b91c1c;
   --radius: 12px;
+  /* The breathing room text gets from the screen edge — the same
+     20px the panels and timeline tools already use. */
+  --gutter: 20px;
 }
 
 * { box-sizing: border-box; }
@@ -102,7 +105,7 @@ main { padding: 22px 0 60px; }
    comfortable centered column; the home stage and the full timeline
    don't — they run edge to edge. */
 .col { max-width: 1020px; margin-left: auto; margin-right: auto; }
-main footer.col { padding-left: 20px; padding-right: 20px; }
+main footer.col { padding-left: var(--gutter); padding-right: var(--gutter); }
 
 .panel {
   background: var(--panel); border: 1px solid #e2e8f0; border-radius: var(--radius);
@@ -115,7 +118,7 @@ main footer.col { padding-left: 20px; padding-right: 20px; }
    its card edges and side padding, and the tools and day detail
    below the canvas get the padding instead. */
 #viewTimeline { border-left: none; border-right: none; border-radius: 0; padding-left: 0; padding-right: 0; }
-#viewTimeline .timeline-tools, #viewTimeline .day-detail { padding-left: 20px; padding-right: 20px; }
+#viewTimeline .timeline-tools, #viewTimeline .day-detail { padding-left: var(--gutter); padding-right: var(--gutter); }
 
 #timeline {
   width: 100%; height: 300px; display: block; border-radius: 8px;
@@ -380,4 +383,13 @@ input, select {
 @media (max-width: 700px) {
   .dot-stage { height: 300px; }
   .big-dot { width: 84px; height: 84px; margin-left: -42px; margin-top: -42px; }
+  /* Phone widths: the stage and timeline canvases stay edge to
+     edge, but the TEXT under them must not — the home readouts, the
+     next-7 list, and the verse get the standard gutter on both
+     sides, and the verse (the last text on Home) gets room below
+     it too instead of ending flush at the bottom of the view. */
+  .dot-hint, .dot-detail, .next7, .verse-block {
+    padding-left: var(--gutter); padding-right: var(--gutter);
+  }
+  .verse-block { margin-bottom: 30px; }
 }
