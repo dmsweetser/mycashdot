@@ -412,7 +412,7 @@ class CashTimeline {
           ctx.textBaseline = 'alphabetic';
           lastLabelEnd[side] = start + 11;
         } else {
-          const rightSide = mx > w - 120;
+          const rightSide = mx + 6 + tw > w - 4; // flip before the name runs off the edge
           const start = rightSide ? mx - 6 - tw : mx + 6;
           if (start < lastLabelEnd[side] + 4) continue;
           ctx.textAlign = rightSide ? 'right' : 'left';
