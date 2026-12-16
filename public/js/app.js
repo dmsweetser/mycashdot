@@ -52,12 +52,20 @@ async function api(path, { method = 'GET', body } = {}) {
   return data;
 }
 
-function showBanner(el, text, kind) {
+/* One quiet toast at a time (bottom-center pill, auto-dismiss) —
+   it carries everything the old top banners used to: the demo
+   notice, trial/subscription news, and save/error confirmations. */
+let toastTimer = null;
+function showToast(text, kind) {
+  const el = $('toast');
+  if (!el) return;
   el.textContent = text;
-  el.className = `banner ${kind || ''}`.trim();
-  el.classList.remove('hidden');
+  el.className = `toast ${kind || ''}`.trim();
+  void el.offsetWidth; // restart the fade-in if a toast is already up
+  el.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3500);
 }
-function hideBanner(el) { el.classList.add('hidden'); }
 
 /* ------------------------------- auth ------------------------------- */
 
@@ -186,7 +194,10 @@ async function enterApp() {
   isGuest = Boolean(me && me.isGuest);
   $('authView').classList.add('hidden');
   $('appView').classList.remove('hidden');
-  $('demoBar').classList.toggle('hidden', !isGuest);
+  // The demo bar is gone; its two doors live at the top of the
+  // drawer, and only while a guest session lasts.
+  $('drawerGetStarted').classList.toggle('hidden', !isGuest);
+  $('drawerLogin').classList.toggle('hidden', !isGuest);
   $('logoutBtn').classList.toggle('hidden', isGuest);
   $('menuBtn').classList.remove('hidden');
   $('statUser').textContent = isGuest ? '' : me.email;
@@ -198,27 +209,37 @@ async function enterApp() {
     $('zoomInBtn').addEventListener('click', () => { timeline.pxPerDay = Math.min(64, timeline.pxPerDay * 1.3); timeline.draw(); });
     $('zoomOutBtn').addEventListener('click', () => { timeline.pxPerDay = Math.max(4, timeline.pxPerDay / 1.3); timeline.draw(); });
   }
-  renderSubscriptionBanner();
+  showSubscriptionNotice();
   await Promise.all([loadProjection(), loadBills(), loadAdhoc(), loadAccounts(), loadBilling()]);
+  showEntryNotices();
   playDotIntro();
 }
 
-function renderSubscriptionBanner() {
-  const el = $('subBanner');
-  if (isGuest) {
-    // The demo bar already says everything a guest needs to hear.
-    hideBanner(el);
-  } else if (me.nonprofitOrg) {
-    // Nonprofit access is free and full — no trial/subscription banners.
-    hideBanner(el);
-  } else if (me.subscriptionStatus === 'trialing') {
-    showBanner(el, `Free trial: ${me.trialDaysLeft} day${me.trialDaysLeft === 1 ? '' : 's'} left (ends ${prettyDate(me.trialEndsAt)}).`, '');
-  } else if (me.subscriptionStatus === 'active') {
-    hideBanner(el);
+/* Trial/subscription news, as a toast instead of a standing banner.
+   Guests and nonprofit users hear nothing here — the drawer doors
+   and the demo toast say everything they need. */
+function showSubscriptionNotice() {
+  if (isGuest || me.nonprofitOrg) return;
+  if (me.subscriptionStatus === 'trialing') {
+    showToast(`Free trial: ${me.trialDaysLeft} day${me.trialDaysLeft === 1 ? '' : 's'} left (ends ${prettyDate(me.trialEndsAt)}).`);
   } else if (me.subscriptionStatus === 'past_due') {
-    showBanner(el, 'Your subscription payment is past due. Update billing to restore editing.', 'warn');
-  } else {
-    showBanner(el, 'Your trial has ended — MyCashDot is read-only until you subscribe. Your data is still here.', 'warn');
+    showToast('Your subscription payment is past due. Update billing to restore editing.', 'warn');
+  } else if (me.subscriptionStatus !== 'active') {
+    showToast('Your trial has ended — MyCashDot is read-only until you subscribe. Your data is still here.', 'warn');
+  }
+}
+
+/* One-time hellos when the app first opens: the demo notice for a
+   guest, and (for a signed-in user, after any subscription toast
+   has had its moment) the mock-mode notice. Once per page load. */
+let entryNoticesShown = false;
+function showEntryNotices() {
+  if (entryNoticesShown) return;
+  entryNoticesShown = true;
+  if (isGuest) {
+    showToast('Demo money — nothing here is real. Play all you want!');
+  } else if (appConfig.mockMode) {
+    setTimeout(() => showToast('Mock mode — Plaid, Stripe and email are simulated.'), 3800);
   }
 }
 
@@ -243,10 +264,10 @@ async function loadProjection() {
     dotDest = dotIdx;
     renderDot();
     if (data.source === 'manual' && !me.manualStartBalance && !data.rows.length) {
-      showBanner($('infoBanner'), 'Set a starting balance under Accounts in the menu, or load the sample data to see MyCashDot in action.', 'ok');
+      showToast('Set a starting balance under Accounts in the menu, or load the sample data to see MyCashDot in action.', 'ok');
     }
   } catch (err) {
-    showBanner($('infoBanner'), `Couldn't load your money: ${err.message}`, 'warn');
+    showToast(`Couldn't load your money: ${err.message}`, 'warn');
   }
 }
 
@@ -810,8 +831,6 @@ function dotGo(idx) {
   dotAnim = requestAnimationFrame(stepFn);
 }
 
-$('dotPrev').addEventListener('click', () => dotGo(dotDest - 1));
-$('dotNext').addEventListener('click', () => dotGo(dotDest + 1));
 $('dotToday').addEventListener('click', () => {
   const t = projRows.findIndex((r) => r.date === todayISO());
   if (t >= 0) dotGo(t);
@@ -827,12 +846,11 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeDotOpts();
 });
 
-/* ------- the dot's own gestures. Drag it and it rides the line
-   like a bead on a wire — sideways it follows your finger, up and
-   down it follows the line — while the day readout changes under
-   it; let go and it snaps to the nearest day and the world glides
-   there. Tap it and the one option pops up below: add a one-time
-   entry for the day you're standing on. ------- */
+/* ------- the dot's own gestures. Drag it and the world slides
+   under it — the line pans with your finger while the day readout
+   changes; let go and it snaps to the nearest day. Tap it and the
+   one option pops up below: add a one-time entry for the day
+   you're standing on. ------- */
 let dotOptsOpen = false;
 
 function refreshDotOpts() {
@@ -862,44 +880,6 @@ function dotOptAdd() {
 }
 $('optAdd').addEventListener('click', dotOptAdd);
 
-/** The dot's vertical offset (px) when it rides the line at the
-    fractional day `frac`, in the stage's current frame — the same
-    math the canvas draws with (dotScale's range over the stage
-    height), so the dot stays glued to the line. */
-function dotLineY(frac) {
-  if (!projRows.length) return 0;
-  const stage = $('dotStage');
-  const H = stage ? stage.clientHeight : 0;
-  if (!H) return 0;
-  const { lo, hi } = dotScale();
-  const pxPer = (H - 56) / (hi - lo);
-  const balAt = (x) => {
-    const c = Math.max(0, Math.min(projRows.length - 1, x));
-    const a = Math.floor(c);
-    const b = Math.min(projRows.length - 1, a + 1);
-    return projRows[a].balance + (projRows[b].balance - projRows[a].balance) * (c - a);
-  };
-  return (balAt(dotPos) - balAt(frac)) * pxPer;
-}
-
-/** While the dot is being dragged, the world stays anchored — so
-    the readouts are updated for the day under the dot directly
-    (renderDot would re-derive the day from the world position). */
-function renderDotPreview(preview) {
-  const row = projRows[preview];
-  if (!row) return;
-  $('dotDate').textContent = prettyDate(row.date) + (row.date === todayISO() ? ' (today)' : '');
-  $('statBalance').textContent = money(row.balance);
-  const below = row.balance < cashThreshold;
-  $('statBalance').classList.toggle('below', below);
-  $('bigDot').classList.toggle('warn', below);
-  $('dotToday').classList.toggle('hidden', row.date === todayISO());
-  const saved = dotIdx;
-  dotIdx = preview;
-  renderNext7();
-  dotIdx = saved;
-}
-
 (function initDotGestures() {
   const dot = $('bigDot');
   let g = null;
@@ -908,33 +888,33 @@ function renderDotPreview(preview) {
     if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; }
     if (dotIntro) { dotIntro = null; dot.classList.remove('forming'); drawDotCanvas(); }
     dotDest = Math.round(dotPos);
-    g = { x: e.clientX, startIdx: dotIdx, preview: dotIdx, dragging: false, t: performance.now() };
+    g = { x: e.clientX, startPos: dotPos, preview: dotIdx, dragging: false, t: performance.now() };
     try { dot.setPointerCapture(e.pointerId); } catch { /* older engines */ }
   });
   dot.addEventListener('pointermove', (e) => {
     if (!g || !projRows.length) return;
     const rawDx = e.clientX - g.x;
-    const dx = Math.max((0 - g.startIdx) * PX_PER_DAY,
-      Math.min((projRows.length - 1 - g.startIdx) * PX_PER_DAY, rawDx));
     if (!g.dragging && Math.abs(rawDx) > 7) {
       g.dragging = true;
       dot.classList.add('dragging');
       closeDotOpts();
     }
     if (g.dragging) {
-      const frac = g.startIdx + dx / PX_PER_DAY;
-      dot.style.transform = `translate(${dx}px, ${dotLineY(frac)}px)`;
-      const preview = Math.max(0, Math.min(projRows.length - 1, Math.round(frac)));
-      if (preview !== g.preview) {
-        g.preview = preview;
-        renderDotPreview(preview);
-      }
+      // The dot stays pinned to the center and the WORLD moves:
+      // the fractional day tracks the finger 1:1, so the cash line
+      // pans continuously under the dot while you drag — and
+      // renderDot keeps the readouts on the day under the dot.
+      const frac = Math.max(0, Math.min(projRows.length - 1, g.startPos + rawDx / PX_PER_DAY));
+      dotPos = frac;
+      dotDest = Math.round(frac);
+      g.preview = dotDest;
+      $('dotHint').classList.add('faded');
+      renderDot();
     }
   });
   const settle = (target) => {
     dot.classList.remove('dragging');
-    dot.style.transform = ''; // the CSS transition carries it home
-    dotGo(target); // the world glides to the snapped day
+    dotGo(target); // snap: the world glides the last fraction to the day
   };
   dot.addEventListener('pointerup', () => {
     if (!g) return;
@@ -954,7 +934,7 @@ function renderDotPreview(preview) {
     const target = g.preview;
     g = null;
     if (wasDrag) settle(target);
-    else { dot.classList.remove('dragging'); dot.style.transform = ''; }
+    else dot.classList.remove('dragging');
   });
 })();
 
@@ -1228,7 +1208,7 @@ $('thresholdForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const v = Number($('thresholdAmount').value);
   if (!Number.isFinite(v) || v < 0) {
-    showBanner($('infoBanner'), 'The warning amount must be 0 or more.', 'warn');
+    showToast('The warning amount must be 0 or more.', 'warn');
     return;
   }
   try {
@@ -1238,7 +1218,7 @@ $('thresholdForm').addEventListener('submit', async (e) => {
     $('thresholdSaved').classList.remove('hidden');
     setTimeout(() => $('thresholdSaved').classList.add('hidden'), 2500);
     renderDot();
-  } catch (err) { showBanner($('infoBanner'), `Couldn't save that: ${err.message}`, 'warn'); }
+  } catch (err) { showToast(`Couldn't save that: ${err.message}`, 'warn'); }
 });
 
 /* ------------------------------- billing ------------------------------- */
@@ -1287,9 +1267,9 @@ $('nonprofitForm').addEventListener('submit', async (e) => {
       body: { organization: $('nonprofitOrg').value },
     });
     me = data.user;
-    renderSubscriptionBanner();
+    showSubscriptionNotice();
     await loadBilling();
-    showBanner($('infoBanner'), `Nonprofit access is on for ${me.nonprofitOrg} — full access, free. Thank you for the work you do.`, 'ok');
+    showToast(`Nonprofit access is on for ${me.nonprofitOrg} — full access, free. Thank you for the work you do.`, 'ok');
   } catch (err) { alert(err.message); }
 });
 
@@ -1299,7 +1279,7 @@ $('nonprofitRemoveBtn').addEventListener('click', async () => {
     const data = await api('/api/account/nonprofit/remove', { method: 'POST' });
     me = data.user;
     $('nonprofitOrg').value = '';
-    renderSubscriptionBanner();
+    showSubscriptionNotice();
     await loadBilling();
   } catch (err) { alert(err.message); }
 });
@@ -1328,9 +1308,9 @@ $('seedBtn').addEventListener('click', async () => {
       me = meData.user;
       await Promise.all([loadProjection(), loadBills(), loadAdhoc(), loadAccounts()]);
       playDotIntro();
-      showBanner($('infoBanner'), 'Sample data loaded — a paycheck, eight bills, and a few one-time extras. Change or delete any of them.', 'ok');
+      showToast('Sample data loaded — a paycheck, eight bills, and a few one-time extras. Change or delete any of them.', 'ok');
     } else {
-      showBanner($('infoBanner'), 'Sample data only loads into an empty account — you already have bills.', 'warn');
+      showToast('Sample data only loads into an empty account — you already have bills.', 'warn');
     }
   } catch (err) { alert(err.message); }
 });
@@ -1353,7 +1333,6 @@ $('deleteAccountBtn').addEventListener('click', async () => {
     appConfig = await api('/api/config');
   } catch { appConfig = { mockMode: false }; }
   if (appConfig.mockMode) {
-    $('mockBanner').classList.remove('hidden');
     $('authMockWrap').classList.remove('hidden');
   }
   try {
@@ -1376,8 +1355,8 @@ $('deleteAccountBtn').addEventListener('click', async () => {
   }
 })();
 
-/* The demo bar's two doors, and the way back. Both doors open the
-   same sign-in card (one flow makes accounts and signs in); the
+/* The drawer's two guest doors, and the way back. Both doors open
+   the same sign-in card (one flow makes accounts and signs in); the
    card offers a path back to the demo while you're still a guest. */
 function showAuthCard() {
   $('appView').classList.add('hidden');
@@ -1385,8 +1364,8 @@ function showAuthCard() {
   $('demoBackWrap').classList.toggle('hidden', !isGuest);
   showEmailStep();
 }
-$('demoGetStarted').addEventListener('click', showAuthCard);
-$('demoLogin').addEventListener('click', showAuthCard);
+$('drawerGetStarted').addEventListener('click', () => { closeDrawer(); showAuthCard(); });
+$('drawerLogin').addEventListener('click', () => { closeDrawer(); showAuthCard(); });
 $('demoBack').addEventListener('click', () => {
   $('authView').classList.add('hidden');
   $('appView').classList.remove('hidden');

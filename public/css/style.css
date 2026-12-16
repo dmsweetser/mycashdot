@@ -76,7 +76,9 @@ footer nav a { margin-right: 16px; }
 
 /* ---------- app ---------- */
 header.appbar {
-  background: var(--panel); border-bottom: 1px solid #e2e8f0;
+  /* No bar at all, really: transparent, no border, no shadow — the
+     menu button, logo, and log-out just float over the page. */
+  background: transparent; border-bottom: none; box-shadow: none;
   position: sticky; top: 0; z-index: 10;
 }
 .appbar .wrap { display: flex; align-items: center; gap: 22px; padding-top: 10px; padding-bottom: 10px; flex-wrap: wrap; }
@@ -147,13 +149,24 @@ input, select {
 .link-btn { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 0.88rem; padding: 2px 4px; }
 .link-btn.danger { color: var(--bad); }
 
-.banner {
-  border-radius: 8px; padding: 12px 16px; margin-bottom: 18px; font-size: 0.95rem;
-  background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a;
-}
-.banner.warn { background: #fef2f2; border-color: #fecaca; color: #7f1d1d; }
-.banner.ok { background: #f0fdf4; border-color: #bbf7d0; color: #14532d; }
 .hidden { display: none !important; }
+
+/* One small toast at a time, bottom-center, pastel — it replaces
+   every top banner the app used to stack above the content. It
+   fades in, stays ~3.5s, and fades out; it never takes clicks. */
+.toast {
+  position: fixed; left: 50%; bottom: 26px; z-index: 80;
+  transform: translateX(-50%) translateY(10px);
+  max-width: min(92vw, 480px); text-align: center;
+  background: #eaf2fd; color: var(--ink); border: 1px solid #c8def8;
+  padding: 10px 18px; border-radius: 999px; font-size: 0.92rem;
+  box-shadow: 0 8px 24px rgba(30, 64, 120, 0.16);
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast.warn { background: #fdecec; border-color: #f5c6c6; color: #7f1d1d; }
+.toast.ok { background: #e9f9ef; border-color: #bbe8c8; color: #14532d; }
 
 .auth-card { max-width: 420px; margin: 48px auto; }
 .auth-card .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
@@ -176,18 +189,21 @@ input, select {
 .drawer-logo { font-weight: 800; font-size: 1.2rem; margin: 2px 6px 16px; }
 .drawer-logo .dot { color: var(--accent); }
 #drawer nav { display: flex; flex-direction: column; gap: 4px; }
-.drawer-item {
+.drawer-item, .drawer-guest {
   text-align: left; background: none; border: none; cursor: pointer;
   padding: 10px 12px; border-radius: 8px; font-size: 1rem; color: var(--ink);
   font-family: inherit;
 }
-.drawer-item:hover { background: #f1f5f9; }
+.drawer-item:hover, .drawer-guest:hover { background: #f1f5f9; }
 .drawer-item.active { background: #eff6ff; color: var(--accent); font-weight: 600; }
+/* The guest doors (Get started / Log in) sit at the top of the
+   drawer, a touch more prominent than the view list. */
+.drawer-guest { color: var(--accent); font-weight: 600; }
 
 .dot-stage {
   position: relative; height: 330px; border-radius: var(--radius);
   background: linear-gradient(#fbfdff, #eef4fb);
-  border: 1px solid #e2e8f0; overflow: hidden;
+  overflow: hidden;
   cursor: grab; touch-action: none;
 }
 .dot-stage:active { cursor: grabbing; }
@@ -245,18 +261,6 @@ input, select {
   margin: 16px 0 0; text-align: center; font-style: italic;
   color: var(--muted); font-size: 13.5px;
 }
-
-/* Guest demo bar: a slim strip over the app while a visitor plays
-   with demo money, carrying the two doors into a real account. */
-.demo-bar {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 12px; flex-wrap: wrap;
-  background: #eaf2fd; border: 1px solid #c8def8; color: var(--ink);
-  border-radius: 12px; padding: 9px 14px; margin-bottom: 12px;
-  font-size: 14px;
-}
-.demo-bar.hidden { display: none; }
-.demo-actions { display: flex; gap: 8px; }
 
 /* The dot can be dragged along the line (it rides the line and
    snaps to a day), and tapped: an Add one-time option pops up
@@ -331,12 +335,14 @@ input, select {
 .dot-hint { text-align: center; color: var(--muted); font-size: 0.85rem; margin: 10px 0 0; transition: opacity 0.6s; }
 .dot-hint.faded { opacity: 0; }
 .dot-detail { text-align: center; margin: 14px 0 18px; }
-.dot-nav { display: flex; align-items: center; justify-content: center; gap: 14px; }
-.dot-date { font-size: 1.05rem; font-weight: 600; min-width: 200px; }
+.dot-date { font-size: 1.05rem; font-weight: 600; }
 .dot-balance strong { font-size: 2.2rem; line-height: 1.2; }
 .dot-low { color: var(--muted); font-size: 0.92rem; }
 .dot-low strong { color: var(--bad); }
 
+/* The next-7 list sits on the page, no panel box around it. */
+.next7 { max-width: 560px; margin: 0 auto 18px; }
+.next7 h2 { font-size: 1.05rem; margin: 0 0 6px; }
 .next7 .n7-row { display: flex; gap: 10px; align-items: baseline; padding: 7px 2px; border-bottom: 1px solid #eef2f7; }
 .next7 .n7-row:last-child { border-bottom: none; }
 .n7-day { color: var(--muted); font-size: 0.88rem; width: 96px; flex: none; }
@@ -346,5 +352,4 @@ input, select {
 @media (max-width: 700px) {
   .dot-stage { height: 300px; }
   .big-dot { width: 84px; height: 84px; margin-left: -42px; margin-top: -42px; }
-  .dot-date { min-width: 168px; }
 }

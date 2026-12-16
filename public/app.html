@@ -21,6 +21,10 @@
 <aside id="drawer" aria-label="Menu">
   <div class="drawer-logo">MyCashDot<span class="dot">.</span></div>
   <nav>
+    <!-- Guest-only doors into a real account (they used to live on
+         the demo bar). Shown by app.js while a guest session lasts. -->
+    <button class="drawer-guest hidden" id="drawerGetStarted" type="button">Get started</button>
+    <button class="drawer-guest hidden" id="drawerLogin" type="button">Log in</button>
     <button class="drawer-item active" data-view="home">Home</button>
     <button class="drawer-item" data-view="timeline">Full timeline</button>
     <button class="drawer-item" data-view="bills">Bills &amp; income</button>
@@ -32,10 +36,6 @@
 </aside>
 
 <main class="wrap">
-
-  <!-- Mock mode banner: shown by app.js when /api/config reports
-       mockMode — Plaid, Stripe and email are all simulated. -->
-  <div id="mockBanner" class="banner warn hidden">Mock mode — Plaid, Stripe and email are simulated.</div>
 
   <!-- Auth: passwordless. One form, two steps — email, then the
        6-digit code we email you. Signup and login are the same flow. -->
@@ -78,18 +78,9 @@
 
   <!-- App -->
   <section id="appView" class="hidden">
-    <!-- Guest demo bar: shown while playing with demo money. Get
-         started / Log in swap to the sign-in card; signing in for
-         real leaves the demo behind. -->
-    <div id="demoBar" class="demo-bar hidden">
-      <span class="demo-text">Demo money — nothing here is real. Play all you want!</span>
-      <span class="demo-actions">
-        <button class="btn small" type="button" id="demoGetStarted">Get started</button>
-        <button class="btn secondary small" type="button" id="demoLogin">Log in</button>
-      </span>
-    </div>
-    <div id="subBanner" class="banner warn hidden"></div>
-    <div id="infoBanner" class="banner hidden"></div>
+    <!-- No top bars: anything the old demo/subscription/info banners
+         had to say now arrives as a small toast (see #toast). The
+         demo bar's Get started / Log in buttons live in the drawer. -->
 
     <!-- Home: the dot. One big dot, today's balance as the sea level,
          the selected day's balance, the low point — and the next
@@ -110,16 +101,12 @@
       </div>
       <p class="dot-hint" id="dotHint">Drag the dot along the line — or slide the days under it.</p>
       <div class="dot-detail">
-        <div class="dot-nav">
-          <button class="btn secondary small" id="dotPrev" aria-label="Previous day">‹</button>
-          <div class="dot-date" id="dotDate">—</div>
-          <button class="btn secondary small" id="dotNext" aria-label="Next day">›</button>
-        </div>
+        <div class="dot-date" id="dotDate">—</div>
         <div class="dot-balance" id="statBalanceWrap"><strong id="statBalance">—</strong></div>
         <div class="dot-low" id="statLowWrap">Low point before payday&nbsp;<strong id="statLow">—</strong></div>
         <p><button class="btn secondary small hidden" id="dotToday" type="button">Back to today</button></p>
       </div>
-      <div class="panel next7">
+      <div class="next7">
         <h2>Next 7 days</h2>
         <div id="next7List"></div>
         <p class="muted hidden" id="next7Empty">Nothing due in the next 7 days.</p>
@@ -334,6 +321,10 @@
     <p class="error-text" id="occError"></p>
   </div>
 </div>
+
+<!-- One quiet toast at a time: the demo notice, trial/subscription
+     news, and save/error confirmations land here and fade away. -->
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
 <script src="/js/timeline.js"></script>
