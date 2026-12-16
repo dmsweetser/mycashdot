@@ -362,27 +362,65 @@ class CashTimeline {
     ctx.strokeStyle = '#cbd5e1';
     ctx.stroke();
 
-    // Markers: income (dot toward the high-balance side of the curve),
-    // bills (tick away from it)
+    // Markers: one small dot on the curve for every bill or
+    // paycheck that actually lands that day — green toward the
+    // high-balance side for money in, red away from it for money
+    // out — with the bill's name in tiny text beside it when the
+    // days are spread out enough that names don't pile up. A day
+    // with several items stacks its dots a step further out.
+    // Skipped occurrences show as a faint grey dot; one-time
+    // entries get a small neutral dot on the curve and no name.
+    ctx.font = '10px system-ui, sans-serif';
+    const lastLabelEnd = { in: -Infinity, out: -Infinity };
     for (let i = i0; i <= i1; i++) {
       const r = this.rows[i];
+      if (!r.due || !r.due.length) continue;
       const [x, y] = this._point(i, r.balance);
-      if (r.incomeIn > 0) {
-        const [mx, my] = shift(x, y, 10);
+      let up = 0;
+      let down = 0;
+      for (const d of r.due) {
+        const isIn = d.kind === 'income';
+        const isBill = d.kind === 'bill';
+        let mx;
+        let my;
+        if (isIn) { [mx, my] = shift(x, y, 12 + up * 9); up++; }
+        else if (isBill) { [mx, my] = shift(x, y, -(12 + down * 9)); down++; }
+        else { [mx, my] = [x, y]; }
         ctx.beginPath();
-        ctx.arc(mx, my, 4, 0, Math.PI * 2);
-        ctx.fillStyle = '#15803d';
+        ctx.arc(mx, my, isIn || isBill ? 3.5 : 2.6, 0, Math.PI * 2);
+        ctx.fillStyle = d.skipped
+          ? 'rgba(100, 116, 139, 0.45)'
+          : isIn ? 'rgba(21, 128, 61, 0.9)'
+            : isBill ? 'rgba(224, 82, 82, 0.88)'
+              : 'rgba(100, 116, 139, 0.7)';
         ctx.fill();
-      }
-      if (r.billsOut > 0) {
-        const [ax, ay] = shift(x, y, -5);
-        const [bx, by] = shift(x, y, -13);
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(bx, by);
-        ctx.strokeStyle = '#b91c1c';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
         ctx.stroke();
+        // The name, when this day has the room for it.
+        if (!d.billId || d.skipped || this.pxPerDay < 9) continue;
+        const side = isIn ? 'in' : 'out';
+        const name = d.name.length > 16 ? `${d.name.slice(0, 15)}…` : d.name;
+        const tw = ctx.measureText(name).width;
+        ctx.fillStyle = 'rgba(23, 35, 59, 0.62)';
+        if (V) {
+          const start = my + 9;
+          if (start < lastLabelEnd[side] + 4) continue;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(name, Math.min(Math.max(mx, 36), w - 72), start + 5);
+          ctx.textBaseline = 'alphabetic';
+          lastLabelEnd[side] = start + 11;
+        } else {
+          const rightSide = mx > w - 120;
+          const start = rightSide ? mx - 6 - tw : mx + 6;
+          if (start < lastLabelEnd[side] + 4) continue;
+          ctx.textAlign = rightSide ? 'right' : 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(name, rightSide ? mx - 6 : mx + 6, my);
+          ctx.textBaseline = 'alphabetic';
+          lastLabelEnd[side] = start + tw;
+        }
       }
     }
 

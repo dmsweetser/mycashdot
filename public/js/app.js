@@ -201,6 +201,7 @@ async function enterApp() {
   $('logoutBtn').classList.toggle('hidden', isGuest);
   $('menuBtn').classList.remove('hidden');
   $('statUser').textContent = isGuest ? '' : me.email;
+  renderSubStatus();
   cashThreshold = me.cashThreshold ?? 500;
   $('thresholdAmount').value = cashThreshold;
   if (!timeline) {
@@ -213,6 +214,28 @@ async function enterApp() {
   await Promise.all([loadProjection(), loadBills(), loadAdhoc(), loadAccounts(), loadBilling()]);
   showEntryNotices();
   playDotIntro();
+}
+
+/* The subscription status as small, quiet text by the email at the
+   top right of the header — a label, not a banner or a pill. Guests
+   show no email up there, so they show no status either. Re-run
+   whenever `me` is refreshed (sign-in, nonprofit on/off, …) so the
+   label never goes stale. */
+function renderSubStatus() {
+  const el = $('statSub');
+  if (!el) return;
+  let text = '';
+  if (me && !isGuest) {
+    if (me.nonprofitOrg) text = 'Nonprofit · free';
+    else if (me.subscriptionStatus === 'trialing') {
+      text = me.trialDaysLeft === null || me.trialDaysLeft === undefined
+        ? 'Free trial'
+        : `Free trial · ${me.trialDaysLeft} day${me.trialDaysLeft === 1 ? '' : 's'} left`;
+    } else if (me.subscriptionStatus === 'active') text = 'Active';
+    else if (me.subscriptionStatus === 'past_due') text = 'Past due';
+    else text = 'Trial ended';
+  }
+  el.textContent = text;
 }
 
 /* Trial/subscription news, as a toast instead of a standing banner.
@@ -509,6 +532,40 @@ function drawDotCanvas() {
   fillUnder('rgba(96, 155, 240, 0.10)');
   strokeLine('#6fa8ec');
   clippedBelow(() => strokeLine('#e05252'));
+
+  // Every bill and paycheck, marked where it actually lands: a
+  // small dot riding the line at that day — green just above the
+  // line for money in, red just below it for money out. A day with
+  // several stacks them a step further out instead of hiding them
+  // behind each other. One-time entries get a small neutral dot on
+  // the line itself; a skipped bill shows as a faint grey dot.
+  const marker = (x, yy, r, style) => {
+    ctx.beginPath();
+    ctx.arc(x, yy, r, 0, Math.PI * 2);
+    ctx.fillStyle = style;
+    ctx.fill();
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.stroke();
+  };
+  for (let i = i0; i <= i1; i++) {
+    const due = projRows[i].due || [];
+    if (!due.length) continue;
+    const [mx, my] = pt(i);
+    let up = 0;
+    let down = 0;
+    for (const d of due) {
+      if (d.kind === 'income') {
+        marker(mx, my - 11 - up * 8, 3.6, d.skipped ? 'rgba(100, 116, 139, 0.45)' : 'rgba(21, 128, 61, 0.9)');
+        up++;
+      } else if (d.kind === 'bill') {
+        marker(mx, my + 11 + down * 8, 3.6, d.skipped ? 'rgba(100, 116, 139, 0.45)' : 'rgba(224, 82, 82, 0.88)');
+        down++;
+      } else {
+        marker(mx, my, 2.8, 'rgba(100, 116, 139, 0.7)');
+      }
+    }
+  }
 }
 
 /* ------- the paint-drop entrance: paint swirls in from every side
@@ -1267,6 +1324,7 @@ $('nonprofitForm').addEventListener('submit', async (e) => {
       body: { organization: $('nonprofitOrg').value },
     });
     me = data.user;
+    renderSubStatus();
     showSubscriptionNotice();
     await loadBilling();
     showToast(`Nonprofit access is on for ${me.nonprofitOrg} — full access, free. Thank you for the work you do.`, 'ok');
@@ -1278,6 +1336,7 @@ $('nonprofitRemoveBtn').addEventListener('click', async () => {
   try {
     const data = await api('/api/account/nonprofit/remove', { method: 'POST' });
     me = data.user;
+    renderSubStatus();
     $('nonprofitOrg').value = '';
     showSubscriptionNotice();
     await loadBilling();
