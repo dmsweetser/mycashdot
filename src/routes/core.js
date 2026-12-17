@@ -287,6 +287,16 @@ router.put('/settings', auth.requireAuth, household.resolveHousehold, household.
 /* another user is indistinguishable from a missing row (404).         */
 /* ------------------------------------------------------------------ */
 
+/* Payday timing (round 22, third choice added round 35):
+   0 = on its own date, 1 = on the closest payday,
+   2 = on the payday before it's due (the floor rule).
+   A legacy boolean true still means 1. */
+function paydayTimingValue(v) {
+  if (v === 2 || v === '2') return 2;
+  if (v === 1 || v === '1' || v === true) return 1;
+  return 0;
+}
+
 function validateBill(body) {
   const b = {
     name: typeof body.name === 'string' ? body.name.trim() : '',
@@ -296,9 +306,10 @@ function validateBill(body) {
     anchor_date: body.anchor_date,
     end_date: body.end_date || null,
     category: typeof body.category === 'string' ? body.category.trim() || null : null,
-    // Round 22: land on the closest payday, and pay-it-myself
-    // (the app alerts visually — the dot's wow face — never by email).
-    payday_timing: body.payday_timing ? 1 : 0,
+    // Round 22: land on a payday instead of its own date, and
+    // pay-it-myself (the app alerts visually — the dot's wow
+    // face — never by email). Round 35: payday_timing is 0/1/2.
+    payday_timing: paydayTimingValue(body.payday_timing),
     pay_self: body.pay_self ? 1 : 0,
   };
   if (!b.name) return { error: 'Give it a name.' };

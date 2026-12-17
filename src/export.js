@@ -134,12 +134,13 @@ async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
     `Days before ${sheetStart} are folded into the starting balance above (the app added them up from your true start), the same way a budget anchors at a known balance.`,
     'Money in the Bills tab is typed as a plain amount with an "In" or "Out" beside it; on the One-time entries tab the amount is signed — plus is money in, minus is money out — just like in the app.',
   ];
-  // Round 22: payday-timed bills land on the closest payday in the
-  // app. The sheet's Daily Flow formulas model each bill on its own
-  // dates and do NOT move them — say so on the Summary rather than
-  // let the two quietly disagree.
+  // Round 22: payday-timed bills land on a payday in the app
+  // (round 35 added the "payday before" floor rule). The sheet's
+  // Daily Flow formulas model each bill on its own dates and do
+  // NOT move them — say so on the Summary rather than let the two
+  // quietly disagree.
   if (bills.some((b) => b.payday_timing)) {
-    notes.push('One difference from the app: bills marked "Payday" in the "Lands on" column land on the closest payday in the app. In this sheet, the Daily Flow keeps them on their own dates — the sheet does not move them.');
+    notes.push('One difference from the app: bills marked "Payday" or "Payday before" in the "Lands on" column land on a payday in the app. In this sheet, the Daily Flow keeps them on their own dates — the sheet does not move them.');
   }
   notes.forEach((line, i) => {
     const c = sum.getCell(`A${12 + i}`);
@@ -175,7 +176,7 @@ async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
       b.end_date ? noonDate(b.end_date) : null,
       b.category || null,
       b.frequency,
-      b.payday_timing ? 'Payday' : 'Its own date',
+      b.payday_timing === 2 ? 'Payday before' : b.payday_timing ? 'Payday' : 'Its own date',
       b.pay_self ? 'You pay it' : 'Comes out on its own',
     ]);
     r.getCell(4).numFmt = MONEY_FMT;

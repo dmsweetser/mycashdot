@@ -12,7 +12,8 @@
      - the Excel export has no "On" column and no ="Yes" gate in
        its Daily Flow formulas, and its frequency Key moved to
        column I;
-     - the shell carries no trace of the switch and is at v29. */
+     - the shell carries no trace of the switch (PWA version pin
+       moved to round35's test when the shell bumped to v30). */
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -148,7 +149,7 @@ test('round34: the export has no On column and no ="Yes" gate', async () => {
   assert.ok(b2.formula.includes('Bills!$I$'), 'the formula reads the key from column I');
 });
 
-test('round34: no trace of the switch in the shell; PWA at v29', async () => {
+test('round34: no trace of the switch in the shell', async () => {
   const js = await served('/js/app.js');
   assert.ok(!js.includes('Counting this one'), 'label gone');
   assert.ok(!js.includes('ec-onoff'), 'control gone');
@@ -157,5 +158,5 @@ test('round34: no trace of the switch in the shell; PWA at v29', async () => {
   assert.ok(!css.includes('.paused'), 'paused styles gone');
   assert.ok(!css.includes('.ec-onoff'), 'switch styles gone');
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("SHELL_VERSION = 'v29'"), 'shell bumped v28 -> v29');
+  assert.ok(sw.includes("SHELL_VERSION = 'v30'"), 'shell bumped v28 -> v29 (round 34) -> v30 (round 35)');
 });

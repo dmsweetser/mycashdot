@@ -134,7 +134,8 @@ function generateOccurrences(bill, fromDate, toDate) {
 /**
  * The household's payday set: every occurrence date of every income
  * entry in [fromDate, toDate], sorted and de-duplicated. Payday-timed
- * bills (bills.payday_timing) land on the closest of these.
+ * bills (bills.payday_timing) land on one of these — the closest
+ * (mode 1) or the one on or before their own date (mode 2).
  */
 function paydayDates(bills, fromDate, toDate) {
   const set = new Set();
@@ -160,6 +161,25 @@ function closestPayday(date, paydays) {
       bestDist = dist;
       best = p;
     }
+  }
+  return best;
+}
+
+/**
+ * The payday ON OR BEFORE `date` in a sorted payday list — the
+ * latest payday that is not after the date, i.e. the payday that
+ * opens the pay period the date falls in (the "floor" rule; this
+ * is how the Our Budget spreadsheet places its Flexible bills).
+ * A date that IS a payday returns itself. Returns null when every
+ * payday in the list is after the date (or the list is empty) —
+ * the caller then leaves the occurrence on its own date.
+ */
+function paydayOnOrBefore(date, paydays) {
+  if (!paydays || paydays.length === 0) return null;
+  let best = null;
+  for (const p of paydays) {
+    if (p > date) break;
+    best = p;
   }
   return best;
 }
@@ -211,17 +231,23 @@ function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = []
     dueByDate.get(date).push(item);
   };
   /* Payday timing (round 22): a bill flagged payday_timing lands on
-     the CLOSEST payday — the occurrence dates of the household's
-     income entries — instead of its own date. The shift is computed
-     here, where occurrences are born, so the road, the totals and
-     "Coming up" all see the same day. Generation runs over a window
-     widened by SHIFT_MARGIN on both sides (and paydays over twice
-     that) so an occurrence just outside the window can shift in, and
-     one inside can find its closest payday just outside. A one-time
-     change (override) is keyed by the bill's OWN date and wins over
-     the shift: an overridden or skipped occurrence stays on its own
-     date. With no income entries there are no paydays and the flag
-     changes nothing. */
+     a payday — the occurrence dates of the household's income
+     entries — instead of its own date. Two rules (round 35):
+     payday_timing 1 = the CLOSEST payday; payday_timing 2 = the
+     payday ON OR BEFORE its own date (the floor rule — the payday
+     that opens its pay period, the way the Our Budget spreadsheet
+     places Flexible bills). Under the floor rule a date that is
+     itself a payday stays put, and a date earlier than every known
+     payday has no floor and stays on its own date. The shift is
+     computed here, where occurrences are born, so the road, the
+     totals and "Coming up" all see the same day. Generation runs
+     over a window widened by SHIFT_MARGIN on both sides (and
+     paydays over twice that) so an occurrence just outside the
+     window can shift in, and one inside can find its payday just
+     outside. A one-time change (override) is keyed by the bill's
+     OWN date and wins over the shift: an overridden or skipped
+     occurrence stays on its own date. With no income entries there
+     are no paydays and the flag changes nothing. */
   const SHIFT_MARGIN = 400;
   const anyTimed = bills.some((b) => b && b.payday_timing);
   const paydays = anyTimed
@@ -236,7 +262,9 @@ function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = []
       let date = rawDate;
       let shifted = false;
       if (!ov && timed) {
-        const p = closestPayday(rawDate, paydays);
+        const p = bill.payday_timing === 2
+          ? paydayOnOrBefore(rawDate, paydays)
+          : closestPayday(rawDate, paydays);
         if (p && p !== rawDate) {
           date = p;
           shifted = true;
@@ -343,6 +371,7 @@ module.exports = {
   generateOccurrences,
   paydayDates,
   closestPayday,
+  paydayOnOrBefore,
   projectDaily,
   addDays,
   diffDays,

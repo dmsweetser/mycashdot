@@ -235,7 +235,7 @@ CREATE TABLE IF NOT EXISTS bills (
   end_date TEXT,
   category TEXT,
   -- Round 22: when the bill lands and who pays it.
-  payday_timing INTEGER NOT NULL DEFAULT 0,  -- 1 = land on the closest payday instead of its own date
+  payday_timing INTEGER NOT NULL DEFAULT 0,  -- 0 = its own date; 1 = closest payday; 2 = payday before it's due (round 35)
   pay_self INTEGER NOT NULL DEFAULT 0        -- 1 = "I pay it myself" (0 = it comes out on its own)
 );
 CREATE INDEX IF NOT EXISTS idx_bills_user ON bills(user_id);

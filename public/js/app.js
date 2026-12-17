@@ -2430,8 +2430,8 @@ function buildBillCard(b) {
   const end = ecInput('date', b.end_date || ''); end.id = `${p}end`;
   const category = ecInput('text', b.category || ''); category.id = `${p}category`;
   const when = ecSelect(
-    [['own', 'On its own date'], ['payday', 'On the closest payday']],
-    b.payday_timing ? 'payday' : 'own');
+    [['own', 'On its own date'], ['payday', 'On the closest payday'], ['before', "On the payday before it's due"]],
+    b.payday_timing === 2 ? 'before' : b.payday_timing ? 'payday' : 'own');
   when.id = `${p}when`;
   const how = ecSelect(
     [['auto', 'It comes out on its own'], ['self', 'I pay it myself']],
@@ -2488,7 +2488,7 @@ function buildBillCard(b) {
   // The two markers follow the fields live,
   // as they're changed — not just after a save.
   const syncDecor = () => {
-    paydayTag.classList.toggle('hidden', when.value !== 'payday');
+    paydayTag.classList.toggle('hidden', when.value === 'own');
     selfTag.classList.toggle('hidden', how.value !== 'self');
   };
   card.addEventListener('input', syncDecor);
@@ -2507,7 +2507,7 @@ function buildBillCard(b) {
         anchor_date: anchor.value,
         end_date: end.value || null,
         category: category.value.trim() || null,
-        payday_timing: when.value === 'payday',
+        payday_timing: when.value === 'payday' ? 1 : when.value === 'before' ? 2 : 0,
         pay_self: how.value === 'self',
       }),
       validate: validateBillPayload,
@@ -2532,7 +2532,10 @@ $('billForm').addEventListener('submit', async (e) => {
     anchor_date: $('billAnchor').value,
     end_date: $('billEnd').value || null,
     category: $('billCategory').value || null,
-    payday_timing: document.querySelector('input[name="billWhen"]:checked')?.value === 'payday',
+    payday_timing: (() => {
+      const v = document.querySelector('input[name="billWhen"]:checked')?.value;
+      return v === 'payday' ? 1 : v === 'before' ? 2 : 0;
+    })(),
     pay_self: document.querySelector('input[name="billHow"]:checked')?.value === 'self',
   };
   try {

@@ -156,7 +156,8 @@ async function runPushAlertCheck({ today = engine.todayISO(), sendPush = sendPus
       const seen = new Set();
       for (const raw of engine.generateOccurrences(bill, rawFrom, rawTo)) {
         let landing = raw;
-        if (bill.payday_timing && paydays.length) landing = engine.closestPayday(raw, paydays);
+        if (bill.payday_timing === 2 && paydays.length) landing = engine.paydayOnOrBefore(raw, paydays) || raw;
+        else if (bill.payday_timing && paydays.length) landing = engine.closestPayday(raw, paydays);
         if (landing < today || landing > horizon || seen.has(landing)) continue;
         seen.add(landing);
         const ov = overrides.get(`${bill.id}|${raw}`);
