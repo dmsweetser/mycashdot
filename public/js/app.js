@@ -1001,9 +1001,12 @@ function openOccEditor(item, date) {
   } else {
     note.classList.add('hidden');
   }
-  $('occUndo').classList.toggle('hidden', !(item.overridden || item.skipped));
+  $('occUndoWrap').classList.toggle('hidden', !(item.overridden || item.skipped));
   $('occError').textContent = '';
   $('occModal').classList.remove('hidden');
+  // Start the person in the amount — it's why they're here.
+  $('occAmount').focus();
+  $('occAmount').select();
 }
 
 function closeOccEditor() {
@@ -1020,24 +1023,26 @@ function occAmountOrError() {
   return v;
 }
 
-async function occSave(body) {
+async function occSave(body, doneText) {
   try {
     await api(`/api/bills/${occEdit.item.billId}/override`, { method: 'PUT', body: { date: occEdit.date, ...body } });
     closeOccEditor();
     await loadProjection();
+    showToast(doneText);
   } catch (err) { $('occError').textContent = err.message; }
 }
 
 $('occOnce').addEventListener('click', () => {
   const v = occAmountOrError();
-  if (v !== null) occSave({ amount: v });
+  if (v !== null) occSave({ amount: v }, 'Saved — just this one day.');
 });
-$('occSkip').addEventListener('click', () => occSave({ skipped: true }));
+$('occSkip').addEventListener('click', () => occSave({ skipped: true }, "Skipped — that day won't happen."));
 $('occUndo').addEventListener('click', async () => {
   try {
     await api(`/api/bills/${occEdit.item.billId}/override/${occEdit.date}`, { method: 'DELETE' });
     closeOccEditor();
     await loadProjection();
+    showToast('Back to the usual amount.');
   } catch (err) { $('occError').textContent = err.message; }
 });
 $('occSeries').addEventListener('click', async () => {
@@ -1055,6 +1060,7 @@ $('occSeries').addEventListener('click', async () => {
     });
     closeOccEditor();
     await Promise.all([loadBills(), loadProjection()]);
+    showToast('Saved — every time from now on.');
   } catch (err) { $('occError').textContent = err.message; }
 });
 $('occCancel').addEventListener('click', closeOccEditor);
@@ -1068,12 +1074,15 @@ function openAdhocEditor(id) {
   const a = adhocById.get(id);
   if (!a) return;
   adhocEditId = id;
+  $('adhocEditTitle').textContent = `Change "${a.description}"`;
   $('adhocEditDesc').value = a.description;
   $('adhocEditAmount').value = Math.abs(a.amount);
   $('adhocEditDir').value = a.amount > 0 ? 'in' : 'out';
   $('adhocEditDate').value = a.date;
   $('adhocEditError').textContent = '';
   $('adhocModal').classList.remove('hidden');
+  $('adhocEditDesc').focus();
+  $('adhocEditDesc').select();
 }
 
 function closeAdhocEditor() {
@@ -1095,6 +1104,7 @@ $('adhocEditSave').addEventListener('click', async () => {
     });
     closeAdhocEditor();
     await Promise.all([loadAdhoc(), loadProjection()]);
+    showToast('Saved.');
   } catch (err) { $('adhocEditError').textContent = err.message; }
 });
 $('adhocEditDelete').addEventListener('click', async () => {
@@ -1524,14 +1534,19 @@ function fillBillForm(b) {
   $('billEnd').value = b.end_date || '';
   $('billCategory').value = b.category || '';
   $('billFormTitle').textContent = `Edit: ${b.name}`;
+  $('billFormHelp').textContent = "You're changing this bill itself — the new amount and timing apply every time it happens.";
   $('billSubmit').textContent = 'Save changes';
   $('billCancel').classList.remove('hidden');
+  $('billFormTitle').scrollIntoView({ block: 'nearest' });
+  $('billName').focus();
+  $('billName').select();
 }
 
 function resetBillForm() {
   editingBillId = null;
   $('billForm').reset();
   $('billFormTitle').textContent = 'Add a bill or income';
+  $('billFormHelp').textContent = 'Fill in the blanks — it will show up on your road on the days you pick.';
   $('billSubmit').textContent = 'Add';
   $('billCancel').classList.add('hidden');
 }
@@ -1550,10 +1565,12 @@ $('billForm').addEventListener('submit', async (e) => {
     active: true,
   };
   try {
+    const wasEditing = editingBillId;
     if (editingBillId) await api(`/api/bills/${editingBillId}`, { method: 'PUT', body: payload });
     else await api('/api/bills', { method: 'POST', body: payload });
     resetBillForm();
     await Promise.all([loadBills(), loadProjection()]);
+    showToast(wasEditing ? 'Saved.' : 'Added.');
   } catch (err) {
     showToast(err.message, 'warn');
   }

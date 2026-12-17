@@ -287,6 +287,7 @@
         <tbody id="billsBody"></tbody>
       </table>
       <h3 id="billFormTitle">Add a bill or income</h3>
+      <p class="muted" id="billFormHelp">Fill in the blanks — it will show up on your road on the days you pick.</p>
       <form class="grid" id="billForm">
         <div><label for="billName">Name</label><input id="billName" required></div>
         <div><label for="billAmount">Amount ($)</label><input id="billAmount" type="number" step="0.01" min="0.01" required></div>
@@ -425,7 +426,7 @@
 <!-- Change a one-time entry -->
 <div class="modal hidden" id="adhocModal">
   <div class="modal-card">
-    <h3>Change this one-time entry</h3>
+    <h3 id="adhocEditTitle">Change this one-time entry</h3>
     <label class="occ-amount" for="adhocEditDesc">What is it?
       <input id="adhocEditDesc" type="text">
     </label>
@@ -442,7 +443,7 @@
       <input id="adhocEditDate" type="date">
     </label>
     <div class="modal-actions">
-      <button class="btn" id="adhocEditSave" type="button">Save</button>
+      <button class="btn" id="adhocEditSave" type="button">Save changes</button>
       <button class="btn secondary" id="adhocEditDelete" type="button">Delete it</button>
       <button class="btn secondary" id="adhocEditCancel" type="button">Cancel</button>
     </div>
@@ -459,13 +460,25 @@
     <label class="occ-amount" for="occAmount">Amount ($)
       <input id="occAmount" type="number" step="0.01" min="0">
     </label>
-    <div class="modal-actions">
-      <button class="btn" id="occOnce" type="button">Just this once</button>
-      <button class="btn secondary" id="occSeries" type="button">Every time</button>
+    <div class="occ-choices">
+      <div class="occ-choice">
+        <button class="btn" id="occOnce" type="button">Just this once</button>
+        <p class="choice-help">Change only this one day — the rest stay the same.</p>
+      </div>
+      <div class="occ-choice">
+        <button class="btn secondary" id="occSeries" type="button">Every time</button>
+        <p class="choice-help">Change this one and every one after it.</p>
+      </div>
+      <div class="occ-choice">
+        <button class="btn secondary" id="occSkip" type="button">Skip this once</button>
+        <p class="choice-help">This one day won't happen — the rest stay the same.</p>
+      </div>
+      <div class="occ-choice hidden" id="occUndoWrap">
+        <button class="btn secondary" id="occUndo" type="button">Undo my change</button>
+        <p class="choice-help">Put this one day back to the usual amount.</p>
+      </div>
     </div>
     <div class="modal-actions">
-      <button class="btn secondary" id="occSkip" type="button">Skip this once</button>
-      <button class="btn secondary hidden" id="occUndo" type="button">Undo my change</button>
       <button class="btn secondary" id="occCancel" type="button">Cancel</button>
     </div>
     <p class="error-text" id="occError"></p>
