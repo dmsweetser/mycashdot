@@ -483,7 +483,7 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
   const overrides = new Map(
     overrideRows.map((o) => [`${o.bill_id}|${o.date}`, { amount: o.amount, skipped: o.skipped === 1 }])
   );
-  const { rows, summary } = engine.projectDaily({
+  const { rows: walkedRows, summary } = engine.projectDaily({
     startingBalance: start.startingBalance,
     startDate: start.startDate,
     days: leadIn + days,
@@ -491,6 +491,18 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
     adhoc,
     overrides,
   });
+  // The road is capped for performance: the walk above always runs
+  // from the account's true start date, however old, so every
+  // balance is the honest running balance — but only two years
+  // either side of today is sent and rendered. An account whose
+  // start date sits eight years back would otherwise ship thousands
+  // of rows nobody can usefully scroll. Rows carry their cumulative
+  // balance, so the first visible day already holds the true
+  // balance as of that day; nothing is re-anchored at the edge.
+  const WINDOW_DAYS = 730;
+  const winStart = engine.addDays(today, -WINDOW_DAYS);
+  const winEnd = engine.addDays(today, WINDOW_DAYS);
+  const rows = walkedRows.filter((r) => r.date >= winStart && r.date <= winEnd);
   // The engine's summary is anchored at the walk's start. When the
   // walk starts in the past (a manual start date — and every guest
   // demo), the headline low point must describe the CURRENT cycle:
