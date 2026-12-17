@@ -243,6 +243,15 @@ input, select {
 /* The guest doors (Get started / Log in) sit at the top of the
    drawer, a touch more prominent than the view list. */
 .drawer-guest { color: var(--accent); font-weight: 600; }
+/* "Add to my phone" (install the PWA) — sits under the drawer's
+   view list, set apart by a hairline. */
+.drawer-install {
+  display: block; width: 100%; margin-top: 14px; padding: 10px 12px;
+  text-align: left; background: #eff6ff; border: 1px solid #c8def8; border-radius: 8px;
+  cursor: pointer; font-size: 1rem; font-family: inherit; color: var(--accent-dark);
+  font-weight: 600;
+}
+.drawer-install:hover { background: #e2eefe; }
 
 /* The Home frame: title bar (the header, above) / dot stage /
    verse bar, together exactly one viewport tall, so the first

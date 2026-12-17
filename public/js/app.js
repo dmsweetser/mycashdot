@@ -1785,6 +1785,72 @@ $('deleteConfirmBtn').addEventListener('click', async () => {
   }
 });
 
+/* ------------------------------- PWA ------------------------------- */
+
+/* Service worker: the shell is cached for fast/offline opens; the
+   worker itself never caches API responses (see public/sw.js). */
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => { /* the app works fine without it */ });
+}
+
+/* "Add to my phone": one tap where the browser offers a real
+   install prompt (Chrome/Edge/Android), a short how-to card where
+   it doesn't (iPhone Safari — Apple only offers Add to Home Screen
+   from the Share menu). The buttons disappear once the app is
+   running installed, and after a successful install. */
+let deferredInstallPrompt = null;
+
+function isInstalledApp() {
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.matchMedia('(display-mode: fullscreen)').matches ||
+    navigator.standalone === true // iOS Safari's way of saying it
+  );
+}
+function isIosSafari() {
+  const ua = navigator.userAgent || '';
+  return /iphone|ipad|ipod/i.test(ua) && /safari/i.test(ua) && !/crios|fxios/i.test(ua);
+}
+
+function updateInstallButtons() {
+  const show = !isInstalledApp() && (deferredInstallPrompt !== null || isIosSafari());
+  document.querySelectorAll('.install-btn').forEach((b) => b.classList.toggle('hidden', !show));
+  const group = document.querySelector('.install-group');
+  if (group) group.classList.toggle('hidden', !show);
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault(); // we'll fire it from our own button, on the user's tap
+  deferredInstallPrompt = e;
+  updateInstallButtons();
+});
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  updateInstallButtons();
+  showToast('MyCashDot is on your home screen. Welcome aboard!', 'ok');
+});
+
+async function installApp() {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice.catch(() => null);
+    deferredInstallPrompt = null; // a prompt can only be spent once
+    updateInstallButtons();
+    if (choice && choice.outcome === 'accepted') closeDrawer();
+    return;
+  }
+  if (isIosSafari()) {
+    closeDrawer();
+    $('installHelp').classList.remove('hidden');
+  }
+}
+document.querySelectorAll('.install-btn').forEach((b) => b.addEventListener('click', installApp));
+$('installHelpClose').addEventListener('click', () => $('installHelp').classList.add('hidden'));
+$('installHelp').addEventListener('click', (e) => {
+  if (e.target === $('installHelp')) $('installHelp').classList.add('hidden');
+});
+updateInstallButtons();
+
 /* ------------------------------- boot ------------------------------- */
 
 (async function boot() {

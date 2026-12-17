@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MyCashDot — App</title>
+<meta name="theme-color" content="#f6f8fb">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="MyCashDot">
 <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
@@ -34,6 +40,9 @@
     <button class="drawer-item" data-view="billing">Billing</button>
     <button class="drawer-item" data-view="settings">Settings</button>
   </nav>
+  <!-- One tap puts the app on the phone's home screen. Hidden once
+       the app is installed (or where installing isn't possible). -->
+  <button class="drawer-install install-btn hidden" id="installBtn" type="button">📱 Add to my phone</button>
 </aside>
 
 <main>
@@ -355,6 +364,13 @@
           <span class="muted hidden" id="thresholdSaved">Saved ✓</span>
         </form>
       </div>
+      <div class="settings-group install-group">
+        <h2>Get the app</h2>
+        <div class="settings-row">
+          <button class="btn secondary small install-btn hidden" id="installBtnSettings" type="button">Add to my phone</button>
+          <span class="muted">Put MyCashDot on your home screen — it opens like an app, no store needed.</span>
+        </div>
+      </div>
       <div class="settings-group">
         <h2>Delete your account</h2>
         <div class="settings-row">
@@ -433,6 +449,22 @@
       <button class="btn secondary" id="deleteCancelBtn" type="button">Keep my account</button>
     </div>
     <p class="error-text" id="deleteError"></p>
+  </div>
+</div>
+
+<!-- Adding to an iPhone's home screen has no install button to
+     trigger — Safari makes the person do it from the Share menu.
+     This card walks them through it in plain words. -->
+<div class="modal hidden" id="installHelp">
+  <div class="modal-card">
+    <h3>Add MyCashDot to your phone</h3>
+    <p class="muted">On an iPhone, Apple has you do this from the Share menu:</p>
+    <p class="muted">1. Tap the <strong>Share</strong> button (the square with an arrow pointing up) at the bottom of Safari.<br>
+    2. Scroll down and tap <strong>“Add to Home Screen”</strong>.<br>
+    3. Tap <strong>Add</strong> — MyCashDot will sit on your home screen like any other app.</p>
+    <div class="modal-actions">
+      <button class="btn" id="installHelpClose" type="button">Got it</button>
+    </div>
   </div>
 </div>
 

@@ -137,6 +137,19 @@ sign in as anyone — <strong>never enable mock mode in production</strong>.</p>
 /* Pages. The root lands you straight in the app (which opens into a
    playable guest demo when you're signed out) — there is no separate
    landing page anymore. */
+/* PWA pieces, served explicitly so their types and caching are
+   exact: the manifest must be application/manifest+json, and the
+   service worker must never itself be cached by the browser's HTTP
+   cache (a stale worker would pin an old shell forever). */
+app.get('/manifest.webmanifest', (req, res) => {
+  res.type('application/manifest+json');
+  res.sendFile(path.join(PUBLIC_DIR, 'manifest.webmanifest'));
+});
+app.get('/sw.js', (req, res) => {
+  res.set('Cache-Control', 'no-cache');
+  res.sendFile(path.join(PUBLIC_DIR, 'sw.js'));
+});
+
 app.get('/', (req, res) => res.redirect('/app'));
 app.get('/app', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'app.html')));
 app.get('/privacy', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'privacy.html')));
