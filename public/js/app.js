@@ -53,7 +53,7 @@ function applyEdition() {
   if (plaidArea) plaidArea.classList.toggle('hidden', free);
   if (free) {
     const note = $('authPlanNote');
-    if (note) note.textContent = 'MyCashDot is free — no card, no subscription. You run it by hand, with your own numbers.';
+    if (note) note.textContent = 'MyCashDot is free — no card, nothing to pay for. You run it by hand, with your own numbers.';
     const blurb = $('deleteBlurb');
     if (blurb) blurb.textContent = 'Permanently deletes your account and all of its data.';
     const modalBody = $('deleteModalBody');

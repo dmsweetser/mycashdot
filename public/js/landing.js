@@ -25,7 +25,7 @@ fetch('/api/config')
       const cta = document.getElementById('ctaBtn');
       if (cta) cta.textContent = 'Open the app — it\'s free';
       const note = document.getElementById('heroNote');
-      if (note) note.textContent = 'It\'s free — no card, no subscription, no bank connection. You run it by hand: a starting balance you type in, and your bills do the rest.';
+      if (note) note.textContent = 'It\'s free — no card, nothing to pay for, no bank connection. You run it by hand: a starting balance you type in, and your bills do the rest.';
       const privacy = document.getElementById('privacyBlurb');
       if (privacy) privacy.textContent = 'We store the minimum: your bills, your balances, and where your money is headed. Everything lives in your own account, and you can delete your account and all of its data at any time.';
     }
