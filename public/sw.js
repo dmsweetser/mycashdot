@@ -7,13 +7,12 @@
    Bump SHELL_VERSION whenever the shell changes and old caches are
    cleaned up on activate. */
 
-const SHELL_VERSION = 'v2';
+const SHELL_VERSION = 'v3';
 const SHELL_CACHE = `mycashdot-shell-${SHELL_VERSION}`;
 const SHELL_FILES = [
   '/app',
   '/css/style.css',
   '/js/app.js',
-  '/js/timeline.js',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',

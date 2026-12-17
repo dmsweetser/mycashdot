@@ -21,13 +21,10 @@ that day. Income appears as green dots above the curve, bills as red
 ticks below it, and the lowest point before payday is flagged so a
 tight week never sneaks up on you.
 
-The timeline is responsive. On laptops and desktops it runs
-**horizontally — past on the left, future on the right**. On mobile
-(narrow or portrait viewports) it turns **vertical — past at the top,
-future at the bottom** — with the dot still fixed at the center and the
-days scrolling beneath it. Orientation flips live on resize or rotate
-without losing the day you're standing on (one renderer, one
-date/balance → pixel mapping; see `public/js/timeline.js`).
+The road runs horizontally at every size — past on the left, future
+on the right — with the dot fixed at the center and the days scrolling
+beneath it (the renderer lives with the rest of the home wiring in
+`public/js/app.js`).
 
 ## How the engine thinks (read this before changing it)
 
@@ -67,7 +64,7 @@ src/
   mock.js        Mock mode (MOCK_MODE=1): simulated email/Plaid/Stripe for try-outs
   routes/core.js Auth, bills, ad-hoc, projection, accounts, demo, deletion
 public/          Vanilla HTML/CSS/JS — no build step
-  js/timeline.js The center-dot canvas timeline
+  js/app.js      All client wiring, incl. the home dot stage
 test/            node:test suites
 ```
 

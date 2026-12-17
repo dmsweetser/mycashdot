@@ -1,14 +1,12 @@
 'use strict';
 
-/* MyCashDot app wiring: auth, projection + timeline, bills, ad-hoc,
+/* MyCashDot app wiring: auth, projection, bills, ad-hoc,
    accounts (Plaid Link / manual), billing. */
 
 const $ = (id) => document.getElementById(id);
 const money = (n) =>
   n === null || n === undefined ? '—' : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n);
-/* MONTHS comes from timeline.js, which app.html loads before this file.
-   Do NOT redeclare it here: both are classic scripts sharing one global
-   scope, and a duplicate const is a SyntaxError that kills this file. */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function prettyDate(iso) {
   if (!iso) return '—';
@@ -30,7 +28,6 @@ let csrfToken = null;
 let me = null;
 let isGuest = false; // true while playing in the auto-created demo account
 let appConfig = { mockMode: false };
-let timeline = null;
 let editingBillId = null;
 // Households (buddies): whose money the app is showing. 'owner' is
 // your own; a shared household carries the owner's id + email and a
@@ -233,15 +230,10 @@ async function enterApp() {
   $('statUser').textContent = isGuest ? '' : me.email;
   renderSubStatus();
   cashThreshold = me.cashThreshold ?? 500;
+  thresholdSavedValue = cashThreshold;
   $('thresholdAmount').value = cashThreshold;
   glassesStyle = me.glassesStyle || 'none';
   applyGlasses();
-  if (!timeline) {
-    timeline = new CashTimeline($('timeline'), renderDayDetail);
-    $('todayBtn').addEventListener('click', () => timeline.centerOn(todayISO()));
-    $('zoomInBtn').addEventListener('click', () => { timeline.pxPerDay = Math.min(64, timeline.pxPerDay * 1.3); timeline.draw(); });
-    $('zoomOutBtn').addEventListener('click', () => { timeline.pxPerDay = Math.max(4, timeline.pxPerDay / 1.3); timeline.draw(); });
-  }
   showSubscriptionNotice();
   await refreshHouseholds();
   await Promise.all([loadProjection(), loadBills(), loadAdhoc(), loadAccounts(), loadBilling()]);
@@ -317,15 +309,11 @@ async function loadProjection() {
     }
     if (typeof data.cashThreshold === 'number') {
       cashThreshold = data.cashThreshold;
+      thresholdSavedValue = cashThreshold;
       $('thresholdAmount').value = cashThreshold;
     }
     // The home readouts (current cash, next low) are renderDot's
     // job — it derives both from the rows themselves.
-    timeline.setData(data.rows, {
-      lowPoint: data.summary.lowPoint,
-      todayISO: todayISO(),
-      centerDate: todayISO(),
-    });
     projRows = data.rows;
     projHasData = data.hasData !== false;
     projLow = data.summary.lowPoint;
@@ -357,41 +345,6 @@ async function loadProjection() {
   }
 }
 
-function renderDayDetail(row) {
-  if (!row) return;
-  $('ddDate').textContent = prettyDate(row.date) + (row.date === todayISO() ? ' (today)' : '');
-  $('ddBalance').textContent = money(row.balance);
-  const parts = [];
-  if (row.incomeIn) parts.push(`+${money(row.incomeIn)} in`);
-  if (row.billsOut) parts.push(`−${money(row.billsOut)} bills`);
-  if (row.adhocNet) parts.push(`${row.adhocNet > 0 ? '+' : '−'}${money(Math.abs(row.adhocNet))} one-time`);
-  $('ddNet').textContent = parts.length ? parts.join(' · ') : 'No activity';
-  const ul = $('ddDue');
-  ul.innerHTML = '';
-  const due = row.due || [];
-  $('ddNone').classList.toggle('hidden', due.length > 0);
-  for (const item of due) {
-    const li = document.createElement('li');
-    const signed = item.kind === 'income' || (item.kind === 'adhoc' && item.amount > 0);
-    if (item.skipped) {
-      li.textContent = `${item.name} — skipped`;
-      li.className = 'dd-skipped';
-    } else {
-      li.textContent = `${item.name} — ${signed ? '+' : '−'}${money(Math.abs(item.amount))}`;
-      li.className = signed ? 'pos' : 'neg';
-    }
-    if ((item.billId || item.adhocId) && !householdReadOnly()) {
-      li.classList.add('clickable');
-      li.title = 'Tap to change this one';
-      li.addEventListener('click', () => {
-        if (item.billId) openOccEditor(item, row.date);
-        else openAdhocEditor(item.adhocId);
-      });
-    }
-    ul.appendChild(li);
-  }
-}
-
 /* --------------------- dot-first home + views --------------------- */
 /* The home view is the dot — and the dot never moves. It sits pinned
    to the center of the stage while the background (one thick line:
@@ -416,6 +369,7 @@ let dotGlideRollTo = 0; // the roll the running glide is headed to
 const PX_PER_DAY = 40; // stage pixels per day — the dot-drag and the canvas share this
 let dotAnim = null;
 let cashThreshold = 500; // below this much cash, the line turns red (user setting)
+let thresholdSavedValue = null; // the warning amount the server last confirmed (settings auto-save)
 let glassesStyle = 'none'; // the dot's glasses: 'none' | 'round' | 'square' | 'sun' (user setting)
 
 /** Put the chosen glasses on the dot (and in step in Settings). */
@@ -428,7 +382,6 @@ function applyGlasses() {
 let currentView = 'home';
 const VIEW_IDS = {
   home: 'viewHome',
-  timeline: 'viewTimeline',
   bills: 'viewBills',
   adhoc: 'viewAdhoc',
   accounts: 'accountsPanel',
@@ -450,7 +403,6 @@ function showView(name) {
   document.querySelectorAll('.drawer-item').forEach((b) =>
     b.classList.toggle('active', b.dataset.view === name));
   closeDrawer();
-  if (name === 'timeline') window.dispatchEvent(new Event('resize'));
   if (name === 'home') renderDot();
   if (name === 'buddies') loadBuddies();
   window.scrollTo(0, 0);
@@ -1819,27 +1771,70 @@ $('manualForm').addEventListener('submit', async (e) => {
   } catch (err) { showToast(err.message, 'warn'); }
 });
 
-$('thresholdForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const v = Number($('thresholdAmount').value);
-  if (!Number.isFinite(v) || v < 0) {
-    showToast('The warning amount must be 0 or more.', 'warn');
+/* --------------------- settings (auto-save) --------------------- */
+/* Settings save themselves — there are no Save buttons. The
+   warning amount saves on its own: a short pause after the last
+   keystroke, or right away when the field loses focus (or Enter is
+   pressed). The glasses save the moment a style is picked. A quiet
+   "Saved ✓" beside the control is the confirmation; a value that
+   can't save gets a plain note under the control instead, and
+   nothing changes until it does. The <form> elements stay as
+   wrappers (they keep the read-only-buddy CSS hiding working, and
+   Enter in the amount field becomes "save now" instead of a page
+   reload) — their submit handlers only ever preventDefault + save. */
+
+function flashSaved(id) {
+  const el = $(id);
+  el.classList.remove('hidden');
+  clearTimeout(el._hideTimer);
+  el._hideTimer = setTimeout(() => el.classList.add('hidden'), 2500);
+}
+
+function settingNote(id, msg) {
+  const el = $(id);
+  el.textContent = msg || '';
+  el.classList.toggle('hidden', !msg);
+}
+
+async function saveThreshold() {
+  const raw = $('thresholdAmount').value.trim();
+  const v = Number(raw);
+  if (raw === '' || !Number.isFinite(v) || v < 0) {
+    settingNote('thresholdError', 'Type a number — 0 or more. Nothing was saved.');
     return;
   }
+  if (v === thresholdSavedValue) { settingNote('thresholdError', ''); return; }
   try {
     const data = await api('/api/settings', { method: 'PUT', body: { cashThreshold: v } });
     me = data.user;
     // In a shared household the number saved is the OWNER's — the
     // response carries it as data.owner.
     cashThreshold = (data.owner || data.user).cashThreshold ?? 500;
-    $('thresholdSaved').classList.remove('hidden');
-    setTimeout(() => $('thresholdSaved').classList.add('hidden'), 2500);
+    thresholdSavedValue = cashThreshold;
+    settingNote('thresholdError', '');
+    flashSaved('thresholdSaved');
     renderDot();
-  } catch (err) { showToast(`Couldn't save that: ${err.message}`, 'warn'); }
+  } catch (err) {
+    settingNote('thresholdError', `Couldn't save that: ${err.message}`);
+  }
+}
+
+let thresholdSaveTimer = null;
+$('thresholdAmount').addEventListener('input', () => {
+  clearTimeout(thresholdSaveTimer);
+  thresholdSaveTimer = setTimeout(saveThreshold, 600);
+});
+$('thresholdAmount').addEventListener('change', () => {
+  clearTimeout(thresholdSaveTimer);
+  saveThreshold();
+});
+$('thresholdForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  clearTimeout(thresholdSaveTimer);
+  saveThreshold();
 });
 
-$('glassesForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
+$('glassesSelect').addEventListener('change', async () => {
   try {
     const data = await api('/api/settings', { method: 'PUT', body: { glassesStyle: $('glassesSelect').value } });
     me = data.user;
@@ -1848,10 +1843,13 @@ $('glassesForm').addEventListener('submit', async (e) => {
     // the one carrying the saved style.
     glassesStyle = data.user.glassesStyle || 'none';
     applyGlasses();
-    $('glassesSaved').classList.remove('hidden');
-    setTimeout(() => $('glassesSaved').classList.add('hidden'), 2500);
-  } catch (err) { showToast(`Couldn't save that: ${err.message}`, 'warn'); }
+    settingNote('glassesError', '');
+    flashSaved('glassesSaved');
+  } catch (err) {
+    settingNote('glassesError', `Couldn't save those: ${err.message}`);
+  }
 });
+$('glassesForm').addEventListener('submit', (e) => e.preventDefault());
 
 /* ------------------------------- billing ------------------------------- */
 
