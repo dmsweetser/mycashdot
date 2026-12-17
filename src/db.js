@@ -61,8 +61,8 @@ function migrate(db) {
     db.exec('ALTER TABLE accounts ADD COLUMN subtype TEXT');
   }
   // Round 22 bill settings: payday timing ("land on the closest
-  // payday") and pay-it-myself reminders. Additive, defaulted off, so
-  // existing bills behave exactly as before.
+  // payday") and pay-it-myself. Additive, defaulted off, so existing
+  // bills behave exactly as before.
   const billCols = db.pragma('table_info(bills)').map((c) => c.name);
   if (billCols.length && !billCols.includes('payday_timing')) {
     db.exec('ALTER TABLE bills ADD COLUMN payday_timing INTEGER NOT NULL DEFAULT 0');
@@ -70,9 +70,17 @@ function migrate(db) {
   if (billCols.length && !billCols.includes('pay_self')) {
     db.exec('ALTER TABLE bills ADD COLUMN pay_self INTEGER NOT NULL DEFAULT 0');
   }
-  if (billCols.length && !billCols.includes('reminder_days_before')) {
-    db.exec('ALTER TABLE bills ADD COLUMN reminder_days_before INTEGER NOT NULL DEFAULT 0');
+  // The first round-22 build (live for a few hours on Dec 17, 2026)
+  // had an email-reminder design Daniel replaced with visual-only
+  // alerts the same day, before any reminder was ever due or sent.
+  // Remove its pieces: the reminder_days_before column and the
+  // reminder_sends table.
+  if (billCols.length && billCols.includes('reminder_days_before')) {
+    try {
+      db.exec('ALTER TABLE bills DROP COLUMN reminder_days_before');
+    } catch { /* very old SQLite without DROP COLUMN: the dormant column harms nothing */ }
   }
+  db.exec('DROP TABLE IF EXISTS reminder_sends');
   // Passwordless sign-in (Dec 2026): passwords are gone, so
   // users.password_hash must become nullable. SQLite cannot relax a
   // NOT NULL constraint in place, so a legacy table (password_hash
@@ -209,8 +217,7 @@ CREATE TABLE IF NOT EXISTS bills (
   active INTEGER NOT NULL DEFAULT 1,
   -- Round 22: when the bill lands and who pays it.
   payday_timing INTEGER NOT NULL DEFAULT 0,  -- 1 = land on the closest payday instead of its own date
-  pay_self INTEGER NOT NULL DEFAULT 0,       -- 1 = "I pay it myself" (0 = it comes out on its own)
-  reminder_days_before INTEGER NOT NULL DEFAULT 0  -- for pay_self bills: remind 0 (on the day) or 1 (the day before)
+  pay_self INTEGER NOT NULL DEFAULT 0        -- 1 = "I pay it myself" (0 = it comes out on its own)
 );
 CREATE INDEX IF NOT EXISTS idx_bills_user ON bills(user_id);
 
@@ -277,19 +284,20 @@ CREATE TABLE IF NOT EXISTS votes (
   PRIMARY KEY (user_id, feature_key)
 );
 
--- "I pay it myself" reminders already sent (round 22): one row per
--- bill per occurrence (the occurrence's landing date, after any
--- payday shift). The primary key IS the never-send-twice rule — the
--- daily job inserts after a successful send, and a restart or
--- redeploy finds the row and stays quiet.
-CREATE TABLE IF NOT EXISTS reminder_sends (
+-- "Mark as paid" marks (round 22): one row per self-paid bill per
+-- occurrence, keyed by the occurrence's LANDING date (the payday
+-- it lands on, when payday-timed — the day the person sees and
+-- pays it). A marked occurrence leaves Needs paying, loses its
+-- "!" and stops triggering the dot's wow face. Tapping again
+-- deletes the row — un-paying is just as easy.
+CREATE TABLE IF NOT EXISTS paid_marks (
   bill_id INTEGER NOT NULL REFERENCES bills(id) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  occurrence_date TEXT NOT NULL,    -- the day the money is due (post-shift)
-  sent_at TEXT NOT NULL DEFAULT (datetime('now')),
+  occurrence_date TEXT NOT NULL,    -- the landing date that was paid
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (bill_id, occurrence_date)
 );
-CREATE INDEX IF NOT EXISTS idx_reminder_sends_user ON reminder_sends(user_id);
+CREATE INDEX IF NOT EXISTS idx_paid_marks_user ON paid_marks(user_id);
 
 CREATE TABLE IF NOT EXISTS plaid_transactions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

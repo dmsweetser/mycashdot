@@ -161,9 +161,8 @@ async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
     { width: 11 }, // J frequency key
     { width: 13 }, // K lands on
     { width: 15 }, // L who pays
-    { width: 12 }, // M remind me
   ];
-  const bHead = bs.addRow(['ID', 'Bill', 'In or out', 'Amount', 'How often', 'First date', 'End date', 'Category', 'On', 'Key', 'Lands on', 'Who pays', 'Remind me']);
+  const bHead = bs.addRow(['ID', 'Bill', 'In or out', 'Amount', 'How often', 'First date', 'End date', 'Category', 'On', 'Key', 'Lands on', 'Who pays']);
   styleHeader(bHead);
   for (const b of bills) {
     const r = bs.addRow([
@@ -179,7 +178,6 @@ async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
       b.frequency,
       b.payday_timing ? 'Payday' : 'Its own date',
       b.pay_self ? 'You pay it' : 'Comes out on its own',
-      b.pay_self ? (b.reminder_days_before === 1 ? 'Day before' : 'On the day') : null,
     ]);
     r.getCell(4).numFmt = MONEY_FMT;
     r.getCell(6).numFmt = DATE_FMT;

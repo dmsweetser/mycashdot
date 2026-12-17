@@ -284,11 +284,9 @@ function validateBill(body) {
     category: typeof body.category === 'string' ? body.category.trim() || null : null,
     active: body.active === undefined ? 1 : body.active ? 1 : 0,
     // Round 22: land on the closest payday, and pay-it-myself
-    // reminders (reminder_days_before is 0 = on the day, 1 = the
-    // day before; it only means anything when pay_self is set).
+    // (the app alerts visually — the dot's wow face — never by email).
     payday_timing: body.payday_timing ? 1 : 0,
     pay_self: body.pay_self ? 1 : 0,
-    reminder_days_before: body.reminder_days_before === 1 || body.reminder_days_before === '1' ? 1 : 0,
   };
   if (!b.name) return { error: 'Give it a name.' };
   if (!isFiniteNumber(b.amount) || b.amount <= 0) return { error: 'Type an amount bigger than 0.' };
@@ -311,10 +309,10 @@ router.post('/bills', auth.requireAuth, household.resolveHousehold, household.re
   const b = v.bill;
   const info = getDb()
     .prepare(
-      `INSERT INTO bills (user_id, name, amount, kind, frequency, anchor_date, end_date, category, active, payday_timing, pay_self, reminder_days_before)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO bills (user_id, name, amount, kind, frequency, anchor_date, end_date, category, active, payday_timing, pay_self)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(req.household.ownerId, b.name, b.amount, b.kind, b.frequency, b.anchor_date, b.end_date, b.category, b.active, b.payday_timing, b.pay_self, b.reminder_days_before);
+    .run(req.household.ownerId, b.name, b.amount, b.kind, b.frequency, b.anchor_date, b.end_date, b.category, b.active, b.payday_timing, b.pay_self);
   res.status(201).json({ bill: getDb().prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?').get(info.lastInsertRowid, req.household.ownerId) });
 });
 
@@ -325,10 +323,10 @@ router.put('/bills/:id', auth.requireAuth, household.resolveHousehold, household
   const info = getDb()
     .prepare(
       `UPDATE bills SET name = ?, amount = ?, kind = ?, frequency = ?, anchor_date = ?,
-       end_date = ?, category = ?, active = ?, payday_timing = ?, pay_self = ?, reminder_days_before = ?
+       end_date = ?, category = ?, active = ?, payday_timing = ?, pay_self = ?
        WHERE id = ? AND user_id = ?`
     )
-    .run(b.name, b.amount, b.kind, b.frequency, b.anchor_date, b.end_date, b.category, b.active, b.payday_timing, b.pay_self, b.reminder_days_before, req.params.id, req.household.ownerId);
+    .run(b.name, b.amount, b.kind, b.frequency, b.anchor_date, b.end_date, b.category, b.active, b.payday_timing, b.pay_self, req.params.id, req.household.ownerId);
   if (info.changes === 0) return res.status(404).json({ error: 'not_found' });
   res.json({ bill: getDb().prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?').get(req.params.id, req.household.ownerId) });
 });
@@ -336,8 +334,9 @@ router.put('/bills/:id', auth.requireAuth, household.resolveHousehold, household
 router.delete('/bills/:id', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
   const info = getDb().prepare('DELETE FROM bills WHERE id = ? AND user_id = ?').run(req.params.id, req.household.ownerId);
   if (info.changes === 0) return res.status(404).json({ error: 'not_found' });
-  // Its one-time changes go with it (the FK cascades too; explicit is safer).
+  // Its one-time changes and paid marks go with it (the FK cascades too; explicit is safer).
   getDb().prepare('DELETE FROM bill_overrides WHERE bill_id = ? AND user_id = ?').run(req.params.id, req.household.ownerId);
+  getDb().prepare('DELETE FROM paid_marks WHERE bill_id = ? AND user_id = ?').run(req.params.id, req.household.ownerId);
   res.json({ ok: true });
 });
 
@@ -385,6 +384,42 @@ router.delete('/bills/:id/override/:date', auth.requireAuth, household.resolveHo
   if (!bill) return res.status(404).json({ error: 'not_found' });
   getDb()
     .prepare('DELETE FROM bill_overrides WHERE user_id = ? AND bill_id = ? AND date = ?')
+    .run(req.household.ownerId, bill.id, req.params.date);
+  res.json({ ok: true });
+});
+
+/* ------------------------------------------------------------------ */
+/* "Mark as paid" — a per-occurrence done mark for pay-it-myself      */
+/* bills, keyed by the occurrence's LANDING date (the payday it       */
+/* lands on, when payday-timed): the day the person sees in the       */
+/* app and actually pays. Marking is forgiving: PUT records it,       */
+/* DELETE takes it back. The date comes from a rendered due item,     */
+/* so beyond owning the bill and a well-formed date there is          */
+/* nothing to validate — a mark that matches no occurrence simply     */
+/* never applies.                                                     */
+/* ------------------------------------------------------------------ */
+
+router.put('/bills/:id/paid', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
+  const bill = getOwnedBill(req);
+  if (!bill) return res.status(404).json({ error: 'not_found' });
+  const { date } = req.body || {};
+  if (!isISODate(date)) {
+    return res.status(400).json({ error: 'validation', message: 'Pick the date this payment is for.' });
+  }
+  getDb()
+    .prepare(
+      `INSERT INTO paid_marks (bill_id, user_id, occurrence_date) VALUES (?, ?, ?)
+       ON CONFLICT (bill_id, occurrence_date) DO NOTHING`
+    )
+    .run(bill.id, req.household.ownerId, date);
+  res.json({ ok: true });
+});
+
+router.delete('/bills/:id/paid/:date', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
+  const bill = getOwnedBill(req);
+  if (!bill) return res.status(404).json({ error: 'not_found' });
+  getDb()
+    .prepare('DELETE FROM paid_marks WHERE user_id = ? AND bill_id = ? AND occurrence_date = ?')
     .run(req.household.ownerId, bill.id, req.params.date);
   res.json({ ok: true });
 });
@@ -493,6 +528,8 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
   const overrides = new Map(
     overrideRows.map((o) => [`${o.bill_id}|${o.date}`, { amount: o.amount, skipped: o.skipped === 1 }])
   );
+  const paidRows = getDb().prepare('SELECT bill_id, occurrence_date FROM paid_marks WHERE user_id = ?').all(req.household.ownerId);
+  const paidMarks = new Set(paidRows.map((r) => `${r.bill_id}|${r.occurrence_date}`));
   const { rows: walkedRows, summary } = engine.projectDaily({
     startingBalance: start.startingBalance,
     startDate: start.startDate,
@@ -500,6 +537,7 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
     bills,
     adhoc,
     overrides,
+    paidMarks,
   });
   // The road is capped for performance: the walk above always runs
   // from the account's true start date, however old, so every

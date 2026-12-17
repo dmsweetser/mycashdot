@@ -39,13 +39,10 @@ function mockMode() {
  */
 async function mockMailTransport(message) {
   const db = getDb();
-  // The outbox's second column is the sign-in code for code mail;
-  // other mail (reminders) parks its subject there so the try-out
-  // page still shows that something was "sent".
-  db.prepare('INSERT INTO mock_outbox (email, code) VALUES (?, ?)').run(message.to, message.code || message.subject || '');
+  db.prepare('INSERT INTO mock_outbox (email, code) VALUES (?, ?)').run(message.to, message.code);
   // Opportunistic prune: the outbox page only shows 15 minutes anyway.
   db.prepare("DELETE FROM mock_outbox WHERE created_at < datetime('now', '-1 day')").run();
-  console.log(`[mock] mail for ${message.to}: ${message.code || message.subject || ''}`);
+  console.log(`[mock] code for ${message.to}: ${message.code}`);
   return { delivered: false, reason: 'mock_outbox' };
 }
 

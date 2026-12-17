@@ -190,20 +190,6 @@ function start() {
   app.listen(PORT, () => {
     console.log(`MyCashDot listening on port ${PORT}`);
   });
-  /* "I pay it myself" reminder job (round 22, src/reminders.js):
-     one check shortly after boot, then hourly. The job records
-     every send, so overlapping or repeated runs can never mail the
-     same reminder twice. Timers are unref'd — they never keep a
-     process (or a test run) alive on their own. */
-  const reminders = require('./reminders');
-  const tick = () => {
-    reminders
-      .runReminderCheck()
-      .then((n) => { if (n > 0) console.log(`reminders: sent ${n}`); })
-      .catch((err) => console.error(`reminders check failed: ${err.message}`));
-  };
-  setTimeout(tick, 60 * 1000).unref();
-  setInterval(tick, 60 * 60 * 1000).unref();
 }
 
 if (require.main === module) start();

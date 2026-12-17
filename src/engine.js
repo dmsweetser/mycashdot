@@ -182,6 +182,11 @@ const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
  *   `${billId}|${date}` -> {amount?, skipped?}: a changed amount replaces
  *   the series amount for that date only; a skipped occurrence is listed
  *   in `due` (flagged, so the UI can show it greyed) but counts for 0.
+ * @param {Set}    [args.paidMarks] "mark as paid" marks, keyed
+ *   `${billId}|${landingDate}` — the LANDING date (after any payday
+ *   shift), since that is the day the person sees and pays. A marked
+ *   occurrence still counts in the money (it was paid, after all);
+ *   the flag only quiets the pay-it-myself alerts for it.
  * @returns {{rows: Array, summary: object}}
  *   rows[i] = {date, incomeIn, billsOut, adhocNet, balance, due:[...]}
  *   where balance is the END-of-day balance and due lists that day's items
@@ -193,7 +198,7 @@ const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
  *   the window it is the lowest balance in the whole window.
  *   dueNext7Days covers [startDate, startDate + 6 days].
  */
-function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = [], overrides = null }) {
+function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = [], overrides = null, paidMarks = null }) {
   if (!Number.isFinite(startingBalance)) throw new Error('startingBalance must be a number');
   if (!Number.isInteger(days) || days < 1) throw new Error('days must be a positive integer');
   const endDate = addDays(startDate, days - 1);
@@ -241,6 +246,7 @@ function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = []
         name: bill.name, kind: bill.kind, billId: bill.id,
         paySelf: Boolean(bill.pay_self),
         ...(shifted ? { paydayShifted: true, seriesDate: rawDate } : {}),
+        ...(paidMarks && paidMarks.has(`${bill.id}|${date}`) ? { paid: true } : {}),
       };
       if (ov && ov.skipped) {
         addDue(date, {

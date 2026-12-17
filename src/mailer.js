@@ -104,35 +104,4 @@ async function sendLoginCodeEmail(email, code) {
   return deliver(message, 'sign-in code');
 }
 
-/** "$1,450" for whole dollars, "$1,450.50" when there are cents. */
-function moneyWords(amount) {
-  const fixed = Number(amount).toFixed(2);
-  const [whole, cents] = fixed.split('.');
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return cents === '00' ? `$${grouped}` : `$${grouped}.${cents}`;
-}
-
-/**
- * The "I pay it myself" reminder (round 22): short and plain — the
- * bill, the amount, the day. daysBefore is 0 (due today) or 1 (due
- * tomorrow), matching the bill's "Remind me" choice.
- */
-async function sendReminderEmail(email, { name, amount, dueDate, daysBefore }) {
-  const when = daysBefore === 1 ? 'Tomorrow' : 'Today';
-  const money = moneyWords(amount);
-  const message = {
-    to: email,
-    subject: `${when}: pay ${name} — ${money}`,
-    text: [
-      `This is your MyCashDot reminder.`,
-      '',
-      `${name} — ${money} — is due ${daysBefore === 1 ? 'tomorrow' : 'today'} (${dueDate}).`,
-      'You marked this one "I pay it myself", so it will not come out on its own.',
-      '',
-      '— MyCashDot',
-    ].join('\n'),
-  };
-  return deliver(message, 'reminder');
-}
-
-module.exports = { mailConfigured, sendLoginCodeEmail, sendReminderEmail, setTransport };
+module.exports = { mailConfigured, sendLoginCodeEmail, setTransport };
