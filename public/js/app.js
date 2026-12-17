@@ -1059,7 +1059,15 @@ function buildN7Row(row, item) {
     amt.className = `n7-amt ${signed ? 'pos' : 'neg'}`;
     amt.textContent = `${signed ? '+' : '−'}${money(Math.abs(item.amount))}`;
   }
-  div.append(day, name, amt);
+  div.append(day, name);
+  // A bill the person pays by hand says so, right on the row.
+  if (item.paySelf && !item.skipped) {
+    const tag = document.createElement('span');
+    tag.className = 'n7-tag';
+    tag.textContent = 'you pay this one';
+    div.append(tag);
+  }
+  div.append(amt);
   const open = householdReadOnly()
     ? null // look-only buddies: rows are just rows, no editors
     : item.billId
@@ -1084,6 +1092,7 @@ function buildN7Row(row, item) {
     from TODAY (not from the day you're standing on), however far
     ahead they fall. */
 function buildPanelBills() {
+  buildNeedsPaying();
   const wrap = $('dpBills');
   wrap.innerHTML = '';
   let n = 0;
@@ -1100,6 +1109,27 @@ function buildPanelBills() {
     p.textContent = 'Nothing coming up.';
     wrap.appendChild(p);
   }
+}
+
+/** "Needs paying" (round 22): the pay-it-myself bills that are due
+    today or just overdue — up to three days late, then they drop
+    off (there's no mark-as-paid in v1; the reminder email and this
+    list are nudges, not a ledger). The whole block hides when
+    there's nothing waiting. */
+function buildNeedsPaying() {
+  const block = $('dpNeeds');
+  const list = $('dpNeedsList');
+  list.innerHTML = '';
+  const t = todayIdx();
+  let n = 0;
+  for (let i = Math.max(0, t - 3); i <= t && i < projRows.length; i++) {
+    for (const item of projRows[i].due || []) {
+      if (!item.paySelf || item.skipped || !item.billId) continue;
+      list.appendChild(buildN7Row(projRows[i], item));
+      n++;
+    }
+  }
+  block.classList.toggle('hidden', n === 0);
 }
 
 /* ------- changing one single bill day: "just this once" ------- */
@@ -1119,6 +1149,11 @@ function openOccEditor(item, date) {
     note.classList.remove('hidden');
   } else if (item.overridden) {
     note.textContent = `You changed this one. The usual amount is ${money(item.seriesAmount)}.`;
+    note.classList.remove('hidden');
+  } else if (item.paydayShifted) {
+    // This occurrence landed on a payday; its own date is the
+    // series day a "just this once" change has to name.
+    note.textContent = `This one lands on the payday. Its own date is ${prettyDate(item.seriesDate)}.`;
     note.classList.remove('hidden');
   } else {
     note.classList.add('hidden');
@@ -1145,9 +1180,16 @@ function occAmountOrError() {
   return v;
 }
 
+/** The date a one-time change is filed under: the bill's OWN date.
+    A payday-timed occurrence is displayed on the payday it lands
+    on, but the change belongs to the series day it came from. */
+function occKeyDate() {
+  return occEdit.item.seriesDate || occEdit.date;
+}
+
 async function occSave(body, doneText) {
   try {
-    await api(`/api/bills/${occEdit.item.billId}/override`, { method: 'PUT', body: { date: occEdit.date, ...body } });
+    await api(`/api/bills/${occEdit.item.billId}/override`, { method: 'PUT', body: { date: occKeyDate(), ...body } });
     closeOccEditor();
     await loadProjection();
     showToast(doneText);
@@ -1161,7 +1203,7 @@ $('occOnce').addEventListener('click', () => {
 $('occSkip').addEventListener('click', () => occSave({ skipped: true }, "Skipped — that day won't happen."));
 $('occUndo').addEventListener('click', async () => {
   try {
-    await api(`/api/bills/${occEdit.item.billId}/override/${occEdit.date}`, { method: 'DELETE' });
+    await api(`/api/bills/${occEdit.item.billId}/override/${occKeyDate()}`, { method: 'DELETE' });
     closeOccEditor();
     await loadProjection();
     showToast('Back to the usual amount.');
@@ -1178,6 +1220,7 @@ $('occSeries').addEventListener('click', async () => {
       body: {
         name: b.name, amount: v, kind: b.kind, frequency: b.frequency,
         anchor_date: b.anchor_date, end_date: b.end_date, category: b.category, active: b.active,
+        payday_timing: b.payday_timing, pay_self: b.pay_self, reminder_days_before: b.reminder_days_before,
       },
     });
     closeOccEditor();
@@ -1666,7 +1709,7 @@ function renderBills() {
   for (const b of bills) {
     const tr = document.createElement('tr');
     const cells = [
-      b.name + (b.active ? '' : ' (paused)'),
+      null,
       BILL_KIND_LABEL[b.kind] || b.kind,
       null,
       BILL_FREQ_LABEL[b.frequency] || b.frequency,
@@ -1674,7 +1717,21 @@ function renderBills() {
     ];
     cells.forEach((c, i) => {
       const td = document.createElement('td');
-      if (i === 2) { td.className = 'num'; td.textContent = money(b.amount); }
+      if (i === 0) {
+        td.append(document.createTextNode(b.name + (b.active ? '' : ' (paused)')));
+        if (b.payday_timing) {
+          const tag = document.createElement('span');
+          tag.className = 'bill-tag';
+          tag.textContent = 'lands on payday';
+          td.append(tag);
+        }
+        if (b.pay_self) {
+          const tag = document.createElement('span');
+          tag.className = 'bill-tag';
+          tag.textContent = 'you pay this one';
+          td.append(tag);
+        }
+      } else if (i === 2) { td.className = 'num'; td.textContent = money(b.amount); }
       else td.textContent = c;
       tr.appendChild(td);
     });
@@ -1712,6 +1769,16 @@ function renderBills() {
 }
 bindSortableHeaders('viewBills', billSort, renderBills);
 
+/** The "Remind me" choice only exists when the person pays the
+    bill themselves — paying it for them is the bank's job otherwise. */
+function syncBillRemindRow() {
+  const self = document.querySelector('input[name="billHow"]:checked')?.value === 'self';
+  $('billRemindRow').classList.toggle('hidden', !self);
+}
+document.querySelectorAll('input[name="billHow"]').forEach((r) =>
+  r.addEventListener('change', syncBillRemindRow)
+);
+
 function fillBillForm(b) {
   editingBillId = b.id;
   $('billName').value = b.name;
@@ -1721,6 +1788,10 @@ function fillBillForm(b) {
   $('billAnchor').value = b.anchor_date;
   $('billEnd').value = b.end_date || '';
   $('billCategory').value = b.category || '';
+  document.querySelector(`input[name="billWhen"][value="${b.payday_timing ? 'payday' : 'own'}"]`).checked = true;
+  document.querySelector(`input[name="billHow"][value="${b.pay_self ? 'self' : 'auto'}"]`).checked = true;
+  $('billRemind').value = String(b.reminder_days_before === 1 ? 1 : 0);
+  syncBillRemindRow();
   $('billFormTitle').textContent = `Edit: ${b.name}`;
   $('billFormHelp').textContent = "You're changing this bill itself — the new amount and timing apply every time it happens.";
   $('billSubmit').textContent = 'Save changes';
@@ -1733,6 +1804,7 @@ function fillBillForm(b) {
 function resetBillForm() {
   editingBillId = null;
   $('billForm').reset();
+  syncBillRemindRow();
   $('billFormTitle').textContent = 'Add a bill or income';
   $('billFormHelp').textContent = 'Fill in the blanks — it will show up on your road on the days you pick.';
   $('billSubmit').textContent = 'Add';
@@ -1751,6 +1823,9 @@ $('billForm').addEventListener('submit', async (e) => {
     end_date: $('billEnd').value || null,
     category: $('billCategory').value || null,
     active: true,
+    payday_timing: document.querySelector('input[name="billWhen"]:checked')?.value === 'payday',
+    pay_self: document.querySelector('input[name="billHow"]:checked')?.value === 'self',
+    reminder_days_before: Number($('billRemind').value) === 1 ? 1 : 0,
   };
   try {
     const wasEditing = editingBillId;

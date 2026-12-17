@@ -133,6 +133,13 @@ async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
     `Days before ${sheetStart} are folded into the starting balance above (the app added them up from your true start), the same way a budget anchors at a known balance.`,
     'Money in the Bills tab is typed as a plain amount with an "In" or "Out" beside it; on the One-time entries tab the amount is signed — plus is money in, minus is money out — just like in the app.',
   ];
+  // Round 22: payday-timed bills land on the closest payday in the
+  // app. The sheet's Daily Flow formulas model each bill on its own
+  // dates and do NOT move them — say so on the Summary rather than
+  // let the two quietly disagree.
+  if (bills.some((b) => b.payday_timing)) {
+    notes.push('One difference from the app: bills marked "Payday" in the "Lands on" column land on the closest payday in the app. In this sheet, the Daily Flow keeps them on their own dates — the sheet does not move them.');
+  }
   notes.forEach((line, i) => {
     const c = sum.getCell(`A${12 + i}`);
     c.value = line;
@@ -152,8 +159,11 @@ async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
     { width: 18 }, // H category
     { width: 8 },  // I on
     { width: 11 }, // J frequency key
+    { width: 13 }, // K lands on
+    { width: 15 }, // L who pays
+    { width: 12 }, // M remind me
   ];
-  const bHead = bs.addRow(['ID', 'Bill', 'In or out', 'Amount', 'How often', 'First date', 'End date', 'Category', 'On', 'Key']);
+  const bHead = bs.addRow(['ID', 'Bill', 'In or out', 'Amount', 'How often', 'First date', 'End date', 'Category', 'On', 'Key', 'Lands on', 'Who pays', 'Remind me']);
   styleHeader(bHead);
   for (const b of bills) {
     const r = bs.addRow([
@@ -167,6 +177,9 @@ async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
       b.category || null,
       b.active === 0 || b.active === false ? 'No' : 'Yes',
       b.frequency,
+      b.payday_timing ? 'Payday' : 'Its own date',
+      b.pay_self ? 'You pay it' : 'Comes out on its own',
+      b.pay_self ? (b.reminder_days_before === 1 ? 'Day before' : 'On the day') : null,
     ]);
     r.getCell(4).numFmt = MONEY_FMT;
     r.getCell(6).numFmt = DATE_FMT;

@@ -283,6 +283,12 @@ function validateBill(body) {
     end_date: body.end_date || null,
     category: typeof body.category === 'string' ? body.category.trim() || null : null,
     active: body.active === undefined ? 1 : body.active ? 1 : 0,
+    // Round 22: land on the closest payday, and pay-it-myself
+    // reminders (reminder_days_before is 0 = on the day, 1 = the
+    // day before; it only means anything when pay_self is set).
+    payday_timing: body.payday_timing ? 1 : 0,
+    pay_self: body.pay_self ? 1 : 0,
+    reminder_days_before: body.reminder_days_before === 1 || body.reminder_days_before === '1' ? 1 : 0,
   };
   if (!b.name) return { error: 'Give it a name.' };
   if (!isFiniteNumber(b.amount) || b.amount <= 0) return { error: 'Type an amount bigger than 0.' };
@@ -305,10 +311,10 @@ router.post('/bills', auth.requireAuth, household.resolveHousehold, household.re
   const b = v.bill;
   const info = getDb()
     .prepare(
-      `INSERT INTO bills (user_id, name, amount, kind, frequency, anchor_date, end_date, category, active)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO bills (user_id, name, amount, kind, frequency, anchor_date, end_date, category, active, payday_timing, pay_self, reminder_days_before)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(req.household.ownerId, b.name, b.amount, b.kind, b.frequency, b.anchor_date, b.end_date, b.category, b.active);
+    .run(req.household.ownerId, b.name, b.amount, b.kind, b.frequency, b.anchor_date, b.end_date, b.category, b.active, b.payday_timing, b.pay_self, b.reminder_days_before);
   res.status(201).json({ bill: getDb().prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?').get(info.lastInsertRowid, req.household.ownerId) });
 });
 
@@ -319,9 +325,10 @@ router.put('/bills/:id', auth.requireAuth, household.resolveHousehold, household
   const info = getDb()
     .prepare(
       `UPDATE bills SET name = ?, amount = ?, kind = ?, frequency = ?, anchor_date = ?,
-       end_date = ?, category = ?, active = ? WHERE id = ? AND user_id = ?`
+       end_date = ?, category = ?, active = ?, payday_timing = ?, pay_self = ?, reminder_days_before = ?
+       WHERE id = ? AND user_id = ?`
     )
-    .run(b.name, b.amount, b.kind, b.frequency, b.anchor_date, b.end_date, b.category, b.active, req.params.id, req.household.ownerId);
+    .run(b.name, b.amount, b.kind, b.frequency, b.anchor_date, b.end_date, b.category, b.active, b.payday_timing, b.pay_self, b.reminder_days_before, req.params.id, req.household.ownerId);
   if (info.changes === 0) return res.status(404).json({ error: 'not_found' });
   res.json({ bill: getDb().prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?').get(req.params.id, req.household.ownerId) });
 });

@@ -565,6 +565,22 @@ body.household-readonly #optAdd { display: none !important; }
 .n7-skipped .n7-name { color: var(--muted); text-decoration: line-through; }
 .n7-skip-label { color: var(--muted); font-weight: 600; }
 
+/* Round 22: the bill form's two plain choice groups, the small
+   markers on the bill list and Coming up, and the Needs paying
+   block at the top of the dot panel's bottom card. */
+.field-label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+.radio-row { display: block; font-size: 0.92rem; color: var(--ink); font-weight: 400; margin-bottom: 2px; cursor: pointer; }
+.radio-row input { margin-right: 6px; }
+#billRemindRow { margin-top: 6px; }
+.bill-tag, .n7-tag {
+  display: inline-block; font-size: 0.72rem; font-weight: 600; color: var(--accent-dark);
+  background: #eef4fc; border: 1px solid #c8def8; border-radius: 999px;
+  padding: 0 7px; margin-left: 7px; white-space: nowrap; vertical-align: 1px;
+}
+.n7-tag { margin-left: 0; flex: none; }
+#dpNeeds { margin-bottom: 10px; }
+#dpNeeds .n7-name { font-weight: 600; }
+
 /* Change-one-day card */
 .modal {
   position: fixed; inset: 0; z-index: 60;

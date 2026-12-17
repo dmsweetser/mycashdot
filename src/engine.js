@@ -130,6 +130,39 @@ function generateOccurrences(bill, fromDate, toDate) {
   return out;
 }
 
+/**
+ * The household's payday set: every occurrence date of every income
+ * entry in [fromDate, toDate], sorted and de-duplicated. Payday-timed
+ * bills (bills.payday_timing) land on the closest of these.
+ */
+function paydayDates(bills, fromDate, toDate) {
+  const set = new Set();
+  for (const b of bills || []) {
+    if (!b || b.kind !== 'income') continue;
+    for (const d of generateOccurrences(b, fromDate, toDate)) set.add(d);
+  }
+  return [...set].sort();
+}
+
+/**
+ * The payday closest to `date` in a sorted payday list. Ties go to
+ * the EARLIER payday (an ascending scan keeps the first minimum).
+ * Returns null when the household has no paydays at all.
+ */
+function closestPayday(date, paydays) {
+  if (!paydays || paydays.length === 0) return null;
+  let best = null;
+  let bestDist = Infinity;
+  for (const p of paydays) {
+    const dist = Math.abs(diffDays(p, date));
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = p;
+    }
+  }
+  return best;
+}
+
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /**
@@ -171,21 +204,56 @@ function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = []
     if (!dueByDate.has(date)) dueByDate.set(date, []);
     dueByDate.get(date).push(item);
   };
+  /* Payday timing (round 22): a bill flagged payday_timing lands on
+     the CLOSEST payday — the occurrence dates of the household's
+     income entries — instead of its own date. The shift is computed
+     here, where occurrences are born, so the road, the totals and
+     "Coming up" all see the same day. Generation runs over a window
+     widened by SHIFT_MARGIN on both sides (and paydays over twice
+     that) so an occurrence just outside the window can shift in, and
+     one inside can find its closest payday just outside. A one-time
+     change (override) is keyed by the bill's OWN date and wins over
+     the shift: an overridden or skipped occurrence stays on its own
+     date. With no income entries there are no paydays and the flag
+     changes nothing. */
+  const SHIFT_MARGIN = 400;
+  const anyTimed = bills.some((b) => b && b.payday_timing);
+  const paydays = anyTimed
+    ? paydayDates(bills, addDays(startDate, -2 * SHIFT_MARGIN), addDays(endDate, 2 * SHIFT_MARGIN))
+    : [];
   for (const bill of bills) {
-    for (const date of generateOccurrences(bill, startDate, endDate)) {
-      const ov = overrides ? overrides.get(`${bill.id}|${date}`) : undefined;
+    const timed = Boolean(bill.payday_timing) && paydays.length > 0;
+    const genFrom = timed ? addDays(startDate, -SHIFT_MARGIN) : startDate;
+    const genTo = timed ? addDays(endDate, SHIFT_MARGIN) : endDate;
+    for (const rawDate of generateOccurrences(bill, genFrom, genTo)) {
+      const ov = overrides ? overrides.get(`${bill.id}|${rawDate}`) : undefined;
+      let date = rawDate;
+      let shifted = false;
+      if (!ov && timed) {
+        const p = closestPayday(rawDate, paydays);
+        if (p && p !== rawDate) {
+          date = p;
+          shifted = true;
+        }
+      }
+      if (date < startDate || date > endDate) continue;
+      const base = {
+        name: bill.name, kind: bill.kind, billId: bill.id,
+        paySelf: Boolean(bill.pay_self),
+        ...(shifted ? { paydayShifted: true, seriesDate: rawDate } : {}),
+      };
       if (ov && ov.skipped) {
         addDue(date, {
-          name: bill.name, amount: round2(bill.amount), kind: bill.kind,
-          billId: bill.id, skipped: true, seriesAmount: round2(bill.amount),
+          ...base, amount: round2(bill.amount),
+          skipped: true, seriesAmount: round2(bill.amount),
         });
       } else if (ov && ov.amount !== null && ov.amount !== undefined) {
         addDue(date, {
-          name: bill.name, amount: round2(ov.amount), kind: bill.kind,
-          billId: bill.id, overridden: true, seriesAmount: round2(bill.amount),
+          ...base, amount: round2(ov.amount),
+          overridden: true, seriesAmount: round2(bill.amount),
         });
       } else {
-        addDue(date, { name: bill.name, amount: round2(bill.amount), kind: bill.kind, billId: bill.id });
+        addDue(date, { ...base, amount: round2(bill.amount) });
       }
     }
   }
@@ -266,6 +334,8 @@ function todayISO(now = new Date()) {
 
 module.exports = {
   generateOccurrences,
+  paydayDates,
+  closestPayday,
   projectDaily,
   addDays,
   diffDays,

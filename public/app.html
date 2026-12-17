@@ -245,6 +245,10 @@
             <div class="dp-row"><span>Next low</span><strong id="dpLow">—</strong></div>
           </div>
           <div class="dot-panel-card dot-panel-bottom" id="dotPanelBottom">
+            <div id="dpNeeds" class="hidden">
+              <div class="dp-title">Needs paying</div>
+              <div id="dpNeedsList"></div>
+            </div>
             <div class="dp-title">Coming up</div>
             <div id="dpBills"></div>
             <button class="dp-add" id="optAdd" type="button">
@@ -355,6 +359,20 @@
         <div><label for="billAnchor">First date</label><input id="billAnchor" type="date" required></div>
         <div><label for="billEnd">End date (optional)</label><input id="billEnd" type="date"></div>
         <div><label for="billCategory">Category (optional)</label><input id="billCategory"></div>
+        <div>
+          <span class="field-label">When should it land?</span>
+          <label class="radio-row"><input type="radio" name="billWhen" value="own" checked> On its own date</label>
+          <label class="radio-row"><input type="radio" name="billWhen" value="payday"> On the closest payday</label>
+        </div>
+        <div>
+          <span class="field-label">How is it paid?</span>
+          <label class="radio-row"><input type="radio" name="billHow" value="auto" checked> It comes out on its own</label>
+          <label class="radio-row"><input type="radio" name="billHow" value="self"> I pay it myself</label>
+          <div id="billRemindRow" class="hidden">
+            <label for="billRemind">Remind me</label>
+            <select id="billRemind"><option value="0">On the day</option><option value="1">The day before</option></select>
+          </div>
+        </div>
         <div>
           <button class="btn small" type="submit" id="billSubmit">Add</button>
           <button class="btn secondary small hidden" type="button" id="billCancel">Cancel edit</button>
