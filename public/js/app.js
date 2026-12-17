@@ -444,10 +444,12 @@ function nextFutureLow(fromIdx) {
 /* The arc texts around the dot. The dot is pinned to the stage's
    center, so both arcs are laid out around that point: the top arc
    bows over the dot's top curve, the bottom arc under its bottom
-   curve (drawn right-to-left under the dot, which is what makes
-   its letters sit upright and read left-to-right). The radii leave
-   a small gap between the dot's edge and each baseline. Called
-   from drawDotCanvas, so the arcs follow any stage resize. */
+   curve. Both paths travel left-to-right — over the top for one,
+   under the bottom for the other — which is what leaves both
+   strings' letters upright and reading left-to-right (the bottom
+   one's tops point in at the dot). The radii leave a small gap
+   between the dot's edge and each baseline. Called from
+   drawDotCanvas, so the arcs follow any stage resize. */
 const ARC_GAP = 16; // px between the dot's edge and each arc's baseline
 function layoutDotArcs() {
   const stage = $('dotStage');
@@ -467,7 +469,7 @@ function layoutDotArcs() {
   const rTop = dotR + ARC_GAP;
   $('arcTopPath').setAttribute('d', `M ${cx - rTop} ${cy} A ${rTop} ${rTop} 0 0 1 ${cx + rTop} ${cy}`);
   const rBot = dotR + ARC_GAP + 12;
-  $('arcBottomPath').setAttribute('d', `M ${cx + rBot} ${cy} A ${rBot} ${rBot} 0 0 1 ${cx - rBot} ${cy}`);
+  $('arcBottomPath').setAttribute('d', `M ${cx - rBot} ${cy} A ${rBot} ${rBot} 0 0 0 ${cx + rBot} ${cy}`);
   // A figure too wide for its arc would lose its end letters (SVG
   // doesn't render glyphs past a path's end) — squeeze it to fit.
   for (const [textId, r] of [['arcTopText', rTop], ['arcBottomText', rBot]]) {
