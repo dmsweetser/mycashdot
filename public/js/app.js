@@ -1406,6 +1406,41 @@ function drawDotCanvas() {
       }
     }
   }
+
+  // Day numbers (round 38, Daniel: "label the days in the timeline
+  // somehow / minimalistic, so you know what day number at least"):
+  // the day-of-month in small, quiet type just under the line at
+  // each day — no boxes, no badges. They are drawn with the world,
+  // so they pan in both axes with their day. Three placement rules
+  // keep them collision-free: they sit under the day's own stack of
+  // bill markers (however deep that stack runs — payday is the
+  // deep case), they step aside for the dot itself (the day under
+  // the dot is covered by it, and that day's full date is already
+  // printed under the dot in the DOM), and the first of a month
+  // quietly carries its month ("Jan 1"). Today's number, when it's
+  // on stage and not under the dot, takes a touch more weight as
+  // an anchor. At 120px per day a number is ~12px wide, so nothing
+  // crowds even on a phone — no thinning needed.
+  const todayI = todayIdx();
+  const dotR = dotRadius();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = i0; i <= i1; i++) {
+    const [lx, ly] = pt(i);
+    if (lx < 14 || lx > W - 14) continue;
+    if (Math.abs(lx - cx) < dotR + 16) continue; // the dot's own day
+    let below = 0;
+    for (const d of projRows[i].due || []) if (d.kind === 'bill') below++;
+    const yy = ly + (below ? 11 + (below - 1) * 8 + 15 : 26);
+    if (yy > H - 8) continue;
+    const date = projRows[i].date;
+    const dom = Number(date.slice(8, 10));
+    const label = dom === 1 ? `${MONTHS[Number(date.slice(5, 7)) - 1]} 1` : String(dom);
+    const strong = i === todayI;
+    ctx.font = `${strong ? '600 ' : ''}11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
+    ctx.fillStyle = strong ? 'rgba(71, 85, 105, 0.92)' : 'rgba(100, 116, 139, 0.78)';
+    ctx.fillText(label, lx, yy);
+  }
 }
 
 /* ------- the paint-drop entrance: paint swirls in from every side

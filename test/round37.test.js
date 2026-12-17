@@ -61,7 +61,7 @@ test('round37: compression is whitespace only', async () => {
   assert.ok(css.includes('label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 4px; font-weight: 600; }'), 'global label sizing untouched');
 });
 
-test('round37: the shell is at v32', async () => {
+test('round37: the shell bumped to v32 (pin moved forward by round 38)', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v32';"), 'SHELL_VERSION bumped v31 -> v32');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v33';"), 'SHELL_VERSION bumped v31 -> v32 (round 37) -> v33 (round 38)');
 });

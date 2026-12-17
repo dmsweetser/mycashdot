@@ -69,5 +69,5 @@ test('round28: the shell cache moved to v23', async () => {
   // Rounds 29 (v24) and 30 (v25) bumped the shell again — this pin
   // now just guards that the version constant is present and moving.
   const sw = await (await fetch(`${base}/sw.js`)).text();
-  assert.ok(/const SHELL_VERSION = 'v(2[3-9]|3[0-2])';/.test(sw), 'service worker shell bumped'); // range extended each round (37: v32)
+  assert.ok(/const SHELL_VERSION = 'v(2[3-9]|3[0-3])';/.test(sw), 'service worker shell bumped'); // range extended each round (38: v33)
 });
