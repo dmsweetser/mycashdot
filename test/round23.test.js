@@ -2,12 +2,12 @@
 
 /* Round 23 — phone alerts (Web Push).
    Subscriptions: guests refused, devices stored per user,
-   unsubscribe removes. The alert check: a pay-it-myself bill gets
-   a 'window' alert the first pass that sees it inside a week, a
-   'due' alert on the day itself, nothing when marked paid, nothing
-   for guests — and in mock mode every alert lands in the mock
-   outbox instead of a real push service, which is what these
-   tests read. */
+   unsubscribe removes. The alert check (as narrowed by round 39):
+   a pay-it-myself bill gets ONE 'due' alert on its due day —
+   nothing in advance (the round-23 'window' alert is gone),
+   nothing when marked paid, nothing for guests — and in mock
+   mode every alert lands in the mock outbox instead of a real
+   push service, which is what these tests read. */
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -120,7 +120,7 @@ test('subscriptions: guests refused; devices stack up; unsubscribe removes', asy
   assert.equal(push.subscriptionsFor(me.id).length, 1);
 });
 
-test('alert check: window once, due on the day, paid and guests skipped', async () => {
+test('alert check: due day only (round 39), paid and guests skipped', async () => {
   const today = engine.todayISO();
   const owner = await signIn('round23-alerts@example.com');
   await addSelfPaid(owner, 'Future Five', 50, plusDays(5));
@@ -128,20 +128,30 @@ test('alert check: window once, due on the day, paid and guests skipped', async 
   await addSelfPaid(owner, 'Due In Three', 25, plusDays(3));
 
   const first = await push.runPushAlertCheck({ today });
-  assert.equal(first.sent, 3, 'two window alerts + one due alert');
+  assert.equal(first.sent, 1, 'only the bill due today alerts — no advance sends');
   const box = outboxFor(owner.email).map((r) => r.code);
-  assert.ok(box.some((c) => c.includes('Coming up: you pay Future Five — $50 on')), JSON.stringify(box));
-  assert.ok(box.some((c) => c.includes('Coming up: you pay Due In Three — $25 on')), 'a bill first seen inside the week still gets its heads-up');
   assert.ok(box.some((c) => c.includes('Today: you pay Due Today — $75')), JSON.stringify(box));
+  assert.ok(!box.some((c) => c.includes('Coming up')), 'the advance "Coming up" alert is gone');
+  assert.ok(!box.some((c) => c.includes('Future Five')), 'a bill five days out stays quiet');
+  assert.ok(!box.some((c) => c.includes('Due In Three')), 'a bill three days out stays quiet');
 
   const second = await push.runPushAlertCheck({ today });
   assert.equal(second.sent, 0, 'a second pass sends nothing twice');
 
-  // Marked paid before its day: no due alert when the day comes.
+  // When the future bill's day arrives, its due alert fires then.
+  const onItsDay = await push.runPushAlertCheck({ today: plusDays(3) });
+  assert.equal(onItsDay.sent, 1, 'the due-day alert fires when the day comes');
+  assert.ok(outboxFor(owner.email).some((r) => r.code.includes('Today: you pay Due In Three — $25')));
+
+  // Overdue gets no repeats: a pass a day later sends nothing more.
+  const overdue = await push.runPushAlertCheck({ today: plusDays(4) });
+  assert.equal(overdue.sent, 0, 'no daily repeats for overdue bills');
+
+  // Marked paid before its day: nothing in advance, nothing on the day.
   const payer = await signIn('round23-paid@example.com');
   const bill = await addSelfPaid(payer, 'Paid In Time', 40, plusDays(2));
   const w = await push.runPushAlertCheck({ today });
-  assert.equal(w.sent, 1, 'its window alert goes out while it is unpaid');
+  assert.equal(w.sent, 0, 'nothing is sent in advance while it is unpaid');
   await req('PUT', `/api/bills/${bill.id}/paid`, { cookie: payer.cookie, csrf: payer.csrf, body: { date: plusDays(2) } });
   const onTheDay = await push.runPushAlertCheck({ today: plusDays(2) });
   assert.equal(onTheDay.sent, 0, 'marked paid: the due-day alert is skipped');

@@ -3,12 +3,21 @@
 /* ==================================================================
  * MyCashDot — phone alerts (Web Push), round 23.
  *
- * The dot's wow face, delivered to a phone. When a bill the person
- * pays themself comes within a week of its due day, their phone
- * gets one alert ("Coming up: you pay …"); on the day itself, if
- * it is still not marked paid, one more ("Today: you pay …").
- * Each alert is recorded in push_sends before/after sending so a
- * restart or redeploy never sends the same one twice.
+ * The dot's "!" badge, delivered to a phone. When a bill the
+ * person pays themself comes DUE — on the day itself, if it is
+ * still not marked paid — their phone gets one alert ("Today:
+ * you pay …"). Round 23 also sent an advance "Coming up" alert
+ * when a bill entered the 7-day window; Daniel found those
+ * pop-ups for tomorrow's bills noisy and round 36 narrowed the
+ * in-app badge to due-today — so round 39 removed the advance
+ * send entirely and the push rules now match the badge: due day
+ * only, once. An overdue bill does NOT re-alert (the badge keeps
+ * alarming in the app; the phone stays quiet after its one
+ * due-day alert). Each alert is recorded in push_sends
+ * before/after sending so a restart or redeploy never sends the
+ * same one twice. (The daily low-cash reminder below is a
+ * different feature — cash under the warning amount, not due
+ * bills — and is unchanged by the round-39 rule.)
  *
  * Alerts go to the household OWNER's devices only (v1) — a buddy
  * who can change things still pays nothing themself here.
@@ -25,8 +34,6 @@ const { getDb } = require('./db');
 const engine = require('./engine');
 const { mockMode } = require('./mock');
 const { todayBalance } = require('./projection');
-
-const WINDOW_DAYS = 7;
 
 function vapidPublicKey() {
   return process.env.VAPID_PUBLIC_KEY || null;
@@ -115,23 +122,21 @@ function shortDate(isoDate) {
 
 /**
  * One pass of the alert check. For every non-guest owner, find
- * pay-it-myself occurrences landing from today through 7 days out
- * (payday shift applied, one-time skips honored, paid marks
- * excluded) and send the alert each is owed:
- *   - landing today  -> the 'due' alert
- *   - landing later  -> the 'window' alert (the first pass that
- *     sees it inside the week sends it — that IS the day it
- *     enters the window, and a bill created already inside the
- *     week gets its heads-up right away too)
- * Sends are recorded in push_sends, so passes are idempotent.
+ * pay-it-myself occurrences landing TODAY (payday shift applied,
+ * one-time skips honored, paid marks excluded) and send each its
+ * 'due' alert: "Today: you pay …". Nothing is sent for future
+ * occurrences (round 39 removed the advance 'window' alert —
+ * pushes now follow the same rule as the "!" badge), and nothing
+ * is sent for overdue ones either: the alert fires once, on the
+ * due day. Sends are recorded in push_sends, so passes are
+ * idempotent.
  * @returns {{sent: number}}
  */
 async function runPushAlertCheck({ today = engine.todayISO(), sendPush = sendPushToUser } = {}) {
   const db = getDb();
   let sent = 0;
-  const horizon = engine.addDays(today, WINDOW_DAYS);
   const rawFrom = engine.addDays(today, -400);
-  const rawTo = engine.addDays(today, WINDOW_DAYS + 400);
+  const rawTo = engine.addDays(today, 400);
   const owners = db.prepare('SELECT id FROM users WHERE is_guest = 0').all();
 
   for (const { id: ownerId } of owners) {
@@ -158,23 +163,20 @@ async function runPushAlertCheck({ today = engine.todayISO(), sendPush = sendPus
         let landing = raw;
         if (bill.payday_timing === 2 && paydays.length) landing = engine.paydayOnOrBefore(raw, paydays) || raw;
         else if (bill.payday_timing && paydays.length) landing = engine.closestPayday(raw, paydays);
-        if (landing < today || landing > horizon || seen.has(landing)) continue;
+        if (landing !== today || seen.has(landing)) continue;
         seen.add(landing);
         const ov = overrides.get(`${bill.id}|${raw}`);
         if (ov && ov.skipped) continue;
         if (paid.has(`${bill.id}|${landing}`)) continue;
 
-        const kind = landing === today ? 'due' : 'window';
         const already = db
           .prepare('SELECT 1 FROM push_sends WHERE bill_id = ? AND occurrence_date = ? AND kind = ?')
-          .get(bill.id, landing, kind);
+          .get(bill.id, landing, 'due');
         if (already) continue;
-        const body = kind === 'due'
-          ? `Today: you pay ${bill.name} — ${money(bill.amount)}`
-          : `Coming up: you pay ${bill.name} — ${money(bill.amount)} on ${shortDate(landing)}`;
+        const body = `Today: you pay ${bill.name} — ${money(bill.amount)}`;
         await sendPush(ownerId, { title: 'MyCashDot', body });
         db.prepare('INSERT INTO push_sends (bill_id, user_id, occurrence_date, kind) VALUES (?, ?, ?, ?)')
-          .run(bill.id, ownerId, landing, kind);
+          .run(bill.id, ownerId, landing, 'due');
         sent++;
       }
     }

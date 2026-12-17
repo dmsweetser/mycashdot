@@ -1026,3 +1026,81 @@ form.grid .form-actions .btn { flex: none; }
 @media (max-width: 700px) {
   .action-pair { flex-direction: column; align-items: stretch; }
 }
+
+/* ---------- Round 39: the full mobile pass ----------
+   Daniel, Dec 17: "there's an issue with the bills layout on
+   mobile — do a full pass and address any cosmetic or visibility
+   issues you see." Every view was walked at 360px and 430px and
+   the defects below were photographed before they were fixed.
+   Cosmetics and visibility only — no behavior changed. */
+
+/* The sticky header is transparent by design (it floats over
+   the page) — but on the reading views the page SCROLLS, and the
+   scrolled text slid up underneath the floating logo and menu,
+   colliding with them (worst on Settings, where paragraphs ran
+   straight through the wordmark). On every view but Home the
+   header now carries a soft backdrop, so text passes BEHIND a
+   readable bar instead of through it. Home keeps the float: its
+   frame is exactly one screen tall and never scrolls. (Shared
+   with the desktop deliberately — the same collision happened
+   there on any scrolled view.) */
+body:not(.home-view) header.appbar {
+  background: rgba(246, 248, 251, 0.92);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+@media (max-width: 700px) {
+  /* A1 — the headline defect: in Bills & income and One-time
+     entries the bounded card list (round 37) collapsed to
+     NOTHING on a phone — 0px tall at 360x740, ~100px at
+     390x844 — so not even one card was visible; the view was
+     all fixed chrome (two intro paragraphs, the Add button,
+     the sort row, and the vote pills pinned under the scroller)
+     inside a cap sized for a desktop's chrome. The phone pass
+     gives the room back: the cap reclaims main's tall bottom
+     padding (the page never scrolls in these views, so the
+     padding was dead air), the panels pad a touch tighter, and
+     the chrome inside the views compacts — same words, same
+     controls, same order. */
+  main { padding-bottom: 20px; }
+  #viewBills, #viewAdhoc {
+    max-height: calc(100vh - 124px);
+    max-height: calc(100dvh - 124px);
+    padding: 14px 14px 12px;
+  }
+  #viewBills .view-back, #viewAdhoc .view-back { margin-bottom: 8px; }
+  #viewBills > h2, #viewAdhoc > h2 { margin-bottom: 8px; }
+  #viewBills > p.muted, #viewAdhoc > p.muted {
+    font-size: 0.86rem; line-height: 1.45; margin: 0 0 8px;
+  }
+  #viewBills .list-tools, #viewAdhoc .list-tools { margin: 8px 0 6px; }
+  #viewBills .vote-slot, #viewAdhoc .vote-slot { margin-top: 10px; }
+  #viewBills .vote-btn, #viewAdhoc .vote-btn { padding: 7px 11px; font-size: 0.82rem; }
+
+  /* A3 — on a short phone stage the pay prompt (anchored under
+     the figures) grows down over the selected-day line and the
+     date is read THROUGH the prompt's card. While the prompt is
+     up on a phone the date text steps aside — the same treatment
+     the panel-open state already gives the whole detail line.
+     The "Back to today" button beside it is untouched. */
+  .dot-stage.has-pay-prompt .dot-date { opacity: 0; }
+
+  /* A4 — before the first drag, the drag hint (bottom-anchored)
+     and the red-line note (dot-anchored) are both live, and on a
+     phone stage they land on top of each other, each hiding the
+     other's words. When both are showing, the hint moves to the
+     stage's top — the one stretch of the stage with nothing else
+     in it — and the note keeps its place under the figures. */
+  .dot-stage.hint-live:has(.dot-note:not(.hidden)) .dot-hint { bottom: auto; top: 12px; }
+
+  /* A5 — Buddies: the email field shared its form row with the
+     role dropdown and was squeezed until its own placeholder
+     clipped mid-word ("name@example.co"). On a phone the email
+     gets the full row; the dropdown and the button share the
+     next one. */
+  #buddyForm > div:first-child { grid-column: 1 / -1; }
+}
+/* The date line fades, it doesn't snap (matches the .25s the
+   stage's other texts use). */
+.dot-date { transition: opacity 0.25s ease; }
