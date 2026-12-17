@@ -46,13 +46,14 @@ test('round27: days run at 120 px per day', async () => {
 test('round27: the graph is bounded by 0 and the road max, and the dot rides at --dot-y', async () => {
   const js = await (await fetch(`${base}/js/app.js`)).text();
   assert.ok(js.includes("stage.style.setProperty('--dot-y'"), 'canvas publishes the dot height');
-  assert.ok(js.includes('function roadY('), 'intro and canvas share the mapping');
   assert.ok(js.includes('const pad = (hi - lo) * 0.05;'), 'a 5% buffer pads both ends of the scale (not flush)');
   assert.ok(js.includes('return { lo: lo - pad, hi: hi + pad,'), 'the padded bounds are what get used');
   const css = await (await fetch(`${base}/css/style.css`)).text();
   assert.ok(css.includes('top: var(--dot-y, 50%)'), 'the dot anchors to --dot-y');
-  assert.ok(css.includes('.dot-stage.dot-high .dot-fig-top'), 'high-riding dot swaps its top figure below');
-  assert.ok(css.includes('.dot-stage.dot-low .dot-fig-bottom'), 'low-riding dot swaps its bottom figure above');
+  // Round 28 superseded the ride-and-flip arrangement this test
+  // originally pinned: the dot is pinned to centre now, so the
+  // .dot-high / .dot-low figure flips are gone (round28.test.js
+  // pins the new model).
 });
 
 test('round27: the "!" badge is a button that guides to Needs paying', async () => {
@@ -86,7 +87,7 @@ test('round27: dropdowns draw their own arrow, inset from the border', async () 
 
 test('round27: the shell cache moved (v20 fixes, v21 favicon, v22 refinements)', async () => {
   const sw = await (await fetch(`${base}/sw.js`)).text();
-  assert.ok(sw.includes("const SHELL_VERSION = 'v22';"), 'service worker shell bumped');
+  assert.ok(/const SHELL_VERSION = 'v2[2-9]';/.test(sw), 'service worker shell bumped past v22');
 });
 
 test('round27: the tab icon wears the user\'s glasses', async () => {

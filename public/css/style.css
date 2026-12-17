@@ -240,8 +240,9 @@ select {
 
 /* ---------- dot-first home + hamburger drawer ----------
    The home view is one large dot on a quiet stage. Today's balance is
-   the dashed "sea level" line; the dot rides above or below it as the
-   selected day changes. Everything else lives in the drawer. */
+   the dashed "sea level" line; the dot sits pinned at centre and the
+   line (with the whole road) slides above or below it as the selected
+   day changes. Everything else lives in the drawer. */
 #scrim { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.35); z-index: 30; }
 #drawer {
   position: fixed; top: 0; bottom: 0; left: 0; width: 264px; z-index: 40;
@@ -364,13 +365,15 @@ body.household-readonly #optAdd { display: none !important; }
 }
 .dot-stage:active { cursor: grabbing; }
 #dotCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-/* The dot never moves SIDEWAYS — it is pinned to the centre of
-   the stage, and swiping pans the canvas behind it (the thick
-   trend line). Up and down it rides: since round 27 the graph is
-   drawn to the road's own bounds (0 at the bottom, the highest
-   balance at the top), so the dot sits at the height of the day
-   it's on — app.js publishes that height as --dot-y on the stage,
-   and the dot, its badge and its figures all anchor to it. The
+/* The dot never moves AT ALL — it is pinned to the centre of
+   the stage, sideways and (since round 28) up-and-down too, and
+   travelling pans the canvas behind it both ways: the thick
+   trend line is drawn to the road's own scale (round 27: 0 at
+   the bottom of the range, the highest balance at the top, 5%
+   buffer), then shifted so the day under the dot always sits
+   at centre height. app.js publishes that height as --dot-y on
+   the stage — always 50% now — and the dot, its badge and its
+   figures all anchor to it. The
    dot itself is a paint drop: a soft pastel blob with a wet
    sheen that slowly, gently wobbles — and when it first appears,
    paint swirls in from every side of the stage to become it (the
@@ -761,12 +764,12 @@ body.household-readonly #optAdd { display: none !important; }
   pointer-events: none; transition: opacity 0.25s ease;
 }
 .dot-stage.panel-open .dot-hint, .dot-stage.panel-open .dot-note { opacity: 0; }
-/* When the dot rides high, the top figure flips BELOW the dot
-   (round 27) — right where this note sits. The note steps further
-   down, under the flipped figure, instead of covering it (found
-   by the round-27 persona audit: the note landed on the cash
-   figure on the demo road's first screen). */
-.dot-stage.dot-high .dot-note { top: calc(var(--dot-y, 50%) + 198px); }
+/* The note's spot is safe by construction now: the dot is
+   pinned to centre (round 28), so the bottom figure stack always
+   ends well above +142px and nothing ever flips down here. (In
+   round 27 the dot could ride high, its top figure flipped below
+   it onto this spot, and the note had to step out of its way —
+   the flip and the step are both gone.) */
 .dot-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* The headline numbers stand straight over and under the dot:
    plain centered stacks — a small, quiet uppercase label and a
@@ -786,15 +789,15 @@ body.household-readonly #optAdd { display: none !important; }
   position: absolute; left: 50%; transform: translateX(-50%);
   width: max-content; max-width: 92vw; text-align: center;
 }
-/* The figures hug the dot wherever it rides (--dot-y, round 27):
-   the current-cash stack sits just above it, the next-low stack
-   just below. When the dot rides within 150px of an edge, the
-   stack that would fall off the stage swaps to the roomier side
-   instead (app.js sets .dot-high / .dot-low on the stage). */
+/* The figures hug the dot at --dot-y: the current-cash stack
+   sits just above it, the next-low stack just below. Since
+   round 28 the dot is always at centre height, so both sides
+   always have exactly the same room and neither stack can fall
+   off the stage — round 27's edge flips (.dot-high / .dot-low,
+   which swapped a stack to the roomier side when the dot rode
+   near an edge) are gone; there are no edges to ride near. */
 .dot-fig-top { top: calc(var(--dot-y, 50%) - 64px); transform: translate(-50%, -100%); }
 .dot-fig-bottom { top: calc(var(--dot-y, 50%) + 64px); }
-.dot-stage.dot-high .dot-fig-top { top: calc(var(--dot-y) + 132px); transform: translateX(-50%); }
-.dot-stage.dot-low .dot-fig-bottom { top: calc(var(--dot-y) - 132px); transform: translate(-50%, -100%); }
 .dot-fig-label, .dot-fig-sub {
   font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em;
   text-transform: uppercase; color: var(--muted);
@@ -859,7 +862,6 @@ body.household-readonly #optAdd { display: none !important; }
      bottom bar now, so no bottom margin — the frame's height
      already accounts for it.) */
   .dot-note { top: calc(var(--dot-y, 50%) + 118px); }
-  .dot-stage.dot-high .dot-note { top: calc(var(--dot-y, 50%) + 190px); }
   /* On a phone the verse bar carries just the last two sentences —
      the secret of facing plenty and hunger, and the promise on its
      own line — set a little smaller, so the framed first screen

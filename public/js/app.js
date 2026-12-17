@@ -670,8 +670,8 @@ let dotGlideK = 0; // the running glide's eased progress, for the roll lerp
 let dotGlideRollFrom = 0; // the roll the running glide started from
 let dotGlideRollTo = 0; // the roll the running glide is headed to
 const PX_PER_DAY = 120; // stage pixels per day — the dot-drag and the canvas share this (40 → 60 in round 26; round 27 first quadrupled it to 240, then Daniel halved the jump: 120, double the old 60)
-const ROAD_TOP_PAD = 56; // the road's highest balance rides this far below the stage's top edge
-const ROAD_BOT_PAD = 56; // and its floor (0, or the lowest dip) rides this far above the bottom edge
+const ROAD_TOP_PAD = 56; // scale only since round 28: the road's range is spread over the
+const ROAD_BOT_PAD = 56; // stage height minus these two pads to get px-per-dollar — the world then pans so the dot sits at centre, so the pads no longer place anything on screen
 let dotAnim = null;
 let cashThreshold = 500; // below this much cash, the line turns red (user setting)
 let thresholdSavedValue = null; // the warning amount the server last confirmed (settings auto-save)
@@ -802,14 +802,6 @@ function dotScale() {
   // it, never painted edge to edge.
   const pad = (hi - lo) * 0.05;
   return { lo: lo - pad, hi: hi + pad, todayBal: rows[ti] ? rows[ti].balance : 0 };
-}
-
-/** The stage y (px from the top) where a balance sits under the
-    round-27 bounds — shared by the canvas and the intro swirl, so
-    the drops always gather exactly where the dot will rest. */
-function roadY(bal, H) {
-  const { lo, hi } = dotScale();
-  return ROAD_TOP_PAD + (hi - bal) * ((H - ROAD_TOP_PAD - ROAD_BOT_PAD) / (hi - lo));
 }
 
 /** Index of today's row in the projection (rows can start in the past). */
@@ -1079,10 +1071,12 @@ function renderDot() {
 /** The stage's background: one thick, smooth line — the trending
     cash — over a soft fill, with a faint hairline at today's balance
     level. The world pans sideways under the dot for the days; up
-    and down, the line is drawn to the road's own bounds (0 at the
-    bottom, the highest balance at the top) and the dot rides at
-    the height of the day it's on, so the dot is always exactly ON
-    the line. Wherever the cash drops below the warning amount
+    and down it pans too (round 28): the dot is pinned to the
+    stage's vertical centre, and the line is drawn to the road's
+    own scale (0 at the bottom of the range, the highest balance
+    at the top) but shifted so the day under the dot sits exactly
+    at centre height — so the dot is always exactly ON the line.
+    Wherever the cash drops below the warning amount
     (cashThreshold, default $500), the line turns red. */
 function drawDotCanvas() {
   const cv = $('dotCanvas');
@@ -1110,20 +1104,26 @@ function drawDotCanvas() {
   const iA = Math.floor(dotPos);
   const iB = Math.min(projRows.length - 1, iA + 1);
   const selBal = projRows[iA].balance + (projRows[iB].balance - projRows[iA].balance) * (dotPos - iA);
-  // The vertical mapping is ABSOLUTE (round 27): the top of the
-  // stage is the road's highest balance and the bottom is its
-  // floor, so the world no longer pans up and down at all — the
-  // line stays put and the DOT rides at the height of the day it's
-  // on. The stage learns that height through --dot-y; the dot, its
-  // "!" badge and its figures are all anchored to it in the CSS.
+  // Round 28 (Daniel): the dot stays at the stage's vertical
+  // CENTRE and the world pans up and down behind it. The round-27
+  // scale is untouched — it still sets px-per-dollar (the road's
+  // range, 5% buffer at both ends, spread over the stage height
+  // between the two pads). What changed is only the viewport
+  // offset: the whole mapping shifts by whatever puts the
+  // selected day's point at centre height. It's recomputed from
+  // the dot's animated position every frame, so glides and drags
+  // carry the world with the dot, locked to it — no lag, no
+  // spring. The road's far peak or dip leaving the stage while
+  // the dot sits at the opposite extreme is the model Daniel
+  // asked for, not a bug. The stage learns the dot's height
+  // through --dot-y — now always the centre — and the dot, its
+  // "!" badge and its figures all anchor to it in the CSS.
   const pxPer = (H - ROAD_TOP_PAD - ROAD_BOT_PAD) / (hi - lo); // stage pixels per dollar
-  const y = (bal) => ROAD_TOP_PAD + (hi - bal) * pxPer;
-  const yDot = y(selBal);
+  const yAbs = (bal) => ROAD_TOP_PAD + (hi - bal) * pxPer;
+  const offY = H / 2 - yAbs(selBal);
+  const y = (bal) => yAbs(bal) + offY;
+  const yDot = H / 2;
   stage.style.setProperty('--dot-y', `${yDot.toFixed(1)}px`);
-  // When the dot rides high or low, the figure that would fall off
-  // the stage swaps to the dot's roomier side (see the CSS).
-  stage.classList.toggle('dot-high', yDot < 150);
-  stage.classList.toggle('dot-low', yDot > H - 150);
 
   // Today's level: a faint hairline across the graph, so the line
   // crossing above or below it reads as up or down from today.
@@ -1262,13 +1262,10 @@ function playDotIntro() {
       color: shades[i % shades.length],
     });
   }
-  // The drops gather where the dot will rest: centre stage across,
-  // and at the height of the day it's standing on up/down (the dot
-  // rides the line's height since round 27).
-  const iA = Math.floor(dotPos);
-  const iB = Math.min(projRows.length - 1, iA + 1);
-  const restBal = projRows[iA].balance + (projRows[iB].balance - projRows[iA].balance) * (dotPos - iA);
-  dotIntro = { start: performance.now(), drops, cx: W / 2, cy: roadY(restBal, H), dotR: ($('bigDot').offsetHeight || 96) / 2 };
+  // The drops gather where the dot will rest: the exact centre of
+  // the stage, both ways — since round 28 the dot is pinned to the
+  // middle and the world moves behind it, so home is always centre.
+  dotIntro = { start: performance.now(), drops, cx: W / 2, cy: H / 2, dotR: ($('bigDot').offsetHeight || 96) / 2 };
   $('bigDot').classList.add('forming');
   const frame = (t) => {
     if (!dotIntro) return; // cancelled (a drag grabbed the stage)
