@@ -192,8 +192,10 @@ input, select {
    even the longest choice ("On the closest payday") sits clear.
    28px, not more: at 32 the narrowest field (the Add form's "How
    often") clipped the last letter of "Every 2 weeks"; 28 keeps a
-   clear gap and the whole word. */
-select { padding-right: 28px; }
+   clear gap and the whole word. Round 26 adds room AFTER the box
+   too — a right margin, so a dropdown never sits flush against
+   whatever follows it (the next field, a button, the card edge). */
+select { padding-right: 28px; margin-right: 10px; }
 .row-actions { white-space: nowrap; }
 .link-btn {
   display: inline-flex; align-items: center; justify-content: center;
