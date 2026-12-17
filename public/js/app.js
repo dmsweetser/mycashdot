@@ -269,10 +269,8 @@ function showEntryNotices() {
 async function loadProjection() {
   try {
     const data = await api('/api/projection?days=370');
-    $('statBalance').textContent = money(data.summary.balanceToday);
-    $('statLow').textContent = data.summary.lowPoint
-      ? `${money(data.summary.lowPoint.amount)} on ${prettyDate(data.summary.lowPoint.date)}`
-      : '—';
+    // The home readouts (current cash, next low) are renderDot's
+    // job — it derives both from the rows themselves.
     timeline.setData(data.rows, {
       lowPoint: data.summary.lowPoint,
       todayISO: todayISO(),
@@ -358,7 +356,7 @@ const VIEW_IDS = {
 function showView(name) {
   if (!VIEW_IDS[name]) return;
   currentView = name;
-  if (name !== 'home') closeDotOpts();
+  if (name !== 'home') closeDotPanel();
   for (const [key, id] of Object.entries(VIEW_IDS)) {
     $(id).classList.toggle('hidden', key !== name);
   }
@@ -415,6 +413,27 @@ function dotScale() {
   return { lo: lo - pad, hi: hi + pad, todayBal: rows[ti] ? rows[ti].balance : 0 };
 }
 
+/** Index of today's row in the projection (rows can start in the past). */
+function todayIdx() {
+  const t = projRows.findIndex((r) => r.date === todayISO());
+  return t >= 0 ? t : 0;
+}
+
+/** The next future low: the lowest balance on any day AFTER today,
+    across the whole projection — not just the dip before the next
+    payday (the server's summary figure is that narrower thing).
+    The first day that reaches the minimum is the one named. */
+function nextFutureLow() {
+  if (!projRows.length) return null;
+  let best = null;
+  for (let i = todayIdx() + 1; i < projRows.length; i++) {
+    if (!best || projRows[i].balance < best.amount) {
+      best = { amount: projRows[i].balance, date: projRows[i].date };
+    }
+  }
+  return best;
+}
+
 function renderDot() {
   const has = projRows.length > 0 && projHasData;
   $('dotEmpty').classList.toggle('hidden', has);
@@ -431,15 +450,22 @@ function renderDot() {
   dotPos = Math.min(projRows.length - 1, Math.max(0, dotPos));
   dotIdx = Math.round(dotPos);
   const row = projRows[dotIdx];
-  $('dotDate').textContent = prettyDate(row.date) + (row.date === todayISO() ? ' (today)' : '');
-  $('statBalance').textContent = money(row.balance);
-  const below = row.balance < cashThreshold;
-  $('statBalance').classList.toggle('below', below);
-  $('bigDot').classList.toggle('warn', below);
-  $('dotToday').classList.toggle('hidden', row.date === todayISO());
+  const isToday = row.date === todayISO();
+  // The quiet line names the day you're standing on — and, when it
+  // isn't today, that day's balance too. The two headline numbers
+  // never move with the drag: current cash is always today's
+  // balance, and the next low point is the lowest day still ahead.
+  $('dotDate').textContent = prettyDate(row.date) + (isToday ? ' (today)' : ` — ${money(row.balance)}`);
+  const todayRow = projRows[todayIdx()];
+  $('statBalance').textContent = money(todayRow.balance);
+  $('statBalance').classList.toggle('below', todayRow.balance < cashThreshold);
+  const low = nextFutureLow();
+  $('statLow').textContent = low ? `${money(low.amount)} on ${prettyDate(low.date)}` : '—';
+  $('bigDot').classList.toggle('warn', row.balance < cashThreshold);
+  $('dotToday').classList.toggle('hidden', isToday);
   drawDotCanvas();
   renderNext7();
-  if (dotOptsOpen) refreshDotOpts();
+  if (dotPanelOpen) refreshDotPanel();
 }
 
 /** The stage's background: one thick, smooth line — the trending
@@ -687,10 +713,61 @@ window.addEventListener('resize', () => {
   if (currentView === 'home' && !$('appView').classList.contains('hidden')) drawDotCanvas();
 });
 
+/* The fullscreen home stage pulls itself up under the transparent
+   header by the header's height — measured, not guessed, because
+   the header wraps taller on narrow screens. */
+function syncAppbarH() {
+  const h = document.querySelector('header.appbar');
+  if (h) document.documentElement.style.setProperty('--appbar-h', `${h.offsetHeight}px`);
+}
+syncAppbarH();
+window.addEventListener('resize', syncAppbarH);
+
 function shortDay(iso) {
   const [yy, mm, dd] = String(iso).slice(0, 10).split('-').map(Number);
   const wd = new Date(Date.UTC(yy, mm - 1, dd)).getUTCDay();
   return `${WEEKDAYS[wd].slice(0, 3)}, ${MONTHS[mm - 1]} ${dd}`;
+}
+
+/** One due-item row (day, name, signed amount) — shared by the
+    Next 7 days list and the dot panel's "Coming up" card, editors
+    and clickable affordance included. */
+function buildN7Row(row, item) {
+  const div = document.createElement('div');
+  div.className = 'n7-row';
+  const signed = item.kind === 'income' || (item.kind === 'adhoc' && item.amount > 0);
+  const day = document.createElement('span');
+  day.className = 'n7-day';
+  day.textContent = shortDay(row.date);
+  const name = document.createElement('span');
+  name.className = 'n7-name';
+  name.textContent = item.name;
+  const amt = document.createElement('span');
+  if (item.skipped) {
+    div.classList.add('n7-skipped');
+    amt.className = 'n7-amt n7-skip-label';
+    amt.textContent = 'skipped';
+  } else {
+    amt.className = `n7-amt ${signed ? 'pos' : 'neg'}`;
+    amt.textContent = `${signed ? '+' : '−'}${money(Math.abs(item.amount))}`;
+  }
+  div.append(day, name, amt);
+  const open = item.billId
+    ? () => openOccEditor(item, row.date)
+    : item.adhocId
+      ? () => openAdhocEditor(item.adhocId)
+      : null;
+  if (open) {
+    div.classList.add('n7-clickable');
+    div.setAttribute('role', 'button');
+    div.setAttribute('tabindex', '0');
+    div.title = 'Tap to change this one';
+    div.addEventListener('click', open);
+    div.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+    });
+  }
+  return div;
 }
 
 function renderNext7() {
@@ -701,44 +778,32 @@ function renderNext7() {
     const row = projRows[i];
     for (const item of row.due || []) {
       count++;
-      const div = document.createElement('div');
-      div.className = 'n7-row';
-      const signed = item.kind === 'income' || (item.kind === 'adhoc' && item.amount > 0);
-      const day = document.createElement('span');
-      day.className = 'n7-day';
-      day.textContent = shortDay(row.date);
-      const name = document.createElement('span');
-      name.className = 'n7-name';
-      name.textContent = item.name;
-      const amt = document.createElement('span');
-      if (item.skipped) {
-        div.classList.add('n7-skipped');
-        amt.className = 'n7-amt n7-skip-label';
-        amt.textContent = 'skipped';
-      } else {
-        amt.className = `n7-amt ${signed ? 'pos' : 'neg'}`;
-        amt.textContent = `${signed ? '+' : '−'}${money(Math.abs(item.amount))}`;
-      }
-      div.append(day, name, amt);
-      const open = item.billId
-        ? () => openOccEditor(item, row.date)
-        : item.adhocId
-          ? () => openAdhocEditor(item.adhocId)
-          : null;
-      if (open) {
-        div.classList.add('n7-clickable');
-        div.setAttribute('role', 'button');
-        div.setAttribute('tabindex', '0');
-        div.title = 'Tap to change this one';
-        div.addEventListener('click', open);
-        div.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
-        });
-      }
-      list.appendChild(div);
+      list.appendChild(buildN7Row(row, item));
     }
   }
   $('next7Empty').classList.toggle('hidden', count > 0);
+}
+
+/** The dot panel's "Coming up" card: the next several occurrences
+    from TODAY (not from the day you're standing on), however far
+    ahead they fall. */
+function buildPanelBills() {
+  const wrap = $('dpBills');
+  wrap.innerHTML = '';
+  let n = 0;
+  for (let i = todayIdx(); i < projRows.length && n < 6; i++) {
+    for (const item of projRows[i].due || []) {
+      if (n >= 6) break;
+      wrap.appendChild(buildN7Row(projRows[i], item));
+      n++;
+    }
+  }
+  if (!n) {
+    const p = document.createElement('p');
+    p.className = 'muted';
+    p.textContent = 'Nothing coming up.';
+    wrap.appendChild(p);
+  }
 }
 
 /* ------- changing one single bill day: "just this once" ------- */
@@ -900,32 +965,59 @@ document.addEventListener('keydown', (e) => {
   if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
   if (e.key === 'ArrowLeft') dotGo(dotDest - (e.shiftKey ? 7 : 1));
   if (e.key === 'ArrowRight') dotGo(dotDest + (e.shiftKey ? 7 : 1));
-  if (e.key === 'Escape') closeDotOpts();
+  if (e.key === 'Escape') closeDotPanel();
 });
 
-/* ------- the dot's own gestures. Drag it and the world slides
-   under it — the line pans with your finger while the day readout
-   changes; let go and it snaps to the nearest day. Tap it and the
-   one option pops up below: add a one-time entry for the day
-   you're standing on. ------- */
-let dotOptsOpen = false;
+/* ------- the dot's hover/tap panel: totals in a card above the
+   dot, the upcoming bills in a card below it, and "+ Add one-time"
+   folded into the bottom card for the day you're standing on.
+   A mouse opens it by hovering the dot, and it stays open while
+   the pointer is on either card (so the bill rows stay reachable);
+   a touch tap toggles it. A drag is neither — dragging closes it. ------- */
+let dotPanelOpen = false;
+let panelHideTimer = null;
 
-function refreshDotOpts() {
+function refreshDotPanel() {
   if (!projRows.length) return;
   $('optAddSub').textContent = `on ${shortDay(projRows[dotIdx].date)}`;
+  const t = todayIdx();
+  $('dpCurrent').textContent = money(projRows[t].balance);
+  const low = nextFutureLow();
+  $('dpLow').textContent = low ? `${money(low.amount)} on ${shortDay(low.date)}` : '—';
+  // Money in / money out over the next 30 days, summed from the
+  // occurrences themselves (skipped ones don't move money).
+  let inSum = 0;
+  let outSum = 0;
+  for (let i = t + 1; i <= Math.min(projRows.length - 1, t + 30); i++) {
+    for (const d of projRows[i].due || []) {
+      if (d.skipped) continue;
+      if (d.kind === 'income' || (d.kind === 'adhoc' && d.amount > 0)) inSum += Math.abs(d.amount);
+      else outSum += Math.abs(d.amount);
+    }
+  }
+  $('dpFlow').textContent = `+${money(inSum)} in · −${money(outSum)} out`;
+  buildPanelBills();
 }
-function openDotOpts() {
-  if (!projRows.length) return;
-  refreshDotOpts();
-  $('dotOpts').classList.remove('hidden');
-  dotOptsOpen = true;
+function openDotPanel() {
+  if (!projRows.length || !projHasData) return;
+  if (panelHideTimer) { clearTimeout(panelHideTimer); panelHideTimer = null; }
+  refreshDotPanel();
+  $('dotPanel').classList.add('show');
+  $('dotPanel').setAttribute('aria-hidden', 'false');
+  dotPanelOpen = true;
 }
-function closeDotOpts() {
-  $('dotOpts').classList.add('hidden');
-  dotOptsOpen = false;
+function closeDotPanel() {
+  if (panelHideTimer) { clearTimeout(panelHideTimer); panelHideTimer = null; }
+  $('dotPanel').classList.remove('show');
+  $('dotPanel').setAttribute('aria-hidden', 'true');
+  dotPanelOpen = false;
+}
+function schedulePanelHide() {
+  if (panelHideTimer) clearTimeout(panelHideTimer);
+  panelHideTimer = setTimeout(closeDotPanel, 260);
 }
 function dotOptAdd() {
-  closeDotOpts();
+  closeDotPanel();
   const row = projRows[dotIdx];
   if (!row) return;
   $('adhocDate').value = row.date;
@@ -937,6 +1029,20 @@ function dotOptAdd() {
 }
 $('optAdd').addEventListener('click', dotOptAdd);
 
+/* Hover wiring (mouse only — touch uses the tap toggle in the
+   gesture handler below). Moving from the dot onto either card
+   keeps the panel open; leaving both closes it after a grace. */
+(function initDotHover() {
+  const dot = $('bigDot');
+  const panel = $('dotPanel');
+  dot.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') openDotPanel(); });
+  dot.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') schedulePanelHide(); });
+  panel.addEventListener('pointerenter', (e) => {
+    if (e.pointerType === 'mouse' && panelHideTimer) { clearTimeout(panelHideTimer); panelHideTimer = null; }
+  });
+  panel.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') schedulePanelHide(); });
+})();
+
 (function initDotGestures() {
   const dot = $('bigDot');
   let g = null;
@@ -945,7 +1051,7 @@ $('optAdd').addEventListener('click', dotOptAdd);
     if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; }
     if (dotIntro) { dotIntro = null; dot.classList.remove('forming'); drawDotCanvas(); }
     dotDest = Math.round(dotPos);
-    g = { x: e.clientX, startPos: dotPos, preview: dotIdx, dragging: false, t: performance.now() };
+    g = { x: e.clientX, startPos: dotPos, preview: dotIdx, dragging: false, t: performance.now(), type: e.pointerType };
     try { dot.setPointerCapture(e.pointerId); } catch { /* older engines */ }
   });
   dot.addEventListener('pointermove', (e) => {
@@ -954,7 +1060,7 @@ $('optAdd').addEventListener('click', dotOptAdd);
     if (!g.dragging && Math.abs(rawDx) > 7) {
       g.dragging = true;
       dot.classList.add('dragging');
-      closeDotOpts();
+      closeDotPanel();
     }
     if (g.dragging) {
       // The dot stays pinned to the center and the WORLD moves:
@@ -978,11 +1084,15 @@ $('optAdd').addEventListener('click', dotOptAdd);
     const wasDrag = g.dragging;
     const target = g.preview;
     const tapMs = performance.now() - g.t;
+    const gType = g.type;
     g = null;
     if (wasDrag) settle(target);
-    else if (tapMs < 500) {
-      if (dotOptsOpen) closeDotOpts();
-      else openDotOpts();
+    else if (tapMs < 500 && gType !== 'mouse') {
+      // A touch/pen tap toggles the panel. A mouse is already
+      // served by hover — clicking on top of it must not close
+      // the panel the hover just opened.
+      if (dotPanelOpen) closeDotPanel();
+      else openDotPanel();
     }
   });
   dot.addEventListener('pointercancel', () => {
@@ -1002,10 +1112,10 @@ $('optAdd').addEventListener('click', dotOptAdd);
   const stage = $('dotStage');
   let drag = null;
   stage.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.dot-opt')) return; // option taps are taps, not pans
+    if (e.target.closest('.dot-panel-card')) return; // panel taps are taps, not pans
     if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; }
     if (dotIntro) { dotIntro = null; $('bigDot').classList.remove('forming'); drawDotCanvas(); }
-    closeDotOpts();
+    closeDotPanel();
     dotDest = Math.round(dotPos);
     drag = { x: e.clientX, y: e.clientY, pos: dotPos };
     try { stage.setPointerCapture(e.pointerId); } catch { /* older engines */ }
@@ -1064,6 +1174,14 @@ async function loadBills() {
     });
     td.append(edit, del);
     tr.appendChild(td);
+    // The whole row opens the editor, not just the Edit button —
+    // the hover tint and pointer (style.css) promise exactly that.
+    tr.classList.add('bill-row');
+    tr.title = 'Click to edit';
+    tr.addEventListener('click', (e) => {
+      if (e.target.closest('button')) return; // Edit/Delete keep their own jobs
+      fillBillForm(b);
+    });
     body.appendChild(tr);
   }
 }

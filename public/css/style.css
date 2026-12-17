@@ -223,7 +223,14 @@ input, select {
 .drawer-guest { color: var(--accent); font-weight: 600; }
 
 .dot-stage {
-  position: relative; height: 330px; border-radius: 0; /* edge to edge */
+  position: relative; border-radius: 0; /* edge to edge */
+  /* Fullscreen: the stage fills the whole viewport, and pulls up
+     under the transparent header (which overlays its top) by the
+     header's height — measured into --appbar-h by app.js — plus
+     main's top padding. Next 7 days and the verse live below the
+     fold; the page scrolls past the stage to reach them. */
+  height: 100vh; height: 100dvh;
+  margin-top: calc(-1 * (var(--appbar-h, 56px) + 22px));
   background: linear-gradient(#fbfdff, #eef4fb);
   overflow: hidden;
   cursor: grab; touch-action: none;
@@ -285,29 +292,59 @@ input, select {
 }
 
 /* The dot can be dragged along the line (it rides the line and
-   snaps to a day), and tapped: an Add one-time option pops up
-   below it. */
+   snaps to a day). Hover it — or tap it, on touch — and a panel
+   opens around it: totals in a card above the dot, the upcoming
+   bills in a card below it, with "+ Add one-time" folded into the
+   bottom card. The cards fade and rise in, and out again on leave. */
 .big-dot { pointer-events: auto; cursor: grab; }
 .big-dot.dragging { cursor: grabbing; transition: none; z-index: 6; }
-.dot-opts { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
-.dot-opts.hidden { display: none; }
-.dot-opt {
-  position: absolute; pointer-events: auto;
+.dot-panel {
+  position: absolute; inset: 0; z-index: 4; pointer-events: none;
+  opacity: 0; visibility: hidden;
+  transition: opacity 0.25s ease, visibility 0s linear 0.25s;
+}
+.dot-panel.show { opacity: 1; visibility: visible; transition: opacity 0.25s ease; }
+.dot-panel-card {
+  position: absolute; left: 50%; width: min(88vw, 330px);
+  pointer-events: auto;
+  background: rgba(255, 255, 255, 0.97); color: var(--ink);
+  border: 1px solid #dbe7f5; border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(30, 64, 120, 0.2);
+  padding: 12px 16px;
+  transition: transform 0.28s cubic-bezier(0.34, 1.3, 0.64, 1), opacity 0.25s ease;
+  opacity: 0;
+}
+.dot-panel.show .dot-panel-card { opacity: 1; }
+.dot-panel-top {
+  bottom: calc(50% + 64px); transform: translate(-50%, 10px);
+  max-height: calc(50vh - 84px); overflow-y: auto;
+}
+.dot-panel-bottom {
+  top: calc(50% + 64px); transform: translate(-50%, -10px);
+  max-height: calc(50vh - 84px); overflow-y: auto;
+}
+.dot-panel.show .dot-panel-top,
+.dot-panel.show .dot-panel-bottom { transform: translate(-50%, 0); }
+.dp-row {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 14px;
+  padding: 3px 0; font-size: 0.92rem;
+}
+.dp-row span { color: var(--muted); }
+.dp-row strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dp-title { font-size: 0.82rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.dot-panel-bottom .n7-row { display: flex; gap: 10px; align-items: baseline; padding: 6px 2px; border-bottom: 1px solid #eef2f7; font-size: 0.92rem; }
+.dot-panel-bottom .n7-row:last-of-type { border-bottom: none; }
+/* "+ Add one-time", folded into the bottom card as its footer. */
+.dp-add {
   display: flex; flex-direction: column; align-items: center; gap: 0;
-  padding: 8px 16px; border-radius: 999px;
-  background: rgba(255, 255, 255, 0.96); color: var(--ink);
-  border: 1.5px solid var(--border);
-  box-shadow: 0 6px 20px rgba(30, 64, 120, 0.18);
+  width: 100%; margin-top: 10px; padding: 8px 16px; border-radius: 999px;
+  background: #eef4fc; color: var(--ink);
+  border: 1.5px solid #c8def8;
   font: inherit; cursor: pointer;
-  animation: optpop 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
-.dot-opt .opt-label { font-size: 14px; font-weight: 700; line-height: 1.15; }
-.dot-opt .opt-sub { font-size: 11px; color: var(--muted); line-height: 1.15; }
-.opt-below { left: 50%; bottom: 12px; transform: translateX(-50%); }
-@keyframes optpop {
-  from { opacity: 0; scale: 0.7; }
-  to { opacity: 1; scale: 1; }
-}
+.dp-add:hover { background: #e2edfb; }
+.opt-label { font-size: 14px; font-weight: 700; line-height: 1.15; }
+.opt-sub { font-size: 11px; color: var(--muted); line-height: 1.15; }
 #ddDue li.clickable { cursor: pointer; }
 #ddDue li.clickable:hover { text-decoration: underline; }
 
@@ -319,9 +356,21 @@ input, select {
 .big-dot.warn::after { border-color: rgba(224, 82, 82, 0.55); }
 .dot-balance strong.below { color: var(--bad); }
 
-/* Next-7 rows for repeating bills can be tapped to change one day. */
-.n7-clickable { cursor: pointer; border-radius: 6px; }
-.n7-clickable:hover { background: #eef4fc; }
+/* Next-7 rows for repeating bills can be tapped to change one day.
+   They should LOOK tappable before any hover: a faint permanent
+   tint and a quiet chevron at rest, a stronger tint on hover/focus. */
+.n7-clickable { cursor: pointer; border-radius: 6px; background: rgba(37, 99, 235, 0.045); }
+.n7-clickable::after {
+  content: '›'; flex: none; margin-left: 2px;
+  color: var(--muted); opacity: 0.55; font-weight: 700;
+}
+.n7-clickable:hover, .n7-clickable:focus-visible { background: #eef4fc; outline: none; }
+
+/* Bills & income rows open the editor too — clicking anywhere on
+   the row (not just the Edit button) fills the form — so the rows
+   take the same hover tint and pointer. */
+#billsBody tr.bill-row { cursor: pointer; }
+#billsBody tr.bill-row:hover { background: #eef4fc; }
 .n7-skipped .n7-name { color: var(--muted); text-decoration: line-through; }
 .n7-skip-label { color: var(--muted); font-weight: 600; }
 .dd-skipped { color: var(--muted); text-decoration: line-through; }
@@ -347,6 +396,7 @@ input, select {
 @media (prefers-reduced-motion: reduce) {
   .big-dot { animation: none; transition: none; }
   .big-dot::after { animation: none; }
+  .dot-panel, .dot-panel-card { transition: none; }
 }
 .dot-empty {
   position: absolute; inset: 0; z-index: 3;
@@ -358,6 +408,10 @@ input, select {
 .dot-hint.faded { opacity: 0; }
 .dot-detail { text-align: center; margin: 14px 0 18px; }
 .dot-date { font-size: 1.05rem; font-weight: 600; }
+.dot-cap {
+  display: block; font-size: 0.78rem; font-weight: 700;
+  letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted);
+}
 .dot-balance strong { font-size: 2.2rem; line-height: 1.2; }
 .dot-low { color: var(--muted); font-size: 0.92rem; }
 .dot-low strong { color: var(--bad); }
@@ -381,7 +435,6 @@ input, select {
 .settings-row .muted { flex: 1; min-width: 220px; }
 
 @media (max-width: 700px) {
-  .dot-stage { height: 300px; }
   .big-dot { width: 84px; height: 84px; margin-left: -42px; margin-top: -42px; }
   /* Phone widths: the stage and timeline canvases stay edge to
      edge, but the TEXT under them must not — the home readouts, the
