@@ -91,7 +91,7 @@ test('round36: the badge label says needs paying, not coming due', async () => {
   assert.ok(!html.includes('is coming due — tap to see what to do'), 'the old coming-due wording is gone');
 });
 
-test('round36: the shell is at v31', async () => {
+test('round36: the shell bumped to v31 (pin moved forward by round 37)', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v31';"), 'SHELL_VERSION bumped v30 -> v31');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v32';"), 'SHELL_VERSION bumped v30 -> v31 (round 36) -> v32 (round 37)');
 });

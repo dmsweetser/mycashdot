@@ -93,6 +93,6 @@ test('round31: only the q8 model files ship', () => {
 
 test('round31: shell bumped past v26, model cache untouched', async () => {
   const sw = await served('/sw.js');
-  assert.ok(/SHELL_VERSION = 'v(2[7-9]|3[01])'/.test(sw), 'shell bumped v25 -> v26 (round 31), and on since');
+  assert.ok(/SHELL_VERSION = 'v(2[7-9]|3[0-2])'/.test(sw), 'shell bumped v25 -> v26 (round 31), and on since');
   assert.ok(sw.includes("MODEL_CACHE = 'mycashdot-models-v1'"), 'the model download is not thrown away by the bump');
 });

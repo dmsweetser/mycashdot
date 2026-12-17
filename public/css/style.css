@@ -665,14 +665,14 @@ body.household-readonly #optAdd { display: none !important; }
    live markers, the save state, and Delete. The cards stack their
    fields on a phone; more rows there is fine. */
 .list-tools {
-  display: flex; align-items: center; gap: 8px; margin: 18px 0 10px;
+  display: flex; align-items: center; gap: 8px; margin: 12px 0 8px;
 }
 .list-tools label { margin: 0; }
 .list-tools select { width: auto; }
-.card-list { display: flex; flex-direction: column; gap: 12px; }
+.card-list { display: flex; flex-direction: column; gap: 8px; }
 .edit-card {
   border: 1px solid #e2e8f0; border-radius: 12px; background: #fff;
-  padding: 12px 14px 10px;
+  padding: 8px 12px 7px;
 }
 /* Zebra shading (round 25): every second card wears the alternate
    tint, so the eye can tell where one entry ends and the next
@@ -681,9 +681,13 @@ body.household-readonly #optAdd { display: none !important; }
    (the round-24 sort moves the card elements, it never rebuilds
    them, so no edit or focus is disturbed). */
 .card-list .edit-card:nth-child(even) { background: var(--panel-alt); }
-.ec-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
-.ec-row + .ec-row { margin-top: 10px; }
+.ec-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.ec-row + .ec-row { margin-top: 6px; }
 .ec-field { flex: 0 1 170px; min-width: 130px; }
+/* Round 37 compression: inside a card the field labels sit a
+   breath closer to their fields. Text and control sizes are
+   untouched — only the whitespace between things shrank. */
+.edit-card label { margin-bottom: 2px; }
 .ec-field.ec-grow { flex: 1 1 200px; }
 .ec-opts { align-items: center; }
 .ec-opts .ec-field { flex: 0 1 230px; }
@@ -699,6 +703,28 @@ body.household-readonly #optAdd { display: none !important; }
   .ec-field.ec-grow { flex: 1 1 100%; }
   .ec-opts .ec-field { flex: 1 1 100%; }
   .ec-state { margin-left: 0; }
+}
+
+/* Round 37 (Daniel): the two long lists stop being endless pages.
+   Bills & income and One-time entries each become a bounded view:
+   the panel is a flex column capped at the viewport (minus the
+   app bar and main's own padding/margins, ~168px of chrome), the
+   header block — back button, title, sort, Add — stays put, and
+   the cards scroll inside the remaining height. .hidden still
+   wins over the flex display (it's !important), so view switching
+   is untouched. overscroll-behavior keeps a thumb that reaches
+   the end of the list from chaining into a page scroll behind it;
+   the page itself no longer scrolls at all in these views. The
+   vote slots under the bills list stay fixed beneath the scroller
+   with the rest of the view's chrome. */
+#viewBills, #viewAdhoc {
+  display: flex; flex-direction: column;
+  max-height: calc(100vh - 168px);
+  max-height: calc(100dvh - 168px);
+}
+#viewBills .card-list, #viewAdhoc .card-list {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* Change-one-day card */
