@@ -8,6 +8,11 @@
   --panel: #ffffff;
   --good: #15803d;
   --bad: #b91c1c;
+  /* The alternate card tint (round 25 zebra): every second card in
+     a list wears it, so it's obvious where one entry ends and the
+     next begins. (The app ships one light theme; the tint lives in
+     a variable so a future theme only has to restate it.) */
+  --panel-alt: #f2f7fc;
   --radius: 12px;
   /* The breathing room text gets from the screen edge — the same
      20px the panels already use. */
@@ -181,6 +186,14 @@ input, select {
   width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px;
   font-size: 0.95rem; background: #fff; color: var(--ink);
 }
+/* Dropdowns get extra room on the right (round 25): the browser's
+   arrow lives there, and in a narrow field the words used to run
+   right up against it. The padding reserves the arrow's space, so
+   even the longest choice ("On the closest payday") sits clear.
+   28px, not more: at 32 the narrowest field (the Add form's "How
+   often") clipped the last letter of "Every 2 weeks"; 28 keeps a
+   clear gap and the whole word. */
+select { padding-right: 28px; }
 .row-actions { white-space: nowrap; }
 .link-btn {
   display: inline-flex; align-items: center; justify-content: center;
@@ -286,11 +299,20 @@ body.household-shared .drawer-item[data-view="billing"],
 body.household-shared .drawer-item[data-view="buddies"],
 body.household-shared .owner-only-group { display: none; }
 
+/* Round 25: the way back. Every view that isn't Home opens with
+   the same "← Home" button — one placement, one wording, and a
+   full 44px target at every size (the phone rules already give
+   .btn.small 44px; this makes the desktop match). */
+.view-back { margin: 0 0 12px; }
+.back-home { min-height: 44px; display: inline-flex; align-items: center; }
+
 /* Read-only buddies: every change-making control goes away. The
    server refuses their writes too — this is just the honest face. */
 body.household-readonly #billForm,
 body.household-readonly #billFormTitle,
 body.household-readonly #billFormHelp,
+body.household-readonly #addBillBtn,
+body.household-readonly #addAdhocBtn,
 body.household-readonly .edit-hint,
 body.household-readonly #adhocForm,
 body.household-readonly #manualForm,
@@ -598,7 +620,16 @@ body.household-readonly #optAdd { display: none !important; }
   border: 1px solid #e2e8f0; border-radius: 12px; background: #fff;
   padding: 12px 14px 10px;
 }
+/* Zebra shading (round 25): every second card wears the alternate
+   tint, so the eye can tell where one entry ends and the next
+   begins. The shade follows the card's POSITION in the list — a
+   re-sort may flip a card's shade, which is expected and harmless
+   (the round-24 sort moves the card elements, it never rebuilds
+   them, so no edit or focus is disturbed). A paused card keeps its
+   own greyer look on either shade. */
+.card-list .edit-card:nth-child(even) { background: var(--panel-alt); }
 .edit-card.paused { background: #f8fafc; }
+.card-list .edit-card.paused { background: #eceff3; }
 .edit-card.paused .ec-field input, .edit-card.paused .ec-field select { color: var(--muted); }
 .ec-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
 .ec-row + .ec-row { margin-top: 10px; }

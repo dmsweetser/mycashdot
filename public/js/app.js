@@ -23,6 +23,30 @@ function todayISO() {
   const p = (x) => String(x).padStart(2, '0');
   return `${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`;
 }
+/* ISO date arithmetic in UTC, mirroring the engine's rules (month
+   steps keep the day-of-month, clamped to shorter months). Used by
+   the windowed road (round 25) to name the slice it wants. */
+const DAY_MS = 24 * 60 * 60 * 1000;
+function isoToMs(iso) {
+  const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+function msToISO(ms) {
+  const t = new Date(ms);
+  const p = (x) => String(x).padStart(2, '0');
+  return `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())}`;
+}
+function addDaysISO(iso, n) { return msToISO(isoToMs(iso) + n * DAY_MS); }
+function diffDaysISO(a, b) { return Math.round((isoToMs(b) - isoToMs(a)) / DAY_MS); }
+function addMonthsISO(iso, n) {
+  const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number);
+  const total = (m - 1) + n;
+  const ny = y + Math.floor(total / 12);
+  const nm = ((total % 12) + 12) % 12 + 1;
+  const dim = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
+  const p = (x) => String(x).padStart(2, '0');
+  return `${ny}-${p(nm)}-${p(Math.min(d, dim))}`;
+}
 
 let csrfToken = null;
 let me = null;
@@ -422,29 +446,106 @@ function showEntryNotices() {
   }
 }
 
+/* ---------------- the road, windowed (round 25) ----------------
+   The client no longer hauls the whole road. It keeps a WINDOW of
+   rows — the previous 3 months through the next 1 month around the
+   day in view — and grows it a month at a time, on whichever side
+   the dot is travelling toward, as the dot nears an edge. The
+   server still walks the full range from the account's true start,
+   so every balance in the window is the exact running balance; it
+   also stamps each row with `lowAfter` (the lowest balance still
+   ahead of that day over the whole walk), so the "next low" figure
+   stays exact without the whole road on board. A fetched window is
+   only APPLIED while the dot is at rest: a drag or a glide holds
+   indices into the rows, and swapping the array mid-flight would
+   move the road under the finger — the merge waits for the next
+   settle. The window is trimmed back toward [viewed day − 3
+   months, + 1 month] once it has grown well past that, always
+   keeping today aboard: the "!" badge and the Coming up card
+   answer for today, wherever the dot has wandered. */
+let projFrom = null; // first loaded row's date
+let projTo = null; // last loaded row's date
+let projStartDate = null; // where the road itself begins (server horizon)
+let projHorizonEnd = null; // where the road itself ends
+let winFetchInFlight = false;
+let winPending = null; // a fetched window waiting for a quiet moment
+const WIN_EDGE_DAYS = 12; // reach for the next month when the dot gets this close to an edge
+const WIN_MAX_SPAN = 215; // days of rows to keep aboard before trimming the far side
+
+function windowAround(iso) {
+  return { from: addMonthsISO(iso, -3), to: addMonthsISO(iso, 1) };
+}
+
+async function fetchProjectionWindow(from, to) {
+  return api(`/api/projection?days=370&from=${from}&to=${to}`);
+}
+
+/** The response's standing facts (household, warning line, low
+    point, horizon) — shared by the fresh load and window merges. */
+function takeProjectionMeta(data) {
+  // The projection answers for the household being viewed: keep the
+  // local picture (role, warning line) in step with the server's.
+  if (data.household) {
+    currentHousehold.ownerId = data.household.ownerId;
+    currentHousehold.ownerEmail = data.household.ownerEmail;
+    currentHousehold.role = data.household.role;
+    document.body.classList.toggle('household-shared', isSharedHousehold());
+    document.body.classList.toggle('household-readonly', householdReadOnly());
+    renderSubStatus();
+  }
+  if (typeof data.cashThreshold === 'number') {
+    cashThreshold = data.cashThreshold;
+    thresholdSavedValue = cashThreshold;
+    $('thresholdAmount').value = cashThreshold;
+  }
+  // The home readouts (current cash, next low) are renderDot's
+  // job — it derives both from the rows themselves.
+  projHasData = data.hasData !== false;
+  projLow = data.summary.lowPoint;
+  if (data.horizon) {
+    projStartDate = data.horizon.startDate;
+    projHorizonEnd = data.horizon.endDate;
+  }
+}
+
+/* Where the dot is, in dates — the only terms that survive a
+   window swap. Rows are consecutive days, so an index is just a
+   day count from the window's first date. */
+function posToDate(pos) {
+  if (!projRows.length || !projFrom) return null;
+  return addDaysISO(projFrom, Math.round(pos));
+}
+function dateToPos(iso, frac) {
+  if (!projRows.length || !projFrom || !iso) return 0;
+  const i = diffDaysISO(projFrom, iso);
+  return Math.min(projRows.length - 1, Math.max(0, i + (frac || 0)));
+}
+function captureDotPos() {
+  const i = Math.floor(dotPos);
+  return {
+    date: posToDate(i),
+    frac: dotPos - i,
+    zeroDate: posToDate(dotRollZero),
+    destDate: posToDate(dotDest),
+  };
+}
+function applyDotPos(saved) {
+  if (!saved || !saved.date) return;
+  dotPos = dateToPos(saved.date, saved.frac);
+  dotIdx = Math.round(dotPos);
+  dotDest = dateToPos(saved.destDate, 0);
+  if (saved.zeroDate) dotRollZero = dateToPos(saved.zeroDate, 0);
+}
+
 async function loadProjection() {
   try {
-    const data = await api('/api/projection?days=370');
-    // The projection answers for the household being viewed: keep the
-    // local picture (role, warning line) in step with the server's.
-    if (data.household) {
-      currentHousehold.ownerId = data.household.ownerId;
-      currentHousehold.ownerEmail = data.household.ownerEmail;
-      currentHousehold.role = data.household.role;
-      document.body.classList.toggle('household-shared', isSharedHousehold());
-      document.body.classList.toggle('household-readonly', householdReadOnly());
-      renderSubStatus();
-    }
-    if (typeof data.cashThreshold === 'number') {
-      cashThreshold = data.cashThreshold;
-      thresholdSavedValue = cashThreshold;
-      $('thresholdAmount').value = cashThreshold;
-    }
-    // The home readouts (current cash, next low) are renderDot's
-    // job — it derives both from the rows themselves.
+    const { from, to } = windowAround(todayISO());
+    const data = await fetchProjectionWindow(from, to);
+    takeProjectionMeta(data);
     projRows = data.rows;
-    projHasData = data.hasData !== false;
-    projLow = data.summary.lowPoint;
+    projFrom = data.window ? data.window.from : (projRows.length ? projRows[0].date : from);
+    projTo = data.window ? data.window.to : (projRows.length ? projRows[projRows.length - 1].date : to);
+    winPending = null;
     dotIdx = projRows.findIndex((r) => r.date === todayISO());
     if (dotIdx < 0) dotIdx = 0;
     dotPos = dotIdx;
@@ -471,6 +572,79 @@ async function loadProjection() {
       return;
     }
     showToast(`Couldn't load your money: ${err.message}`, 'warn');
+  }
+}
+
+/** Grow the window one month on the side the dot is heading for.
+    The fetch runs whenever it's asked for; the MERGE waits for
+    the dot to be at rest (see applyPendingWindow). */
+async function extendWindow(side) {
+  if (winFetchInFlight || !projRows.length || !projFrom || !projTo) return;
+  const from = side === 'back' ? addMonthsISO(projFrom, -1) : projFrom;
+  const to = side === 'fwd' ? addMonthsISO(projTo, 1) : projTo;
+  if (from === projFrom && to === projTo) return;
+  winFetchInFlight = true;
+  try {
+    const data = await fetchProjectionWindow(from, to);
+    winPending = { data };
+  } catch { /* a failed reach changes nothing — the road just ends where it did */ }
+  winFetchInFlight = false;
+  applyPendingWindow();
+}
+
+function applyPendingWindow() {
+  if (!winPending) return;
+  if (dotMoving || dotAnim) return; // never swap the road mid-drag or mid-glide
+  const { data } = winPending;
+  winPending = null;
+  const saved = captureDotPos();
+  takeProjectionMeta(data);
+  projRows = data.rows;
+  if (data.window) { projFrom = data.window.from; projTo = data.window.to; }
+  applyDotPos(saved);
+  trimWindow();
+  syncWowBadge();
+  renderDot();
+  maybeExtendWindow(); // still near an edge? reach for the next month too
+}
+
+/** Trim the far side once the window has grown well past the
+    working span, keeping [viewed day − 3 months, + 1 month] plus a
+    small margin — and always keeping today aboard. Pure slicing:
+    no fetch, and the dot's day is preserved by date. */
+function trimWindow() {
+  if (!projRows.length || !projFrom || !projTo) return;
+  if (diffDaysISO(projFrom, projTo) <= WIN_MAX_SPAN) return;
+  const dotDate = posToDate(Math.round(dotPos));
+  if (!dotDate) return;
+  const today = todayISO();
+  let keepFrom = addDaysISO(addMonthsISO(dotDate, -3), -10);
+  let keepTo = addDaysISO(addMonthsISO(dotDate, 1), 10);
+  if (keepFrom > today) keepFrom = today; // today never leaves the road
+  if (keepTo < today) keepTo = today;
+  if (keepFrom <= projFrom && keepTo >= projTo) return;
+  const saved = captureDotPos();
+  const from = keepFrom > projFrom ? keepFrom : projFrom;
+  const to = keepTo < projTo ? keepTo : projTo;
+  projRows = projRows.filter((r) => r.date >= from && r.date <= to);
+  if (!projRows.length) return;
+  projFrom = projRows[0].date;
+  projTo = projRows[projRows.length - 1].date;
+  applyDotPos(saved);
+}
+
+/** Is the dot near an edge it can grow past? Called whenever the
+    dot settles on a day; starts the fetch (the merge itself waits
+    for rest — and this is also the retry for a pending merge). */
+function maybeExtendWindow() {
+  if (!projRows.length) return;
+  if (winPending) { applyPendingWindow(); return; }
+  if (winFetchInFlight) return;
+  const idx = Math.round(dotPos);
+  if (idx >= projRows.length - 1 - WIN_EDGE_DAYS && projHorizonEnd && projTo < projHorizonEnd) {
+    extendWindow('fwd');
+  } else if (idx <= WIN_EDGE_DAYS && projStartDate && projFrom > projStartDate) {
+    extendWindow('back');
   }
 }
 
@@ -513,6 +687,8 @@ const VIEW_IDS = {
   home: 'viewHome',
   bills: 'viewBills',
   adhoc: 'viewAdhoc',
+  addBill: 'viewAddBill',
+  addAdhoc: 'viewAddAdhoc',
   accounts: 'accountsPanel',
   billing: 'viewBilling',
   buddies: 'viewBuddies',
@@ -558,6 +734,17 @@ document.querySelectorAll('.drawer-item').forEach((b) =>
     if (b.dataset.view === 'home') playDotIntro(); // coming home re-forms the drop
   }));
 
+/* Round 25: every view that isn't Home carries the same way back —
+   a "← Home" button at its top — so nobody has to open the drawer
+   just to get home. The Add panels (their own views now) carry it
+   too, plus a "Back to the list" for the list they came from. */
+document.querySelectorAll('.back-home').forEach((b) =>
+  b.addEventListener('click', () => { showView('home'); playDotIntro(); }));
+$('addBillBtn').addEventListener('click', () => showView('addBill'));
+$('addAdhocBtn').addEventListener('click', () => showView('addAdhoc'));
+$('billAddBack').addEventListener('click', () => showView('bills'));
+$('adhocAddBack').addEventListener('click', () => showView('adhoc'));
+
 /** Scale for the dot stage: fit to THIS pay cycle — a few days back
     through the low point and the payday that ends it — so a dip toward
     the low point moves the dot a clearly visible distance. (Fitting to
@@ -597,10 +784,18 @@ function todayIdx() {
     the lowest balance on any day strictly AFTER that row, across
     the whole projection — not just the dip before the next payday
     (the server's summary figure is that narrower thing). The first
-    day that reaches the minimum is the one named. */
+    day that reaches the minimum is the one named. Round 25: the
+    road is windowed, so the days after this one may not be loaded
+    — the server stamps every row with `lowAfter`, this same figure
+    computed over its full walk, and that is what answers. Rows
+    from an older server (no stamp) fall back to the local scan. */
 function nextFutureLow(fromIdx) {
   if (!projRows.length) return null;
   const from = fromIdx === undefined ? todayIdx() : fromIdx;
+  const row = projRows[from];
+  if (row && row.lowAfter !== undefined) {
+    return row.lowAfter ? { amount: row.lowAfter.amount, date: row.lowAfter.date } : null;
+  }
   let best = null;
   for (let i = from + 1; i < projRows.length; i++) {
     if (!best || projRows[i].balance < best.amount) {
@@ -717,6 +912,9 @@ function animateRollTo(targetDeg, ms, onDone) {
     there — so the resting dot is always upright, and the next
     trip rolls from exactly here. */
 function settleRoll() {
+  // A window merge that was waiting for the dot to rest lands
+  // BEFORE the roll settles, so the settle works on the new rows.
+  applyPendingWindow();
   updateDotExpr();
   const target = Math.round(rollFor(dotPos) / 360) * 360;
   animateRollTo(target, 260, () => {
@@ -744,6 +942,10 @@ function paintDotFigures() {
   $('bigDot').classList.toggle('warn', row.balance < cashThreshold);
   $('dotToday').classList.toggle('hidden', isToday);
   updateDotExpr();
+  // The dot is resting on this day: if a window edge is close,
+  // reach for the next month (the fetch may already be in flight;
+  // the merge waits for true rest inside applyPendingWindow).
+  maybeExtendWindow();
 }
 /** A drag has paused (~120ms without a move): settle everything
     for the day it's resting on, even though the finger is still
@@ -1443,8 +1645,14 @@ function dotGo(idx) {
   dotAnim = requestAnimationFrame(stepFn);
 }
 
-$('dotToday').addEventListener('click', () => {
-  const t = projRows.findIndex((r) => r.date === todayISO());
+$('dotToday').addEventListener('click', async () => {
+  let t = projRows.findIndex((r) => r.date === todayISO());
+  if (t < 0) {
+    // The dot wandered far enough that the window trimmed today
+    // off the road — reload the window centered back on today.
+    await loadProjection();
+    t = projRows.findIndex((r) => r.date === todayISO());
+  }
   if (t >= 0) dotGo(t);
 });
 /* Arrow keys: a tap steps one day (Shift: a week). HOLDING the key
@@ -1547,7 +1755,7 @@ function dotOptAdd() {
   $('adhocDesc').value = '';
   $('adhocAmount').value = '';
   $('adhocDir').value = 'out';
-  showView('adhoc');
+  showView('addAdhoc');
   $('adhocDesc').focus();
 }
 $('optAdd').addEventListener('click', dotOptAdd);
@@ -1913,7 +2121,7 @@ function renderBills() {
   }
   const bills = sortedBills();
   for (const b of bills) list.appendChild(buildBillCard(b));
-  if (!bills.length) list.appendChild(el('p', 'muted', 'No bills yet — add your first one with the form above.'));
+  if (!bills.length) list.appendChild(el('p', 'muted', 'No bills yet — add your first one with the Add button above.'));
 }
 
 function validateBillPayload(p) {
@@ -2062,6 +2270,7 @@ $('billForm').addEventListener('submit', async (e) => {
     $('billForm').reset();
     await Promise.all([loadBills(), loadProjection()]);
     showToast('Added.');
+    showView('bills'); // back to the list, where the new card is
   } catch (err) {
     showToast(err.message, 'warn');
   }
@@ -2120,7 +2329,7 @@ function renderAdhoc() {
     recent = [...adhocCache].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 25);
   }
   for (const a of recent) list.appendChild(buildAdhocCard(a));
-  if (!recent.length) list.appendChild(el('p', 'muted', 'No one-time entries yet — add your first one with the form above.'));
+  if (!recent.length) list.appendChild(el('p', 'muted', 'No one-time entries yet — add your first one with the Add button above.'));
 }
 
 function validateAdhocPayload(p) {

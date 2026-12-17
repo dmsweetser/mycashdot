@@ -526,6 +526,31 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
   const owner = req.household.owner;
   const start = projectionStart(owner);
   const today = engine.todayISO();
+  /* Round 25: the road is WINDOWED. A request may name the slice it
+     wants with ?from=YYYY-MM-DD&to=YYYY-MM-DD (the client keeps the
+     previous 3 months through the next 1 month around the day in
+     view, extending a month at a time as the dot travels). The walk
+     itself still runs over the full range — from the account's true
+     start through the usual horizon — because that is what keeps
+     every balance the honest running balance; only the SHIPPED rows
+     are windowed. Each shipped row also carries `lowAfter`: the
+     lowest balance on any day strictly after it, over the whole
+     walk (with the first day that reaches it), so the client's
+     "next low" figure stays exact without the whole road on board.
+     Requests without from/to behave exactly as before. */
+  const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
+  const winFrom = ISO_RE.test(req.query.from || '') ? req.query.from : null;
+  const winTo = ISO_RE.test(req.query.to || '') ? req.query.to : null;
+  const windowed = Boolean(winFrom && winTo && winFrom <= winTo);
+  // The walk always reaches at least the classic horizon — the old
+  // unwindowed walk's last day, today + `days` − 1 — and at least
+  // the window's far edge when one is named beyond it.
+  const horizonEnd = windowed
+    ? engine.addDays(today, Math.max(days - 1, engine.diffDays(today, winTo)))
+    : null;
+  const walkDays = windowed
+    ? engine.diffDays(start.startDate, horizonEnd) + 1
+    : null;
   // If the (manual) start date is in the past, extend the walk so the
   // window still covers `days` days from today.
   const leadIn = start.startDate < today ? engine.diffDays(start.startDate, today) : 0;
@@ -540,7 +565,7 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
   const { rows: walkedRows, summary } = engine.projectDaily({
     startingBalance: start.startingBalance,
     startDate: start.startDate,
-    days: leadIn + days,
+    days: windowed ? walkDays : leadIn + days,
     bills,
     adhoc,
     overrides,
@@ -557,26 +582,51 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
   const WINDOW_DAYS = 730;
   const winStart = engine.addDays(today, -WINDOW_DAYS);
   const winEnd = engine.addDays(today, WINDOW_DAYS);
-  const rows = walkedRows.filter((r) => r.date >= winStart && r.date <= winEnd);
+  let rows = walkedRows.filter((r) => r.date >= winStart && r.date <= winEnd);
   // The engine's summary is anchored at the walk's start. When the
   // walk starts in the past (a manual start date — and every guest
   // demo), the headline low point must describe the CURRENT cycle:
-  // the lowest balance from today up to the next income day.
+  // the lowest balance from today up to the next income day. It is
+  // figured from the WALKED rows (round 25), not the shipped slice —
+  // a windowed request may not even include today in its rows, and
+  // the summary must not depend on which slice was asked for.
   let lowPoint = summary.lowPoint;
   if (leadIn > 0) {
-    const ti = rows.findIndex((r) => r.date === today);
+    const ti = walkedRows.findIndex((r) => r.date === today);
     if (ti >= 0) {
-      let lowEnd = rows.length;
-      for (let i = ti + 1; i < rows.length; i++) {
-        if (rows[i].incomeIn > 0) { lowEnd = i; break; }
+      let lowEnd = walkedRows.length;
+      for (let i = ti + 1; i < walkedRows.length; i++) {
+        if (walkedRows[i].incomeIn > 0) { lowEnd = i; break; }
       }
       lowPoint = null;
       for (let i = ti; i < lowEnd; i++) {
-        if (lowPoint === null || rows[i].balance < lowPoint.amount) {
-          lowPoint = { date: rows[i].date, amount: rows[i].balance };
+        if (lowPoint === null || walkedRows[i].balance < lowPoint.amount) {
+          lowPoint = { date: walkedRows[i].date, amount: walkedRows[i].balance };
         }
       }
     }
+  }
+  /* Round 25: windowed requests ship only their slice — with each
+     row's `lowAfter` attached (see the note at the top of this
+     route). The backward pass folds each day into the running low
+     with <=, so among equal lowest days the FIRST one is named,
+     matching the client's old whole-road scan exactly. */
+  let windowEcho = null;
+  if (windowed) {
+    let best = null;
+    const lowAfterByDate = new Map();
+    for (let i = walkedRows.length - 1; i >= 0; i--) {
+      lowAfterByDate.set(walkedRows[i].date, best);
+      const r = walkedRows[i];
+      if (best === null || r.balance <= best.amount) best = { amount: r.balance, date: r.date };
+    }
+    rows = walkedRows
+      .filter((r) => r.date >= winFrom && r.date <= winTo)
+      .map((r) => ({ ...r, lowAfter: lowAfterByDate.get(r.date) ?? null }));
+    windowEcho = {
+      from: rows.length ? rows[0].date : winFrom,
+      to: rows.length ? rows[rows.length - 1].date : winTo,
+    };
   }
   res.json({
     source: start.source,
@@ -598,6 +648,14 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
       role: req.household.role,
     },
     cashThreshold: owner.cash_threshold ?? 500,
+    // Round 25: which slice was shipped, and where the road itself
+    // truly begins and ends (the walk's bounds) — the client grows
+    // its window toward these edges and no further.
+    window: windowEcho,
+    horizon: {
+      startDate: walkedRows.length ? walkedRows[0].date : start.startDate,
+      endDate: walkedRows.length ? walkedRows[walkedRows.length - 1].date : start.startDate,
+    },
     rows,
     summary: {
       startDate: summary.startDate,

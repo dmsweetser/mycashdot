@@ -316,6 +316,7 @@
     </div>
 
     <div class="panel view hidden col" id="accountsPanel">
+      <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
       <h2>Accounts</h2>
       <div id="plaidArea">
         <p class="muted" id="plaidStatus">Checking bank connection…</p>
@@ -352,11 +353,41 @@
     </div>
 
     <div class="panel view hidden col" id="viewBills">
+      <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
       <h2>Bills &amp; income</h2>
       <p class="muted">Every bill starts on its first date and repeats from there. Nothing ever shows up before that first date.</p>
       <p class="muted edit-hint">Every card below is the bill itself — change anything right on the card and it saves as you type. There's no Edit button to hunt for.</p>
       <p class="muted hidden" id="billsReadonlyNote"></p>
-      <h3 id="billFormTitle">Add a bill or income</h3>
+      <p><button class="btn" id="addBillBtn" type="button">+ Add a bill or income</button></p>
+      <div class="list-tools">
+        <label for="billSortSel">Sort by</label>
+        <select id="billSortSel">
+          <option value="">Usual order</option>
+          <option value="name">Name</option>
+          <option value="kind">Type</option>
+          <option value="amount">Amount</option>
+          <option value="frequency">How often</option>
+          <option value="anchor_date">First date</option>
+        </select>
+        <button class="link-btn" type="button" id="billSortDir" aria-label="Flip the sort direction">▲</button>
+      </div>
+      <div id="billsList" class="card-list"></div>
+      <div class="vote-slot hidden">
+        <button type="button" class="vote-btn" data-vote="auto-sort">I would pay to have my bank transactions sorted into my budget for me.</button>
+        <span class="vote-note muted hidden"></span>
+      </div>
+      <div class="vote-slot hidden">
+        <button type="button" class="vote-btn" data-vote="spending-buckets">I would pay for spending buckets that tell me if I'm ahead or behind for the pay period.</button>
+        <span class="vote-note muted hidden"></span>
+      </div>
+    </div>
+
+    <!-- Add a bill: its own panel (round 25), so the list stays a
+         list. The form keeps its id — app.js and the read-only
+         buddy rules key off it exactly as before. -->
+    <div class="panel view hidden col" id="viewAddBill">
+      <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
+      <h2 id="billFormTitle">Add a bill or income</h2>
       <p class="muted" id="billFormHelp">Fill in the blanks — it will show up on your road on the days you pick.</p>
       <form class="grid" id="billForm">
         <div><label for="billName">Name</label><input id="billName" required></div>
@@ -384,41 +415,15 @@
         </div>
         <div>
           <button class="btn small" type="submit" id="billSubmit">Add</button>
+          <button class="btn secondary small" type="button" id="billAddBack">Back to the list</button>
         </div>
       </form>
-      <div class="list-tools">
-        <label for="billSortSel">Sort by</label>
-        <select id="billSortSel">
-          <option value="">Usual order</option>
-          <option value="name">Name</option>
-          <option value="kind">Type</option>
-          <option value="amount">Amount</option>
-          <option value="frequency">How often</option>
-          <option value="anchor_date">First date</option>
-        </select>
-        <button class="link-btn" type="button" id="billSortDir" aria-label="Flip the sort direction">▲</button>
-      </div>
-      <div id="billsList" class="card-list"></div>
-      <div class="vote-slot hidden">
-        <button type="button" class="vote-btn" data-vote="auto-sort">I would pay to have my bank transactions sorted into my budget for me.</button>
-        <span class="vote-note muted hidden"></span>
-      </div>
-      <div class="vote-slot hidden">
-        <button type="button" class="vote-btn" data-vote="spending-buckets">I would pay for spending buckets that tell me if I'm ahead or behind for the pay period.</button>
-        <span class="vote-note muted hidden"></span>
-      </div>
     </div>
 
     <div class="panel view hidden col" id="viewAdhoc">
+      <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
       <h2>One-time entries</h2>
-      <form class="grid" id="adhocForm">
-        <div><label for="adhocDate">Date</label><input id="adhocDate" type="date" required></div>
-        <div><label for="adhocDesc">Description</label><input id="adhocDesc" required></div>
-        <div><label for="adhocAmount">Amount ($)</label><input id="adhocAmount" type="number" step="0.01" min="0.01" required></div>
-        <div><label for="adhocDir">Which way?</label>
-          <select id="adhocDir"><option value="out">Money out</option><option value="in">Money in</option></select></div>
-        <div><button class="btn small" type="submit">Add entry</button></div>
-      </form>
+      <p><button class="btn" id="addAdhocBtn" type="button">+ Add a one-time entry</button></p>
       <p class="muted edit-hint">Each entry below is ready to change — fix anything right on its card and it saves as you type.</p>
       <p class="muted hidden" id="adhocReadonlyNote"></p>
       <div class="list-tools">
@@ -434,7 +439,24 @@
       <div id="adhocList" class="card-list"></div>
     </div>
 
+    <!-- Add a one-time entry: its own panel too (round 25), same
+         pattern as Add a bill. The form keeps its id. -->
+    <div class="panel view hidden col" id="viewAddAdhoc">
+      <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
+      <h2>Add a one-time entry</h2>
+      <form class="grid" id="adhocForm">
+        <div><label for="adhocDate">Date</label><input id="adhocDate" type="date" required></div>
+        <div><label for="adhocDesc">Description</label><input id="adhocDesc" required></div>
+        <div><label for="adhocAmount">Amount ($)</label><input id="adhocAmount" type="number" step="0.01" min="0.01" required></div>
+        <div><label for="adhocDir">Which way?</label>
+          <select id="adhocDir"><option value="out">Money out</option><option value="in">Money in</option></select></div>
+        <div><button class="btn small" type="submit">Add entry</button>
+        <button class="btn secondary small" type="button" id="adhocAddBack">Back to the list</button></div>
+      </form>
+    </div>
+
     <div class="panel view hidden col" id="viewBilling">
+      <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
       <h2>Billing</h2>
       <p id="billingStatus" class="muted">—</p>
       <p>
@@ -460,6 +482,7 @@
     </div>
 
     <div class="panel view hidden col" id="viewBuddies">
+      <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
       <h2>Buddies</h2>
       <p class="muted">Share your money picture with someone you trust — a spouse, a parent, a grown-up kid. Type their email, pick what they can do, and you're set. When they sign in with that email, your money shows up for them.</p>
       <form id="buddyForm" class="grid">
@@ -488,6 +511,7 @@
     </div>
 
     <div class="panel view hidden col" id="viewExport">
+      <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
       <h2>Export my data</h2>
       <p class="muted">Download everything as a spreadsheet — your bills, your one-time entries, and a Daily Flow that works itself out with formulas, like a real budget sheet. Change an amount in the sheet and the days ahead recalculate.</p>
       <p>
@@ -497,6 +521,7 @@
     </div>
 
     <div class="panel view hidden col" id="viewSettings">
+      <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
       <div class="settings-group">
         <h2>Low-cash warning</h2>
         <p class="muted">When your cash is about to drop below this much, the line on the home screen turns red there — so you can see trouble coming. It saves by itself as you change it; there's no Save button.</p>
