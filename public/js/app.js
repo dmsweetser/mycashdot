@@ -920,12 +920,36 @@ function updateDotExpr() {
   if (dot && dot.dataset.expr !== expr) dot.dataset.expr = expr;
 }
 
+/** The badge's test (round 36, Daniel: "make the ! only show if
+    something is due TODAY, not tomorrow"): is a pay-it-myself
+    bill due TODAY or already OVERDUE — any overdue age — still
+    unpaid and unskipped? The badge means "act today," never
+    "something's coming": a bill due tomorrow must not light it.
+    Overdue stays lit at any age — a bill that came due and was
+    never paid must not lose its alarm. (Daniel named only the
+    future exclusion; the overdue inclusion is the reading this
+    ships with, flagged to him.) The scan walks the loaded road
+    from its first day through today. */
+function badgeDueNow() {
+  if (!projRows.length) return false;
+  const t = todayIdx();
+  if (t < 0) return false;
+  for (let i = 0; i <= t; i++) {
+    for (const item of projRows[i].due || []) {
+      if (item.paySelf && item.kind === 'bill' && !item.skipped && !item.paid) return true;
+    }
+  }
+  return false;
+}
+
 /** The "!" badge answers for TODAY, wherever the dot is browsing:
-    it shows when a pay-it-myself bill is due within the next 7
-    days of the real current day. */
+    it shows when a pay-it-myself bill is due today or overdue
+    (badgeDueNow). The wow FACE keeps its wider 7-day window —
+    surprise is a heads-up; the badge is a to-do. So the dot can
+    look surprised with no badge, and that's intended. */
 function syncWowBadge() {
   const badge = $('dotWowBadge');
-  if (badge) badge.classList.toggle('hidden', !wowDueFrom(todayIdx()));
+  if (badge) badge.classList.toggle('hidden', !badgeDueNow());
 }
 
 /** The pay prompt (round 29, Daniel): the badge and the wow face
@@ -936,10 +960,13 @@ function syncWowBadge() {
     Coming up list's 6 slots were filled by tomorrow's payday crowd
     before its turn. So now the prompt stands on the stage itself,
     under the figures, on a fresh load with no tap at all.
-    Candidates answer for TODAY, like the badge: pay-it-myself
-    bills due from 3 days overdue (the same reach "Needs paying"
-    uses) through 6 days ahead (the badge's window), unpaid and
-    unskipped, soonest first. The prompt names the soonest and
+    Candidates answer for TODAY: pay-it-myself bills due from 3
+    days overdue (the reach "Needs paying" used before round 36)
+    through 6 days ahead, unpaid and unskipped, soonest first.
+    The prompt keeps this wider window by design even after
+    round 36 narrowed the BADGE to due-today-or-overdue — the
+    prompt names its due date in words, so a heads-up there is
+    information, not an alarm. The prompt names the soonest and
     counts the rest; its button pays that one. */
 function payCandidates() {
   if (!projRows.length || !projHasData) return [];
@@ -1042,13 +1069,13 @@ function guideToNeedsPaying() {
     return;
   }
   openDotPanel();
-  // Land on the row that actually needs doing. Needs paying
-  // holds the bills due today or just overdue; a bill the badge
-  // means that's still a few days out lives in Coming up instead,
-  // wearing its "! you pay this one" tag — so look there second.
-  // Either way: scroll the row into view inside the card, flash
-  // it, and put its Mark as paid under the user's finger
-  // (keyboard focus included).
+  // Land on the row that actually needs doing. Since round 36
+  // the badge means due today or overdue, and Needs paying holds
+  // exactly those bills — so its first waiting "Mark as paid" is
+  // the target. (Coming up is checked second, belt and braces: a
+  // due-today row shows there too.) Either way: scroll the row
+  // into view inside the card, flash it, and put its Mark as paid
+  // under the user's finger (keyboard focus included).
   const panel = $('dotPanel');
   const btn = panel.querySelector('#dpNeedsList .n7-paid-btn:not(.is-paid)')
     || panel.querySelector('#dpBills .n7-paid-btn:not(.is-paid)');
@@ -1639,17 +1666,19 @@ function buildPanelBills() {
 }
 
 /** "Needs paying" (round 22): the pay-it-myself bills that are due
-    today or just overdue — up to three days late, then they drop
-    off (there's no mark-as-paid in v1; this list and the dot's
-    wow face are nudges, not a ledger). The whole block hides when
-    there's nothing waiting. */
+    today or overdue. Round 36 widened the reach from "up to three
+    days late" to any overdue age, so this list always holds what
+    the "!" badge means — the badge's tap guidance lands here, and
+    a bill that came due weeks ago and was never paid must not
+    drop off the one list that can still act on it. The whole
+    block hides when there's nothing waiting. */
 function buildNeedsPaying() {
   const block = $('dpNeeds');
   const list = $('dpNeedsList');
   list.innerHTML = '';
   const t = todayIdx();
   let n = 0;
-  for (let i = Math.max(0, t - 3); i <= t && i < projRows.length; i++) {
+  for (let i = 0; i <= t && i < projRows.length; i++) {
     for (const item of projRows[i].due || []) {
       if (!item.paySelf || item.skipped || !item.billId) continue;
       // Paid ones stay listed too, wearing their "paid ✓" — that's

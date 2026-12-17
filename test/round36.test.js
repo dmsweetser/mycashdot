@@ -1,0 +1,97 @@
+'use strict';
+
+/* Round 36: the "!" badge means "act today" (Daniel: "make the !
+   only show if something is due TODAY, not tomorrow"). Pins:
+     - syncWowBadge reads badgeDueNow(), not the 7-day wow window;
+     - badgeDueNow scans the road from its first day THROUGH today
+       (today + any overdue age), never past today;
+     - it still requires pay-it-myself, unskipped, unpaid;
+     - the wow FACE keeps wowDueFrom's 7-day window (surprise is a
+       heads-up; the badge is a to-do) — the dot can be wowed with
+       no badge, and that's intended;
+     - Needs paying reaches any overdue age, so the badge's tap
+       guidance always has a row to land on;
+     - the pay prompt keeps its own window (round 29, unchanged);
+     - the badge's aria-label no longer says "coming due";
+     - the shell is at v31 (bumped per the standing rule). */
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'mycash-round36-test-'));
+process.env.TOKEN_ENCRYPTION_KEY = crypto.randomBytes(32).toString('base64');
+process.env.CODE_HASH_SECRET = ['round36', 'test', 'hash', 'secret'].join('-');
+process.env.MOCK_MODE = '1';
+process.env.GUEST_RATE_LIMIT_PER_HOUR = '100';
+
+const { app } = require('../src/server');
+
+let server;
+let base;
+before(async () => {
+  await new Promise((resolve) => { server = app.listen(0, '127.0.0.1', resolve); });
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => server.close());
+
+async function served(p) { return (await fetch(`${base}${p}`)).text(); }
+
+function fnBody(js, name) {
+  const start = js.indexOf(`function ${name}(`);
+  assert.ok(start >= 0, `${name} exists`);
+  return js.slice(start, js.indexOf('\n}\n', start));
+}
+
+test('round36: the badge answers to badgeDueNow, not the wow window', async () => {
+  const js = await served('/js/app.js');
+  const sync = fnBody(js, 'syncWowBadge');
+  assert.ok(sync.includes('badgeDueNow()'), 'the badge syncs off the today-or-overdue test');
+  assert.ok(!sync.includes('wowDueFrom'), 'the badge no longer reads the 7-day window');
+});
+
+test('round36: badgeDueNow scans through today and never past it', async () => {
+  const js = await served('/js/app.js');
+  const body = fnBody(js, 'badgeDueNow');
+  assert.ok(body.includes('const t = todayIdx();'), 'it anchors on the real today');
+  assert.ok(body.includes('for (let i = 0; i <= t; i++)'), 'from the road\'s first day through today — any overdue age, nothing future');
+  assert.ok(
+    body.includes("item.paySelf && item.kind === 'bill' && !item.skipped && !item.paid"),
+    'still pay-it-myself only, skips honored, marked-paid puts it out',
+  );
+});
+
+test('round36: the wow face keeps its 7-day window', async () => {
+  const js = await served('/js/app.js');
+  const expr = fnBody(js, 'updateDotExpr');
+  assert.ok(expr.includes('wowDueFrom(dotIdx)'), 'the face still reads the wider window');
+  const wow = fnBody(js, 'wowDueFrom');
+  assert.ok(wow.includes('idx + 6'), 'the window is still today through six days on');
+});
+
+test('round36: Needs paying reaches any overdue age', async () => {
+  const js = await served('/js/app.js');
+  const needs = fnBody(js, 'buildNeedsPaying');
+  assert.ok(needs.includes('for (let i = 0; i <= t'), 'the list walks from the road\'s first day');
+  assert.ok(!needs.includes('t - 3'), 'the old three-days-late drop-off is gone');
+});
+
+test('round36: the pay prompt window is untouched', async () => {
+  const js = await served('/js/app.js');
+  const cands = fnBody(js, 'payCandidates');
+  assert.ok(cands.includes('Math.max(0, t - 3)') && cands.includes('t + 6'), 'the prompt keeps 3 overdue through 6 ahead');
+});
+
+test('round36: the badge label says needs paying, not coming due', async () => {
+  const html = await served('/app');
+  assert.ok(html.includes('A bill you pay yourself needs paying — tap to see what to do'), 'the label matches the new rule');
+  assert.ok(!html.includes('is coming due — tap to see what to do'), 'the old coming-due wording is gone');
+});
+
+test('round36: the shell is at v31', async () => {
+  const sw = await served('/sw.js');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v31';"), 'SHELL_VERSION bumped v30 -> v31');
+});

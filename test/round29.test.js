@@ -54,8 +54,10 @@ test('round29: the pay prompt stands on the stage, filled by syncPayPrompt', asy
   assert.ok(js.includes('function syncPayPrompt()'), 'the prompt is synced');
   assert.ok(js.includes('You pay this one yourself: '), 'the plain words Daniel asked to see');
   assert.ok(js.includes('more to pay'), 'the rest are counted');
-  // It answers for today like the badge: 3 days overdue through 6 ahead.
-  assert.ok(js.includes('Math.max(0, t - 3)') && js.includes('t + 6'), 'the window matches Needs paying + the badge');
+  // The prompt's own window: 3 days overdue through 6 ahead. It
+  // keeps this wider reach after round 36 narrowed the badge to
+  // due-today-or-overdue — the prompt names its date in words.
+  assert.ok(js.includes('Math.max(0, t - 3)') && js.includes('t + 6'), 'the prompt window is unchanged by round 36');
   // And it is refreshed wherever the badge is.
   assert.ok((js.match(/syncPayPrompt\(\);/g) || []).length >= 2, 'synced on projection load and window merge');
 });
@@ -121,7 +123,7 @@ test('round29: the shell cache moved to v24', async () => {
   // Round 30 bumped the shell again (v25) — this pin now just
   // guards that the version constant is present and moving.
   const sw = await served('/sw.js');
-  assert.ok(/const SHELL_VERSION = 'v(2[4-9]|30)';/.test(sw), 'service worker bumped'); // range extended each round (35: v30)
+  assert.ok(/const SHELL_VERSION = 'v(2[4-9]|3[01])';/.test(sw), 'service worker bumped'); // range extended each round (36: v31)
 });
 
 test('round29: pay_self round-trips through the bills API (the Item 4 mechanism)', async () => {

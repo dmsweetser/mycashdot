@@ -17,7 +17,8 @@
      - the API round-trips 2 (and a legacy boolean true still means
        1, a plain 0 still means 0);
      - the export's "Lands on" column names the floor rule;
-     - the shell carries the third choice and is at v30. */
+     - the shell carries the third choice (its v30 pin moved
+       forward with round 36's bump to v31). */
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -210,12 +211,12 @@ test('export: the "Lands on" column names all three timing choices', async () =>
 
 /* ------------------------------ shell ------------------------------ */
 
-test('round35: the shell carries the third choice and is at v30', async () => {
+test('round35: the shell carries the third choice (version pin moved to round36)', async () => {
   const js = await (await fetch(`${base}/js/app.js`)).text();
   assert.ok(js.includes("On the payday before it's due"), 'bill card offers the floor rule');
   const html = await (await fetch(`${base}/app`)).text();
   assert.ok(html.includes('value="before"'), 'add form offers the floor rule');
   assert.ok(html.includes("On the payday before it's due"), 'add form words match the card');
   const sw = await (await fetch(`${base}/sw.js`)).text();
-  assert.ok(sw.includes("SHELL_VERSION = 'v30'"), 'shell bumped v29 -> v30');
+  assert.ok(sw.includes("SHELL_VERSION = 'v31'"), 'shell bumped v29 -> v30 (round 35) -> v31 (round 36)');
 });
