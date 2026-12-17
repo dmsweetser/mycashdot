@@ -7,18 +7,29 @@
    Bump SHELL_VERSION whenever the shell changes and old caches are
    cleaned up on activate. */
 
-const SHELL_VERSION = 'v24';
+const SHELL_VERSION = 'v25';
 const SHELL_CACHE = `mycashdot-shell-${SHELL_VERSION}`;
 const SHELL_FILES = [
   '/app',
   '/css/style.css',
   '/js/app.js',
+  '/js/voice-parse.js',
+  '/js/voice.js',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/icon-maskable-512.png',
   '/icons/apple-touch-icon.png',
 ];
+
+/* Voice-entry assets (round 30): the speech model and the ONNX web
+   runtime are ~54 MB, downloaded only when someone first taps the
+   microphone. They live in their OWN cache, deliberately not tied
+   to the shell version — a shell update must not throw away a
+   54 MB download and make the person fetch it again. This cache is
+   only bumped when the model or runtime itself changes. */
+const MODEL_CACHE = 'mycashdot-models-v1';
+const MODEL_PATHS = ['/models/', '/vendor/transformers/'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -34,7 +45,14 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((k) => k !== SHELL_CACHE).map((k) => caches.delete(k)))
+        Promise.all(
+          keys
+            // 'transformers-cache' is the speech library's own
+            // browser cache for the same model files — it is part
+            // of the round-30 download story, not an old shell.
+            .filter((k) => k !== SHELL_CACHE && k !== MODEL_CACHE && k !== 'transformers-cache')
+            .map((k) => caches.delete(k))
+        )
       )
       .then(() => self.clients.claim())
   );
@@ -56,6 +74,23 @@ self.addEventListener('fetch', (event) => {
       fetch(request).catch(async () => {
         const cache = await caches.open(SHELL_CACHE);
         return (await cache.match('/app')) || Response.error();
+      })
+    );
+    return;
+  }
+
+  // Voice-entry assets: cache-first from the model cache, filled on
+  // the first microphone tap. They are versioned by their path and
+  // change rarely; a stale-while-revalidate dance would just risk
+  // re-downloading tens of megabytes.
+  if (MODEL_PATHS.some((p) => url.pathname.startsWith(p))) {
+    event.respondWith(
+      caches.open(MODEL_CACHE).then(async (cache) => {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        const response = await fetch(request);
+        if (response && response.ok) cache.put(request, response.clone());
+        return response;
       })
     );
     return;

@@ -444,7 +444,8 @@
     <div class="panel view hidden col" id="viewAdhoc">
       <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
       <h2>One-time entries</h2>
-      <p><button class="btn" id="addAdhocBtn" type="button">+ Add a one-time entry</button></p>
+      <p><button class="btn" id="addAdhocBtn" type="button">+ Add a one-time entry</button>
+      <button class="btn secondary" id="voiceBtnList" type="button">🎙 Say a one-time entry</button></p>
       <p class="muted edit-hint">Each entry below is ready to change — fix anything right on its card and it saves as you type.</p>
       <p class="muted hidden" id="adhocReadonlyNote"></p>
       <div class="list-tools">
@@ -465,6 +466,11 @@
     <div class="panel view hidden col" id="viewAddAdhoc">
       <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
       <h2>Add a one-time entry</h2>
+      <!-- Round 30: voice entry. Listening runs on the device; the
+           words only fill this form in — Add entry still saves. -->
+      <p><button class="btn secondary" id="voiceBtnForm" type="button">🎙 Say it instead of typing</button></p>
+      <p class="muted hidden" id="voiceStatus" role="status"></p>
+      <div class="voice-heard hidden" id="voiceHeard"></div>
       <form class="grid" id="adhocForm">
         <div><label for="adhocDate">Date</label><input id="adhocDate" type="date" required></div>
         <div><label for="adhocDesc">Description</label><input id="adhocDesc" required></div>
@@ -717,6 +723,8 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+<script src="/js/voice-parse.js"></script>
 <script src="/js/app.js"></script>
+<script src="/js/voice.js"></script>
 </body>
 </html>

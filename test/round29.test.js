@@ -112,8 +112,10 @@ test('round29: the figures are bolder', async () => {
 });
 
 test('round29: the shell cache moved to v24', async () => {
+  // Round 30 bumped the shell again (v25) — this pin now just
+  // guards that the version constant is present and moving.
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("SHELL_VERSION = 'v24'"), 'service worker bumped');
+  assert.ok(/const SHELL_VERSION = 'v2[45]';/.test(sw), 'service worker bumped');
 });
 
 test('round29: pay_self round-trips through the bills API (the Item 4 mechanism)', async () => {

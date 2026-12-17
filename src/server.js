@@ -45,7 +45,13 @@ app.use(
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", 'https://cdn.plaid.com', 'https://gc.zgo.at'],
+        // 'wasm-unsafe-eval' (round 30) is for the on-device voice
+        // entry only: Chrome refuses to compile WebAssembly under a
+        // CSP without it. It permits WASM compilation, not eval() of
+        // strings — script injection stays blocked. The model and
+        // runtime are served from this origin, so 'self' covers them.
+        scriptSrc: ["'self'", "'wasm-unsafe-eval'", 'https://cdn.plaid.com', 'https://gc.zgo.at'],
+        workerSrc: ["'self'", 'blob:'],
         frameSrc: ['https://cdn.plaid.com'],
         connectSrc: ["'self'", 'https://cdn.plaid.com', 'https://*.plaid.com', 'https://*.goatcounter.com'],
         styleSrc: ["'self'"],
