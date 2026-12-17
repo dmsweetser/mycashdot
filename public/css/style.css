@@ -140,40 +140,19 @@ main { padding: 22px 0 60px; }
      are all on screen — nothing hides off the right edge. (The
      column headers go away at this size, so sorting is a
      wide-screen extra; the order you chose there still applies.) */
-  #viewBills table, #viewAdhoc table, #accountsTable {
+  #accountsTable {
     display: block; width: 100%; white-space: normal;
   }
-  #viewBills thead, #viewAdhoc thead, #accountsTable thead { display: none; }
-  #viewBills tbody, #viewAdhoc tbody, #accountsTable tbody { display: block; }
-  #viewBills tr, #viewAdhoc tr, #accountsTable tr {
+  #accountsTable thead { display: none; }
+  #accountsTable tbody { display: block; }
+  #accountsTable tr {
     display: flex; flex-wrap: wrap; align-items: baseline;
     column-gap: 12px; row-gap: 4px;
     border: 1px solid #e2e8f0; border-radius: 12px;
     padding: 10px 12px; margin: 0 0 10px; background: #fff;
   }
-  #viewBills td, #viewAdhoc td, #accountsTable td {
+  #accountsTable td {
     display: block; border-bottom: none; padding: 2px 0;
-  }
-  /* Bills: name + amount first, details under, buttons last. */
-  #viewBills td:nth-child(1) { order: 1; flex: 1 1 55%; font-weight: 600; }
-  #viewBills td:nth-child(3) { order: 2; flex: 0 0 auto; margin-left: auto; font-weight: 700; }
-  #viewBills td:nth-child(2) { order: 3; }
-  #viewBills td:nth-child(4) { order: 4; }
-  #viewBills td:nth-child(5) { order: 5; }
-  #viewBills td:nth-child(2), #viewBills td:nth-child(4), #viewBills td:nth-child(5) {
-    font-size: 0.82rem; color: var(--muted);
-  }
-  #viewBills td:nth-child(6) {
-    order: 6; flex: 1 1 100%; display: flex; justify-content: flex-end;
-    gap: 8px; padding-top: 6px;
-  }
-  /* One-time entries: what it was + amount first, then the date. */
-  #viewAdhoc td:nth-child(2) { order: 1; flex: 1 1 55%; font-weight: 600; }
-  #viewAdhoc td:nth-child(3) { order: 2; flex: 0 0 auto; margin-left: auto; font-weight: 700; }
-  #viewAdhoc td:nth-child(1) { order: 3; font-size: 0.82rem; color: var(--muted); }
-  #viewAdhoc td:nth-child(4) {
-    order: 4; flex: 1 1 100%; display: flex; justify-content: flex-end;
-    gap: 8px; padding-top: 6px;
   }
   /* Accounts: the account first, then both balances, labelled. */
   #accountsTable td:nth-child(1) { order: 1; flex: 1 1 100%; font-weight: 600; }
@@ -310,6 +289,8 @@ body.household-shared .owner-only-group { display: none; }
 /* Read-only buddies: every change-making control goes away. The
    server refuses their writes too — this is just the honest face. */
 body.household-readonly #billForm,
+body.household-readonly #billFormTitle,
+body.household-readonly #billFormHelp,
 body.household-readonly #adhocForm,
 body.household-readonly #manualForm,
 body.household-readonly #manualHeading,
@@ -573,11 +554,6 @@ body.household-readonly #optAdd { display: none !important; }
 }
 .n7-clickable:hover, .n7-clickable:focus-visible { background: #eef4fc; outline: none; }
 
-/* Bills & income rows open the editor too — clicking anywhere on
-   the row (not just the Edit button) fills the form — so the rows
-   take the same hover tint and pointer. */
-#billsBody tr.bill-row { cursor: pointer; }
-#billsBody tr.bill-row:hover { background: #eef4fc; }
 .n7-skipped .n7-name { color: var(--muted); text-decoration: line-through; }
 .n7-skip-label { color: var(--muted); font-weight: 600; }
 
@@ -605,6 +581,48 @@ body.household-readonly #optAdd { display: none !important; }
 .n7-paid-btn:disabled { opacity: 0.55; cursor: default; }
 #dpNeeds { margin-bottom: 10px; }
 #dpNeeds .n7-name { font-weight: 600; }
+
+/* Round 24: the always-editable cards (Bills & income, One-time
+   entries). Every entry is its own little form — fields over two
+   rows, then a slim options row with the two round-22 choices, the
+   live markers, the save state, and Delete. The cards stack their
+   fields on a phone; more rows there is fine. */
+.list-tools {
+  display: flex; align-items: center; gap: 8px; margin: 18px 0 10px;
+}
+.list-tools label { margin: 0; }
+.list-tools select { width: auto; }
+.card-list { display: flex; flex-direction: column; gap: 12px; }
+.edit-card {
+  border: 1px solid #e2e8f0; border-radius: 12px; background: #fff;
+  padding: 12px 14px 10px;
+}
+.edit-card.paused { background: #f8fafc; }
+.edit-card.paused .ec-field input, .edit-card.paused .ec-field select { color: var(--muted); }
+.ec-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.ec-row + .ec-row { margin-top: 10px; }
+.ec-field { flex: 0 1 170px; min-width: 130px; }
+.ec-field.ec-grow { flex: 1 1 200px; }
+.ec-onoff {
+  display: flex; align-items: center; gap: 7px; min-height: 40px;
+  font-size: 0.95rem; color: var(--ink); font-weight: 400; margin: 0; cursor: pointer;
+}
+.ec-onoff input { width: auto; min-height: 22px; min-width: 22px; margin: 0; }
+.ec-opts { align-items: center; }
+.ec-opts .ec-field { flex: 0 1 230px; }
+.ec-opts .bill-tag { margin-left: 0; }
+.ec-state { margin-left: auto; font-size: 0.85rem; color: var(--muted); white-space: nowrap; }
+.ec-state.ok { color: var(--good); font-weight: 600; }
+.ec-note { margin: 8px 0 2px; min-height: 0; }
+.edit-card input:disabled, .edit-card select:disabled {
+  background: #f1f5f9; color: var(--muted); cursor: default;
+}
+@media (max-width: 700px) {
+  .ec-field { flex: 1 1 140px; }
+  .ec-field.ec-grow { flex: 1 1 100%; }
+  .ec-opts .ec-field { flex: 1 1 100%; }
+  .ec-state { margin-left: 0; }
+}
 
 /* Change-one-day card */
 .modal {

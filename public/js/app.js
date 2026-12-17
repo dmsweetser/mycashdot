@@ -151,7 +151,6 @@ function countViewPath(path) {
     gcPendingPath = path; // the script is still loading; count on arrival
   }
 }
-let editingBillId = null;
 // Households (buddies): whose money the app is showing. 'owner' is
 // your own; a shared household carries the owner's id + email and a
 // role — 'read' (can look) or 'edit' (can change things).
@@ -1708,34 +1707,22 @@ $('optAdd').addEventListener('click', dotOptAdd);
 
 /* ------------------------------- bills ------------------------------- */
 
-/* Column sorting for the two money tables (bills here, one-time
-   entries below): click a header to sort by that column, click it
-   again to flip direction. The state is just { key, dir } per
-   table; the sorted column gets a quiet ▲/▼ after its name. Until
-   a header is clicked, each list keeps the order it has always
-   had — sorting is a view choice, never a data change. */
-function bindSortableHeaders(viewId, state, render) {
-  document.querySelectorAll(`#${viewId} thead th[data-sort]`).forEach((th) => {
-    th.dataset.label = th.textContent;
-    th.addEventListener('click', () => {
-      const key = th.dataset.sort;
-      if (state.key === key) state.dir *= -1;
-      else { state.key = key; state.dir = 1; }
-      paintSortHeaders(viewId, state);
-      render();
-    });
-  });
-}
-
-function paintSortHeaders(viewId, state) {
-  document.querySelectorAll(`#${viewId} thead th[data-sort]`).forEach((th) => {
-    const active = state.key === th.dataset.sort;
-    th.classList.toggle('sorted', active);
-    th.textContent = th.dataset.label + (active ? (state.dir === 1 ? ' ▲' : ' ▼') : '');
-    if (active) th.setAttribute('aria-sort', state.dir === 1 ? 'ascending' : 'descending');
-    else th.removeAttribute('aria-sort');
-  });
-}
+/* Round 24: the Bills & income list and the One-time entries list
+   are ALWAYS-EDITABLE CARDS. There is no Edit button and no editor
+   popup in these two views: every entry is shown as its own little
+   form — all fields on the card, laid out over two rows — and
+   typing is detected as it's made. The card says "Not saved yet…"
+   while a change waits, saves after a short pause (never one
+   request per keystroke), and confirms with a quiet "Saved ✓".
+   A value that can't save gets a plain note under the card the
+   moment it's typed, and nothing is sent. Sorting moved from the
+   old table headers to a small "Sort by" control per view; the
+   order rules are the ones the headers used. Read-only buddies get
+   the same cards with every control disabled — the owner's real
+   list, it just won't take changes. (The change-one-day card and
+   the one-time-entry card on Home are untouched: they answer a
+   different question — "just this once?" — and still open from
+   the dot panel.) */
 
 let billsCache = [];
 const billSort = { key: null, dir: 1 };
@@ -1749,6 +1736,130 @@ const BILL_COMPARE = {
   anchor_date: (a, b) => (a.anchor_date < b.anchor_date ? -1 : a.anchor_date > b.anchor_date ? 1 : 0),
 };
 
+/* ---- small DOM builders for the cards ---- */
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function ecField(labelText, control, grow) {
+  const wrap = el('div', `ec-field${grow ? ' ec-grow' : ''}`);
+  const lab = el('label', null, labelText);
+  if (control.id) lab.htmlFor = control.id;
+  wrap.append(lab, control);
+  return wrap;
+}
+function ecInput(type, value) {
+  const i = document.createElement('input');
+  i.type = type;
+  i.value = value;
+  return i;
+}
+function ecSelect(options, value) {
+  const s = document.createElement('select');
+  for (const [v, label] of options) {
+    const o = document.createElement('option');
+    o.value = v;
+    o.textContent = label;
+    s.appendChild(o);
+  }
+  s.value = value;
+  return s;
+}
+
+/* ---- the shared auto-save wiring ----
+   read() builds the payload from the card's fields; validate()
+   returns '' or the plain-words problem (the server's own words);
+   save() sends it; onSaved() folds the server's record back into
+   the caches. The projection reload is coalesced across cards, so
+   a burst of edits costs one reload at the end. */
+let projectionReloadTimer = null;
+function scheduleProjectionReload() {
+  if (projectionReloadTimer) clearTimeout(projectionReloadTimer);
+  projectionReloadTimer = setTimeout(() => {
+    projectionReloadTimer = null;
+    loadProjection().catch(() => {});
+  }, 700);
+}
+
+function wireCardAutoSave({ card, read, validate, save, onSaved }) {
+  const noteEl = card.querySelector('.ec-note');
+  const stateEl = card.querySelector('.ec-state');
+  let saved = read(); // the payload the card opened with
+  let timer = null;
+  let inFlight = false;
+  let again = false; // edited again while a save was in flight
+  let flashTimer = null;
+
+  function setState(text, ok) {
+    if (flashTimer) { clearTimeout(flashTimer); flashTimer = null; }
+    stateEl.textContent = text || '';
+    stateEl.classList.toggle('ok', !!ok);
+    if (text === 'Saved ✓') {
+      flashTimer = setTimeout(() => { stateEl.textContent = ''; stateEl.classList.remove('ok'); }, 2500);
+    }
+  }
+  function setNote(msg) {
+    noteEl.textContent = msg || '';
+    noteEl.classList.toggle('hidden', !msg);
+  }
+
+  async function flush() {
+    timer = null;
+    const payload = read();
+    if (validate(payload) || JSON.stringify(payload) === JSON.stringify(saved)) {
+      if (!inFlight) setState('');
+      return;
+    }
+    if (inFlight) { again = true; return; }
+    inFlight = true;
+    setState('Saving…');
+    try {
+      const record = await save(payload);
+      saved = payload;
+      if (onSaved) onSaved(record);
+      setNote('');
+      scheduleProjectionReload();
+      if (again) {
+        again = false;
+        inFlight = false;
+        check();
+      } else {
+        setState('Saved ✓', true);
+      }
+    } catch (err) {
+      setNote(`Couldn't save that: ${err.message}`);
+      setState('');
+    } finally {
+      inFlight = false;
+    }
+  }
+
+  function check() {
+    const payload = read();
+    const problem = validate(payload);
+    if (problem) {
+      if (timer) { clearTimeout(timer); timer = null; }
+      setNote(problem);
+      setState('');
+      return;
+    }
+    setNote('');
+    if (JSON.stringify(payload) === JSON.stringify(saved)) {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (!inFlight) setState('');
+      return;
+    }
+    setState('Not saved yet…');
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(flush, 600);
+  }
+
+  card.addEventListener('input', check);
+  card.addEventListener('change', check);
+}
+
 async function loadBills() {
   const { bills } = await api('/api/bills');
   billsById = new Map(bills.map((b) => [b.id, b]));
@@ -1756,111 +1867,181 @@ async function loadBills() {
   renderBills();
 }
 
-const BILL_KIND_LABEL = { bill: 'Money out', income: 'Money in' };
-const BILL_FREQ_LABEL = {
-  once: 'Once', weekly: 'Every week', biweekly: 'Every 2 weeks',
-  monthly: 'Every month', quarterly: 'Every 3 months', annual: 'Yearly',
-};
-function renderBills() {
-  const body = $('billsBody');
-  body.innerHTML = '';
+function sortedBills() {
   const bills = [...billsCache];
   if (billSort.key && BILL_COMPARE[billSort.key]) {
     const cmp = BILL_COMPARE[billSort.key];
     bills.sort((a, b) => billSort.dir * (cmp(a, b) || a.name.localeCompare(b.name) || a.id - b.id));
   }
-  for (const b of bills) {
-    const tr = document.createElement('tr');
-    const cells = [
-      null,
-      BILL_KIND_LABEL[b.kind] || b.kind,
-      null,
-      BILL_FREQ_LABEL[b.frequency] || b.frequency,
-      prettyDate(b.anchor_date) + (b.end_date ? ` → ${prettyDate(b.end_date)}` : ''),
-    ];
-    cells.forEach((c, i) => {
-      const td = document.createElement('td');
-      if (i === 0) {
-        td.append(document.createTextNode(b.name + (b.active ? '' : ' (paused)')));
-        if (b.payday_timing) {
-          const tag = document.createElement('span');
-          tag.className = 'bill-tag';
-          tag.textContent = 'lands on payday';
-          td.append(tag);
-        }
-        if (b.pay_self) {
-          const tag = document.createElement('span');
-          tag.className = 'bill-tag';
-          tag.textContent = 'you pay this one';
-          td.append(tag);
-        }
-      } else if (i === 2) { td.className = 'num'; td.textContent = money(b.amount); }
-      else td.textContent = c;
-      tr.appendChild(td);
-    });
-    const td = document.createElement('td');
-    td.className = 'row-actions';
-    const edit = document.createElement('button');
-    edit.className = 'link-btn'; edit.textContent = 'Edit';
-    edit.addEventListener('click', () => fillBillForm(b));
-    const del = document.createElement('button');
-    del.className = 'link-btn danger'; del.textContent = 'Delete';
+  return bills;
+}
+
+function paintBillSortTools() {
+  $('billSortSel').value = billSort.key || '';
+  $('billSortDir').textContent = billSort.dir === 1 ? '▲' : '▼';
+}
+$('billSortSel').addEventListener('change', () => {
+  billSort.key = $('billSortSel').value || null;
+  paintBillSortTools();
+  reorderBillCards();
+});
+$('billSortDir').addEventListener('click', () => {
+  billSort.dir *= -1;
+  paintBillSortTools();
+  reorderBillCards();
+});
+/* Sorting the cards MOVES the existing card elements instead of
+   rebuilding them, so a half-typed edit (and its save timer)
+   survives a sort untouched. */
+function reorderBillCards() {
+  const list = $('billsList');
+  for (const b of sortedBills()) {
+    const card = list.querySelector(`[data-bill-id="${b.id}"]`);
+    if (card) list.appendChild(card);
+  }
+}
+
+function renderBills() {
+  const list = $('billsList');
+  list.innerHTML = '';
+  paintBillSortTools();
+  const ro = householdReadOnly();
+  $('billsReadonlyNote').classList.toggle('hidden', !ro);
+  if (ro) {
+    $('billsReadonlyNote').textContent =
+      `This is ${currentHousehold.ownerEmail}'s money — you can look, but not change things. The cards show everything just as it is.`;
+  }
+  const bills = sortedBills();
+  for (const b of bills) list.appendChild(buildBillCard(b));
+  if (!bills.length) list.appendChild(el('p', 'muted', 'No bills yet — add your first one with the form above.'));
+}
+
+function validateBillPayload(p) {
+  if (!p.name) return 'Give it a name.';
+  if (!Number.isFinite(p.amount) || p.amount <= 0) return 'Type an amount bigger than 0.';
+  if (!p.anchor_date) return 'Pick the first date.';
+  return '';
+}
+
+function buildBillCard(b) {
+  const ro = householdReadOnly();
+  const card = el('div', 'edit-card');
+  card.dataset.billId = b.id;
+  if (!b.active) card.classList.add('paused');
+  const p = `bill-${b.id}-`;
+
+  const name = ecInput('text', b.name); name.id = `${p}name`;
+  const amount = ecInput('number', b.amount); amount.id = `${p}amount`;
+  amount.step = '0.01'; amount.min = '0';
+  const kind = ecSelect(
+    [['bill', 'Money out (bill)'], ['income', 'Money in (pay, etc.)']], b.kind);
+  kind.id = `${p}kind`;
+  const freq = ecSelect(
+    [['once', 'Once'], ['weekly', 'Every week'], ['biweekly', 'Every 2 weeks'],
+     ['monthly', 'Every month'], ['quarterly', 'Every 3 months'], ['annual', 'Yearly']],
+    b.frequency);
+  freq.id = `${p}freq`;
+  const anchor = ecInput('date', b.anchor_date); anchor.id = `${p}anchor`;
+  const end = ecInput('date', b.end_date || ''); end.id = `${p}end`;
+  const category = ecInput('text', b.category || ''); category.id = `${p}category`;
+  const active = ecInput('checkbox', ''); active.checked = !!b.active;
+  const when = ecSelect(
+    [['own', 'On its own date'], ['payday', 'On the closest payday']],
+    b.payday_timing ? 'payday' : 'own');
+  when.id = `${p}when`;
+  const how = ecSelect(
+    [['auto', 'It comes out on its own'], ['self', 'I pay it myself']],
+    b.pay_self ? 'self' : 'auto');
+  how.id = `${p}how`;
+
+  const row1 = el('div', 'ec-row');
+  row1.append(
+    ecField('Name', name, true),
+    ecField('Amount ($)', amount),
+    ecField('Type', kind),
+  );
+  const onOff = el('div', 'ec-field');
+  onOff.appendChild(el('label', null, 'On or off'));
+  const onOffLabel = el('label', 'ec-onoff');
+  onOffLabel.append(active, document.createTextNode(' On'));
+  onOff.appendChild(onOffLabel);
+  const row2 = el('div', 'ec-row');
+  row2.append(
+    ecField('How often', freq),
+    ecField('First date', anchor),
+    ecField('End date (optional)', end),
+    ecField('Category (optional)', category, true),
+    onOff,
+  );
+  const paydayTag = el('span', 'bill-tag', 'lands on payday');
+  paydayTag.classList.toggle('hidden', !b.payday_timing);
+  const selfTag = el('span', 'bill-tag', 'you pay this one');
+  selfTag.classList.toggle('hidden', !b.pay_self);
+  const state = el('span', 'ec-state');
+  const opts = el('div', 'ec-row ec-opts');
+  opts.append(ecField('When should it land?', when), ecField('How is it paid?', how), paydayTag, selfTag, state);
+  if (!ro) {
+    const del = el('button', 'link-btn danger', 'Delete');
+    del.type = 'button';
     del.addEventListener('click', async () => {
-      const shortName = b.name.length > 24 ? `${b.name.slice(0, 24)}…` : b.name;
+      const shown = name.value.trim() || b.name;
+      const shortName = shown.length > 24 ? `${shown.slice(0, 24)}…` : shown;
       if (!await askConfirm({
-        title: `Delete "${b.name}"?`,
+        title: `Delete "${shown}"?`,
         body: 'This bill and its one-time changes will be gone for good.',
         yesLabel: `Delete ${shortName}`, noLabel: 'Keep it',
       })) return;
-      await api(`/api/bills/${b.id}`, { method: 'DELETE' });
-      await Promise.all([loadBills(), loadProjection()]);
+      try {
+        await api(`/api/bills/${b.id}`, { method: 'DELETE' });
+        card.remove();
+        billsCache = billsCache.filter((x) => x.id !== b.id);
+        billsById.delete(b.id);
+        await loadProjection();
+      } catch (err) { showToast(err.message, 'warn'); }
     });
-    if (!householdReadOnly()) {
-      td.append(edit, del);
-      // The whole row opens the editor, not just the Edit button —
-      // the hover tint and pointer (style.css) promise exactly that.
-      tr.classList.add('bill-row');
-      tr.title = 'Click to edit';
-      tr.addEventListener('click', (e) => {
-        if (e.target.closest('button')) return; // Edit/Delete keep their own jobs
-        fillBillForm(b);
-      });
-    }
-    tr.appendChild(td);
-    body.appendChild(tr);
+    opts.appendChild(del);
   }
-}
-bindSortableHeaders('viewBills', billSort, renderBills);
+  const note = el('p', 'ec-note error-text hidden');
+  card.append(row1, row2, opts, note);
 
-function fillBillForm(b) {
-  editingBillId = b.id;
-  $('billName').value = b.name;
-  $('billAmount').value = b.amount;
-  $('billKind').value = b.kind;
-  $('billFreq').value = b.frequency;
-  $('billAnchor').value = b.anchor_date;
-  $('billEnd').value = b.end_date || '';
-  $('billCategory').value = b.category || '';
-  document.querySelector(`input[name="billWhen"][value="${b.payday_timing ? 'payday' : 'own'}"]`).checked = true;
-  document.querySelector(`input[name="billHow"][value="${b.pay_self ? 'self' : 'auto'}"]`).checked = true;
-  $('billFormTitle').textContent = `Edit: ${b.name}`;
-  $('billFormHelp').textContent = "You're changing this bill itself — the new amount and timing apply every time it happens.";
-  $('billSubmit').textContent = 'Save changes';
-  $('billCancel').classList.remove('hidden');
-  $('billFormTitle').scrollIntoView({ block: 'nearest' });
-  $('billName').focus();
-  $('billName').select();
-}
+  // The two markers and the paused look follow the fields live,
+  // as they're changed — not just after a save.
+  const syncDecor = () => {
+    paydayTag.classList.toggle('hidden', when.value !== 'payday');
+    selfTag.classList.toggle('hidden', how.value !== 'self');
+    card.classList.toggle('paused', !active.checked);
+  };
+  card.addEventListener('input', syncDecor);
+  card.addEventListener('change', syncDecor);
 
-function resetBillForm() {
-  editingBillId = null;
-  $('billForm').reset();
-  $('billFormTitle').textContent = 'Add a bill or income';
-  $('billFormHelp').textContent = 'Fill in the blanks — it will show up on your road on the days you pick.';
-  $('billSubmit').textContent = 'Add';
-  $('billCancel').classList.add('hidden');
+  if (ro) {
+    for (const c of [name, amount, kind, freq, anchor, end, category, active, when, how]) c.disabled = true;
+  } else {
+    wireCardAutoSave({
+      card,
+      read: () => ({
+        name: name.value.trim(),
+        amount: Number(amount.value),
+        kind: kind.value,
+        frequency: freq.value,
+        anchor_date: anchor.value,
+        end_date: end.value || null,
+        category: category.value.trim() || null,
+        active: active.checked,
+        payday_timing: when.value === 'payday',
+        pay_self: how.value === 'self',
+      }),
+      validate: validateBillPayload,
+      save: (payload) => api(`/api/bills/${b.id}`, { method: 'PUT', body: payload }).then((r) => r.bill),
+      onSaved: (record) => {
+        const i = billsCache.findIndex((x) => x.id === b.id);
+        if (i >= 0) billsCache[i] = record;
+        billsById.set(b.id, record);
+      },
+    });
+  }
+  return card;
 }
-$('billCancel').addEventListener('click', resetBillForm);
 
 $('billForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -1877,12 +2058,10 @@ $('billForm').addEventListener('submit', async (e) => {
     pay_self: document.querySelector('input[name="billHow"]:checked')?.value === 'self',
   };
   try {
-    const wasEditing = editingBillId;
-    if (editingBillId) await api(`/api/bills/${editingBillId}`, { method: 'PUT', body: payload });
-    else await api('/api/bills', { method: 'POST', body: payload });
-    resetBillForm();
+    await api('/api/bills', { method: 'POST', body: payload });
+    $('billForm').reset();
     await Promise.all([loadBills(), loadProjection()]);
-    showToast(wasEditing ? 'Saved.' : 'Added.');
+    showToast('Added.');
   } catch (err) {
     showToast(err.message, 'warn');
   }
@@ -1905,12 +2084,32 @@ async function loadAdhoc() {
   renderAdhoc();
 }
 
+function paintAdhocSortTools() {
+  $('adhocSortSel').value = adhocSort.key || '';
+  $('adhocSortDir').textContent = adhocSort.dir === 1 ? '▲' : '▼';
+}
+$('adhocSortSel').addEventListener('change', () => {
+  adhocSort.key = $('adhocSortSel').value || null;
+  renderAdhoc();
+});
+$('adhocSortDir').addEventListener('click', () => {
+  adhocSort.dir *= -1;
+  renderAdhoc();
+});
+
 function renderAdhoc() {
-  const body = $('adhocBody');
-  body.innerHTML = '';
+  const list = $('adhocList');
+  list.innerHTML = '';
+  paintAdhocSortTools();
+  const ro = householdReadOnly();
+  $('adhocReadonlyNote').classList.toggle('hidden', !ro);
+  if (ro) {
+    $('adhocReadonlyNote').textContent =
+      `This is ${currentHousehold.ownerEmail}'s money — you can look, but not change things. The cards show everything just as it is.`;
+  }
   // Unsorted, the list is what it has always been: the 25 most
   // recent entries. Sorted, the chosen column orders the whole
-  // list first, then the same 25-row window applies.
+  // list first, then the same 25-entry window applies.
   let recent;
   if (adhocSort.key && ADHOC_COMPARE[adhocSort.key]) {
     const cmp = ADHOC_COMPARE[adhocSort.key];
@@ -1920,34 +2119,83 @@ function renderAdhoc() {
   } else {
     recent = [...adhocCache].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 25);
   }
-  for (const a of recent) {
-    const tr = document.createElement('tr');
-    const d = document.createElement('td'); d.textContent = prettyDate(a.date);
-    const desc = document.createElement('td'); desc.textContent = a.description;
-    const amt = document.createElement('td');
-    amt.className = `num ${a.amount > 0 ? 'pos' : 'neg'}`;
-    amt.textContent = `${a.amount > 0 ? '+' : '−'}${money(Math.abs(a.amount))}`;
-    const td = document.createElement('td');
-    const edit = document.createElement('button');
-    edit.className = 'link-btn'; edit.textContent = 'Edit';
-    edit.addEventListener('click', () => openAdhocEditor(a.id));
-    const del = document.createElement('button');
-    del.className = 'link-btn danger'; del.textContent = 'Delete';
+  for (const a of recent) list.appendChild(buildAdhocCard(a));
+  if (!recent.length) list.appendChild(el('p', 'muted', 'No one-time entries yet — add your first one with the form above.'));
+}
+
+function validateAdhocPayload(p) {
+  if (!p.date) return 'Pick a date.';
+  if (!p.description) return 'Say what it was — a word or two is fine.';
+  if (!Number.isFinite(p.amount) || p.amount === 0) return 'Type an amount — money in or money out, but not 0.';
+  return '';
+}
+
+function buildAdhocCard(a) {
+  const ro = householdReadOnly();
+  const card = el('div', 'edit-card');
+  card.dataset.adhocId = a.id;
+  const p = `adhoc-${a.id}-`;
+
+  const desc = ecInput('text', a.description); desc.id = `${p}desc`;
+  const date = ecInput('date', a.date); date.id = `${p}date`;
+  const amount = ecInput('number', Math.abs(a.amount)); amount.id = `${p}amount`;
+  amount.step = '0.01'; amount.min = '0';
+  const dir = ecSelect(
+    [['out', 'Money out'], ['in', 'Money in']], a.amount > 0 ? 'in' : 'out');
+  dir.id = `${p}dir`;
+
+  const row1 = el('div', 'ec-row');
+  row1.append(ecField('What was it?', desc, true), ecField('Date', date));
+  const state = el('span', 'ec-state');
+  const row2 = el('div', 'ec-row ec-opts');
+  row2.append(ecField('Amount ($)', amount), ecField('Which way?', dir), state);
+  if (!ro) {
+    const del = el('button', 'link-btn danger', 'Delete');
+    del.type = 'button';
     del.addEventListener('click', async () => {
+      const shown = desc.value.trim() || a.description;
       if (!await askConfirm({
-        title: `Delete "${a.description}"?`,
+        title: `Delete "${shown}"?`,
         body: 'This one-time entry will be gone for good.',
         yesLabel: 'Delete entry', noLabel: 'Keep it',
       })) return;
-      await api(`/api/adhoc/${a.id}`, { method: 'DELETE' });
-      await Promise.all([loadAdhoc(), loadProjection()]);
+      try {
+        await api(`/api/adhoc/${a.id}`, { method: 'DELETE' });
+        card.remove();
+        adhocCache = adhocCache.filter((x) => x.id !== a.id);
+        adhocById.delete(a.id);
+        await loadProjection();
+      } catch (err) { showToast(err.message, 'warn'); }
     });
-    if (!householdReadOnly()) td.append(edit, document.createTextNode(' '), del);
-    tr.append(d, desc, amt, td);
-    body.appendChild(tr);
+    row2.appendChild(del);
   }
+  const note = el('p', 'ec-note error-text hidden');
+  card.append(row1, row2, note);
+
+  if (ro) {
+    for (const c of [desc, date, amount, dir]) c.disabled = true;
+  } else {
+    wireCardAutoSave({
+      card,
+      // The entry's note (set by the daily review, never shown as a
+      // field) rides along unchanged so saving a card can't erase it.
+      read: () => ({
+        date: date.value,
+        description: desc.value.trim(),
+        amount: Math.abs(Number(amount.value)) * (dir.value === 'in' ? 1 : -1),
+        note: a.note || null,
+      }),
+      validate: validateAdhocPayload,
+      save: (payload) => api(`/api/adhoc/${a.id}`, { method: 'PUT', body: payload }).then((r) => r.adhoc),
+      onSaved: (record) => {
+        const i = adhocCache.findIndex((x) => x.id === a.id);
+        if (i >= 0) adhocCache[i] = record;
+        adhocById.set(a.id, record);
+      },
+    });
+  }
+  return card;
 }
-bindSortableHeaders('viewAdhoc', adhocSort, renderAdhoc);
 
 $('adhocForm').addEventListener('submit', async (e) => {
   e.preventDefault();

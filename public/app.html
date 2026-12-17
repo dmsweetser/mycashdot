@@ -354,10 +354,8 @@
     <div class="panel view hidden col" id="viewBills">
       <h2>Bills &amp; income</h2>
       <p class="muted">Every bill starts on its first date and repeats from there. Nothing ever shows up before that first date.</p>
-      <table>
-        <thead><tr><th class="sortable" data-sort="name">Name</th><th class="sortable" data-sort="kind">Type</th><th class="num sortable" data-sort="amount">Amount</th><th class="sortable" data-sort="frequency">How often</th><th class="sortable" data-sort="anchor_date">First date</th><th></th></tr></thead>
-        <tbody id="billsBody"></tbody>
-      </table>
+      <p class="muted">Every card below is the bill itself — change anything right on the card and it saves as you type. There's no Edit button to hunt for.</p>
+      <p class="muted hidden" id="billsReadonlyNote"></p>
       <h3 id="billFormTitle">Add a bill or income</h3>
       <p class="muted" id="billFormHelp">Fill in the blanks — it will show up on your road on the days you pick.</p>
       <form class="grid" id="billForm">
@@ -386,9 +384,21 @@
         </div>
         <div>
           <button class="btn small" type="submit" id="billSubmit">Add</button>
-          <button class="btn secondary small hidden" type="button" id="billCancel">Cancel edit</button>
         </div>
       </form>
+      <div class="list-tools">
+        <label for="billSortSel">Sort by</label>
+        <select id="billSortSel">
+          <option value="">Usual order</option>
+          <option value="name">Name</option>
+          <option value="kind">Type</option>
+          <option value="amount">Amount</option>
+          <option value="frequency">How often</option>
+          <option value="anchor_date">First date</option>
+        </select>
+        <button class="link-btn" type="button" id="billSortDir" aria-label="Flip the sort direction">▲</button>
+      </div>
+      <div id="billsList" class="card-list"></div>
       <div class="vote-slot hidden">
         <button type="button" class="vote-btn" data-vote="auto-sort">I would pay to have my bank transactions sorted into my budget for me.</button>
         <span class="vote-note muted hidden"></span>
@@ -409,10 +419,19 @@
           <select id="adhocDir"><option value="out">Money out</option><option value="in">Money in</option></select></div>
         <div><button class="btn small" type="submit">Add entry</button></div>
       </form>
-      <table>
-        <thead><tr><th class="sortable" data-sort="date">Date</th><th class="sortable" data-sort="description">Description</th><th class="num sortable" data-sort="amount">Amount</th><th></th></tr></thead>
-        <tbody id="adhocBody"></tbody>
-      </table>
+      <p class="muted">Each entry below is ready to change — fix anything right on its card and it saves as you type.</p>
+      <p class="muted hidden" id="adhocReadonlyNote"></p>
+      <div class="list-tools">
+        <label for="adhocSortSel">Sort by</label>
+        <select id="adhocSortSel">
+          <option value="">Newest first (usual)</option>
+          <option value="date">Date</option>
+          <option value="description">What it was</option>
+          <option value="amount">Amount</option>
+        </select>
+        <button class="link-btn" type="button" id="adhocSortDir" aria-label="Flip the sort direction">▲</button>
+      </div>
+      <div id="adhocList" class="card-list"></div>
     </div>
 
     <div class="panel view hidden col" id="viewBilling">
