@@ -147,8 +147,32 @@ sign in as anyone — <strong>never enable mock mode in production</strong>.</p>
    exact: the manifest must be application/manifest+json, and the
    service worker must never itself be cached by the browser's HTTP
    cache (a stale worker would pin an old shell forever).
-   Round 39: both also carry Cache-Control: no-transform — see the
-   note above the static mount below. */
+   Round 39 — Cache-Control: no-transform, scoped to DOCUMENTS:
+   Daniel's Android Edge intermittently served the app through a
+   transforming layer (its simplified/translated view; he had to
+   choose "Show original content" before voice entry would start,
+   because the transformed copy rewrites the page and its
+   resources and the on-device model can't run in it).
+   no-transform (RFC 9111 §5.2.2.6) is the standards-based opt-out
+   a site can send — transforming intermediaries (Web Light-class
+   transcoders document exactly this page-level opt-out) must not
+   modify the response's body, Content-Encoding, Content-Range, or
+   Content-Type. It rides on the HTML documents (the app shell,
+   /privacy, /terms), the manifest, and the worker script — all
+   small, where it costs nothing measurable.
+   It is deliberately NOT on the static assets (JS/CSS, the voice
+   model, the runtime wasm): the first cut of this round put it
+   there too, and the live check caught the conflict — Caddy, as
+   the reverse proxy in front of this app, honors no-transform
+   itself and stops compressing those responses, which would have
+   sent the ~22MB runtime wasm uncompressed on every first voice
+   run (measured live: app.js back to full size, no
+   Content-Encoding). Proven compression beats a speculative
+   header on the heavy files; the document-level opt-out is the
+   control point, because a transcoder that leaves the document
+   alone never gets to rewrite the URLs inside it. Whether Edge's
+   on-device view honors the directive can't be proven from here;
+   "show original content" remains the fallback. */
 app.get('/manifest.webmanifest', (req, res) => {
   res.type('application/manifest+json');
   res.set('Cache-Control', 'no-transform');
@@ -183,35 +207,7 @@ app.get(['/app', '/app.html'], (req, res) => {
 });
 app.get('/privacy', (req, res) => { res.set('Cache-Control', 'no-transform'); res.sendFile(path.join(PUBLIC_DIR, 'privacy.html')); });
 app.get('/terms', (req, res) => { res.set('Cache-Control', 'no-transform'); res.sendFile(path.join(PUBLIC_DIR, 'terms.html')); });
-/* Round 39: every static asset — the shell's JS/CSS, the voice
-   model and runtime under /models and /vendor, icons, the legal
-   pages — also carries Cache-Control: no-transform. Daniel's
-   Android Edge intermittently served the app through a
-   transforming layer (its simplified/translated view; he had to
-   choose "Show original content" before voice entry would start,
-   because the transformed copy rewrites resources and the
-   on-device model can't run in it). no-transform (RFC 9111
-   §5.2.2.6) is the standards-based opt-out: an intermediary must
-   not modify a response's body, Content-Encoding, Content-Range,
-   or Content-Type. It changes NO caching semantics — it is
-   orthogonal to freshness directives and rides alongside the
-   static mount's own value — and it does not govern our own
-   compression (Caddy's encode is part of this origin's server
-   stack, not an intermediary; verified live after shipping).
-   Whether Edge's on-device view honors the directive can't be
-   proven from here; it is the one sanctioned signal a site can
-   send, and "show original content" remains the fallback. */
-app.use(express.static(PUBLIC_DIR, {
-  index: false,
-  setHeaders: (res) => {
-    /* serve-static's own default is "public, max-age=0"; writing
-       the complete value keeps those semantics byte-identical
-       with no-transform riding alongside (the callback runs
-       before the default would be applied, so appending to the
-       current header isn't reliable here). */
-    res.setHeader('Cache-Control', 'public, max-age=0, no-transform');
-  },
-}));
+app.use(express.static(PUBLIC_DIR, { index: false }));
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
 

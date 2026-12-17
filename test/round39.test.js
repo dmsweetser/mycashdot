@@ -136,31 +136,36 @@ test('the daily low-cash reminder is a different feature — untouched', async (
 });
 
 /* ------------------------- Part C: no-transform -------------------------
-   The shell and every asset carry Cache-Control: no-transform (the
-   RFC 9111 opt-out for transforming intermediaries — Daniel's Edge
-   "show original content" layer), with each response's own caching
-   directives preserved alongside it. */
+   The HTML documents, the manifest, and the worker script carry
+   Cache-Control: no-transform (the RFC 9111 opt-out for transforming
+   intermediaries — Daniel's Edge "show original content" layer),
+   each keeping its own caching directives alongside it. The heavy
+   static assets deliberately do NOT: Caddy honors the directive by
+   refusing to compress, and their compression is load-bearing. */
 
 async function rawHeaders(p) {
   const res = await fetch(base + p);
   return res.headers.get('cache-control') || '';
 }
 
-test('no-transform rides on the shell, the worker, and the assets (Part C)', async () => {
+test('no-transform rides on the documents — and NOT on the heavy assets (Part C)', async () => {
   const shell = await rawHeaders('/app');
   assert.ok(shell.includes('no-transform'), `/app: ${shell}`);
   const sw = await rawHeaders('/sw.js');
   assert.ok(sw.includes('no-cache'), `the worker still refuses HTTP caching: ${sw}`);
   assert.ok(sw.includes('no-transform'), `/sw.js: ${sw}`);
-  const js = await rawHeaders('/js/app.js');
-  assert.ok(js.includes('no-transform'), `/js/app.js: ${js}`);
-  assert.ok(js.includes('max-age=0'), `the static mount's own directive survives: ${js}`);
-  const css = await rawHeaders('/css/style.css');
-  assert.ok(css.includes('no-transform'), `/css/style.css: ${css}`);
   const manifest = await rawHeaders('/manifest.webmanifest');
   assert.ok(manifest.includes('no-transform'), `/manifest.webmanifest: ${manifest}`);
+  /* The heavy assets must NOT carry it: Caddy honors no-transform
+     by refusing to compress the response, and the voice stack's
+     compression is proven and load-bearing (the runtime wasm is
+     ~22MB raw, ~5.4MB gzipped). The document-level opt-out is
+     the control point. */
+  const js = await rawHeaders('/js/app.js');
+  assert.ok(!js.includes('no-transform'), `/js/app.js must stay compressible: ${js}`);
+  assert.ok(js.includes('max-age=0'), `the static mount's own directive is intact: ${js}`);
   const model = await rawHeaders('/models/moonshine-tiny-ONNX/onnx/encoder_model_quantized.onnx');
-  assert.ok(model.includes('no-transform'), `model file: ${model}`);
+  assert.ok(!model.includes('no-transform'), `model file must stay compressible: ${model}`);
 });
 
 test('round 39 pins: shell v34, and the mobile-pass rules are in the CSS', async () => {
