@@ -16,7 +16,14 @@ const router = express.Router();
 router.get('/config', (req, res) => {
   const { goatcounterCode } = require('../analytics');
   const { edition } = require('../edition');
-  res.json({ mockMode: mockMode(), goatcounterCode: goatcounterCode() || null, edition: edition() });
+  const push = require('../push');
+  res.json({
+    mockMode: mockMode(),
+    goatcounterCode: goatcounterCode() || null,
+    edition: edition(),
+    // The push PUBLIC key — safe to publish; the private key never leaves the server.
+    vapidPublicKey: push.vapidPublicKey(),
+  });
 });
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -811,6 +818,36 @@ router.post('/votes/:feature', votesGate, auth.requireAuth, (req, res) => {
   }
   db.prepare('INSERT INTO votes (user_id, feature_key) VALUES (?, ?)').run(req.user.id, feature);
   return res.status(201).json({ feature, voted: true });
+});
+
+/* Phone alerts (round 23) — a device signs itself up for push.
+   Guests can't: an alert needs an account to belong to. Works in
+   both editions (a manual-product feature, like the votes). */
+router.post('/push/subscribe', auth.requireAuth, (req, res) => {
+  if (req.user.is_guest) {
+    return res.status(403).json({
+      error: 'sign_in_required',
+      message: 'Make your free account first — then alerts can find your phone.',
+    });
+  }
+  const { endpoint, keys } = req.body || {};
+  if (
+    typeof endpoint !== 'string' || !endpoint.startsWith('https://') ||
+    !keys || typeof keys.p256dh !== 'string' || !keys.p256dh ||
+    typeof keys.auth !== 'string' || !keys.auth
+  ) {
+    return res.status(400).json({ error: 'validation', message: 'That sign-up did not come through — try again.' });
+  }
+  require('../push').saveSubscription(req.user.id, { endpoint, keys });
+  res.status(201).json({ ok: true });
+});
+
+router.post('/push/unsubscribe', auth.requireAuth, (req, res) => {
+  const { endpoint } = req.body || {};
+  if (typeof endpoint === 'string' && endpoint) {
+    require('../push').removeSubscription(req.user.id, endpoint);
+  }
+  res.json({ ok: true });
 });
 
 router.get('/admin/vote-tally', auth.requireAuth, (req, res) => {

@@ -7,7 +7,7 @@
    Bump SHELL_VERSION whenever the shell changes and old caches are
    cleaned up on activate. */
 
-const SHELL_VERSION = 'v15';
+const SHELL_VERSION = 'v16';
 const SHELL_CACHE = `mycashdot-shell-${SHELL_VERSION}`;
 const SHELL_FILES = [
   '/app',
@@ -75,4 +75,36 @@ self.addEventListener('fetch', (event) => {
       return cached || network;
     })
   );
+});
+
+/* Phone alerts (round 23): the server pushes a small JSON note —
+   { title, body } — when a pay-it-myself bill is coming up. Show it
+   as-is; tapping it opens (or focuses) the app. */
+self.addEventListener('push', (event) => {
+  let data = { title: 'MyCashDot', body: 'A bill you pay yourself is coming up.' };
+  try {
+    if (event.data) data = { ...data, ...event.data.json() };
+  } catch { /* a garbled push still shows the plain fallback */ }
+  event.waitUntil(
+    self.registration.showNotification(data.title, {
+      body: data.body,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: 'mycashdot-pay-alert',
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of windows) {
+      if (new URL(client.url).origin === self.location.origin) {
+        await client.focus();
+        return;
+      }
+    }
+    await self.clients.openWindow('/app');
+  })());
 });

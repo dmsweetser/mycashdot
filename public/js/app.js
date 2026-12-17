@@ -340,6 +340,7 @@ async function enterApp() {
   // drawer, and only while a guest session lasts.
   $('drawerGetStarted').classList.toggle('hidden', !isGuest);
   $('drawerLogin').classList.toggle('hidden', !isGuest);
+  initPushUI(); // the Phone alerts group depends on who is signed in
   // Guests get no buddy list — there's no one to share demo money with.
   $('drawerBuddies').classList.toggle('hidden', isGuest);
   $('logoutBtn').classList.toggle('hidden', isGuest);
@@ -2547,6 +2548,105 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => { /* the app works fine without it */ });
 }
 
+/* Phone alerts (round 23): the Settings "Phone alerts" group. One
+   button signs THIS device up for push; the server sends two plain
+   alerts per pay-it-myself bill (a week ahead, and on the day).
+   iPhones only allow alerts for home-screen apps, so there the
+   button gives way to the how-to. */
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+async function initPushUI() {
+  const note = $('#pushNote');
+  const enableBtn = $('#pushEnableBtn');
+  const disableBtn = $('#pushDisableBtn');
+  const iosHint = $('#pushIosHint');
+  const onNote = $('#pushOnNote');
+  if (!note || !enableBtn) return;
+  [enableBtn, disableBtn, iosHint, onNote].forEach((el) => el && el.classList.add('hidden'));
+  if (!appConfig.vapidPublicKey) {
+    note.textContent = 'Phone alerts are not switched on yet — check back soon.';
+    return;
+  }
+  if (me && me.isGuest) {
+    note.textContent = 'Make your free account first (it is just your email) — then alerts can find your phone.';
+    return;
+  }
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    note.textContent = 'This browser cannot do phone alerts. The dot still shows its surprised face when something needs paying.';
+    return;
+  }
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+  if (isIos && !isInstalledApp()) {
+    iosHint.classList.remove('hidden');
+    return;
+  }
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) {
+      disableBtn.classList.remove('hidden');
+      onNote.classList.remove('hidden');
+    } else {
+      enableBtn.classList.remove('hidden');
+    }
+  } catch {
+    enableBtn.classList.remove('hidden');
+  }
+}
+
+const pushEnableBtn = $('#pushEnableBtn');
+if (pushEnableBtn) {
+  pushEnableBtn.addEventListener('click', async () => {
+    pushEnableBtn.disabled = true;
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        showToast('No problem — alerts stay off until you allow them.', 'warn');
+        return;
+      }
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(appConfig.vapidPublicKey),
+      });
+      await api('/api/push/subscribe', { method: 'POST', body: sub.toJSON() });
+      showToast('Alerts are on for this phone.');
+    } catch (err) {
+      showToast(`That did not work — ${err.message}`, 'warn');
+    } finally {
+      pushEnableBtn.disabled = false;
+      initPushUI();
+    }
+  });
+}
+const pushDisableBtn = $('#pushDisableBtn');
+if (pushDisableBtn) {
+  pushDisableBtn.addEventListener('click', async () => {
+    pushDisableBtn.disabled = true;
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        await api('/api/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }).catch(() => {});
+        await sub.unsubscribe();
+      }
+      showToast('Alerts are off for this phone.');
+    } catch (err) {
+      showToast(`That did not work — ${err.message}`, 'warn');
+    } finally {
+      pushDisableBtn.disabled = false;
+      initPushUI();
+    }
+  });
+}
+
 /* "Add to my phone": one tap where the browser offers a real
    install prompt (Chrome/Edge/Android), a short how-to card where
    it doesn't (iPhone Safari — Apple only offers Add to Home Screen
@@ -2614,6 +2714,7 @@ updateInstallButtons();
     appConfig = await api('/api/config');
   } catch { appConfig = { mockMode: false, edition: 'full' }; }
   applyEdition();
+  initPushUI();
   setupAnalytics();
   if (appConfig.mockMode) {
     $('authMockWrap').classList.remove('hidden');

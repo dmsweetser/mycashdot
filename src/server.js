@@ -190,6 +190,20 @@ function start() {
   app.listen(PORT, () => {
     console.log(`MyCashDot listening on port ${PORT}`);
   });
+  /* Phone-alert check (round 23): once shortly after boot, then
+     hourly. Sends are recorded in push_sends, so extra passes are
+     harmless. Runs in mock mode too (alerts land in the mock
+     outbox there); in real mode it needs the VAPID keys set. */
+  const push = require('./push');
+  if (mockMode() || push.pushConfigured()) {
+    const runCheck = () => {
+      push.runPushAlertCheck()
+        .then((s) => { if (s.sent) console.log(`[push] sent ${s.sent} phone alert(s)`); })
+        .catch((err) => console.error('[push] alert check failed:', err.message));
+    };
+    setTimeout(runCheck, 60 * 1000).unref();
+    setInterval(runCheck, 60 * 60 * 1000).unref();
+  }
 }
 
 if (require.main === module) start();

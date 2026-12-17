@@ -8,7 +8,8 @@
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
     "plaid": "^31.0.0",
-    "stripe": "^17.5.0"
+    "stripe": "^17.5.0",
+    "web-push": "^4.0.0"
   },
   "description": "MyCashDot — cash-flow projection with a 'you are here' timeline. Recurring bills/income project forward from an anchor date; a fixed center dot reads the day beneath it.",
   "engines": {

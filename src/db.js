@@ -299,6 +299,33 @@ CREATE TABLE IF NOT EXISTS paid_marks (
 );
 CREATE INDEX IF NOT EXISTS idx_paid_marks_user ON paid_marks(user_id);
 
+-- Phone alerts (round 23, Web Push). One row per device a person
+-- turned alerts on for; several devices per person is fine. The
+-- endpoint is the push service's address for that device — it is
+-- unique, and when a push service says a device is gone (404/410)
+-- the row is deleted.
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_push_subs_user ON push_subscriptions(user_id);
+
+-- One row per alert actually sent, so restarts and redeploys can
+-- never send the same alert twice. kind is 'window' (the day the
+-- bill comes within a week of due) or 'due' (the day itself).
+CREATE TABLE IF NOT EXISTS push_sends (
+  bill_id INTEGER NOT NULL REFERENCES bills(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  occurrence_date TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('window', 'due')),
+  sent_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (bill_id, occurrence_date, kind)
+);
+
 CREATE TABLE IF NOT EXISTS plaid_transactions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
