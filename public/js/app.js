@@ -477,6 +477,21 @@ function renderDot() {
   $('figLowSub').textContent = low ? `Next low · ${shortDay(low.date)}` : '';
   $('dotFigBottom').classList.toggle('below', !!low && low.amount < cashThreshold);
   $('bigDot').classList.toggle('warn', row.balance < cashThreshold);
+  // The roll: the dot is a ball sitting on the line, and the world
+  // rolling under it turns it — rotation is pure rolling without
+  // slipping (angle = world travel ÷ radius), so it is simply a
+  // function of dotPos and follows drags and glides alike, frame
+  // by frame, because renderDot runs on every frame of both.
+  const ball = $('dotBall');
+  if (ball) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      ball.style.transform = '';
+    } else {
+      const radius = ($('bigDot').offsetHeight || 96) / 2;
+      const deg = (dotPos * PX_PER_DAY * 180) / (Math.PI * radius);
+      ball.style.transform = `rotate(${deg}deg)`;
+    }
+  }
   $('dotToday').classList.toggle('hidden', isToday);
   drawDotCanvas();
   renderNext7();
@@ -957,12 +972,35 @@ function dotGo(idx) {
   if (dotAnim) cancelAnimationFrame(dotAnim);
   const from = dotPos;
   if (from === target) { renderDot(); return; }
+  // Hill physics: the dot is rolling along the line, so a glide
+  // UPHILL (toward a higher balance) takes longer and strains
+  // evenly, while DOWNHILL it accelerates away and arrives sooner.
+  // The slope is the trip's elevation change measured against the
+  // stage's whole visible range, so a climb that fills the screen
+  // counts as a proper hill. Duration also grows with distance,
+  // and the whole thing is capped so even the steepest climb
+  // never feels stuck.
+  const balAt = (p) => {
+    const a = Math.floor(p);
+    const b = Math.min(projRows.length - 1, a + 1);
+    return projRows[a].balance + (projRows[b].balance - projRows[a].balance) * (p - a);
+  };
+  const { lo, hi } = dotScale();
+  const slope = hi > lo ? (balAt(target) - balAt(from)) / (hi - lo) : 0;
+  const dist = Math.abs(target - from);
+  let dur = 170 + dist * 55;
+  if (slope > 0) dur *= 1 + Math.min(1, slope) * 0.9; // uphill: work at it
+  else if (slope < 0) dur *= 1 + Math.max(-1, slope) * 0.45; // downhill: let it roll
+  dur = Math.round(Math.min(1200, Math.max(110, dur)));
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) dur = 0;
+  const ease =
+    slope > 0.04 ? (k) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2) // steady strain
+    : slope < -0.04 ? (k) => Math.pow(k, 1.6) // gravity takes it
+    : (k) => 1 - Math.pow(1 - k, 2); // level ground: the old ease
   const start = performance.now();
-  const dur = 170;
   const stepFn = (t) => {
-    const k = Math.min(1, (t - start) / dur);
-    const e = 1 - Math.pow(1 - k, 2);
-    dotPos = from + (target - from) * e;
+    const k = dur === 0 ? 1 : Math.min(1, (t - start) / dur);
+    dotPos = from + (target - from) * ease(k);
     renderDot();
     dotAnim = k < 1 ? requestAnimationFrame(stepFn) : null;
   };

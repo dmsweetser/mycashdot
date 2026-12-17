@@ -475,8 +475,8 @@ router.get('/projection', auth.requireAuth, (req, res) => {
     startDate: start.startDate,
     startingBalance: start.startingBalance,
     // False for a brand-new account with nothing entered yet — the
-    // home screen shows its "load sample data" invitation instead
-    // of a flat $0 line.
+    // home screen shows its getting-started invitation instead of
+    // a flat $0 line.
     hasData:
       bills.length > 0 ||
       adhoc.length > 0 ||
@@ -491,52 +491,6 @@ router.get('/projection', auth.requireAuth, (req, res) => {
       balanceToday: summary.balanceOn(today) ?? summary.startingBalance,
     },
   });
-});
-
-/* ------------------------------------------------------------------ */
-/* Demo seed — clearly labeled sample data for trying the app.         */
-/* ------------------------------------------------------------------ */
-
-router.post('/demo/seed', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
-  const db = getDb();
-  const existing = db.prepare('SELECT COUNT(*) AS n FROM bills WHERE user_id = ?').get(req.user.id).n;
-  if (existing > 0) return res.json({ seeded: false, reason: 'data_exists' });
-
-  const today = engine.todayISO();
-  const d = (n) => engine.addDays(today, n);
-  const sampleBills = [
-    { name: 'Sample Paycheck', amount: 2150, kind: 'income', frequency: 'biweekly', anchor_date: d(-3) },
-    { name: 'Sample Rent', amount: 1450, kind: 'bill', frequency: 'monthly', anchor_date: d(-(new Date().getUTCDate() - 1)) },
-    { name: 'Sample Electric', amount: 132.4, kind: 'bill', frequency: 'monthly', anchor_date: d(-10) },
-    { name: 'Sample Internet', amount: 79.99, kind: 'bill', frequency: 'monthly', anchor_date: d(-6) },
-    { name: 'Sample Car Insurance', amount: 142, kind: 'bill', frequency: 'monthly', anchor_date: d(-14) },
-    { name: 'Sample Phone', amount: 65, kind: 'bill', frequency: 'monthly', anchor_date: d(-2) },
-    { name: 'Sample Groceries (weekly)', amount: 165, kind: 'bill', frequency: 'weekly', anchor_date: d(-5) },
-    { name: 'Sample Gym', amount: 39, kind: 'bill', frequency: 'monthly', anchor_date: d(-8) },
-    { name: 'Sample Streaming', amount: 15.99, kind: 'bill', frequency: 'monthly', anchor_date: d(-1) },
-  ];
-  const insertBill = db.prepare(
-    `INSERT INTO bills (user_id, name, amount, kind, frequency, anchor_date, category)
-     VALUES (?, ?, ?, ?, ?, ?, 'Sample data')`
-  );
-  const sampleAdhoc = [
-    { date: d(-1), description: 'Sample: car repair', amount: -220 },
-    { date: d(0), description: 'Sample: side-job payment', amount: 150 },
-    { date: d(2), description: 'Sample: birthday gift', amount: -40 },
-  ];
-  const insertAdhoc = db.prepare(
-    'INSERT INTO adhoc (user_id, date, description, amount, note) VALUES (?, ?, ?, ?, ?)'
-  );
-  const seedAll = db.transaction(() => {
-    for (const b of sampleBills) insertBill.run(req.user.id, b.name, b.amount, b.kind, b.frequency, b.anchor_date);
-    for (const a of sampleAdhoc) insertAdhoc.run(req.user.id, a.date, a.description, a.amount, 'Sample data');
-    if (req.user.manual_start_balance === null || req.user.manual_start_balance === undefined) {
-      db.prepare('UPDATE users SET manual_start_balance = ?, manual_start_date = ? WHERE id = ?')
-        .run(1240.55, today, req.user.id);
-    }
-  });
-  seedAll();
-  res.status(201).json({ seeded: true, bills: sampleBills.length, adhoc: sampleAdhoc.length });
 });
 
 /* ------------------------------------------------------------------ */

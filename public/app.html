@@ -96,7 +96,28 @@
       <div class="home-frame">
       <div class="dot-stage" id="dotStage">
         <canvas id="dotCanvas"></canvas>
-        <div class="big-dot" id="bigDot" title="Tap me"></div>
+        <div class="big-dot" id="bigDot" title="Tap me">
+          <!-- The ball itself: the paint-drop surface and the owl
+               face ride in this inner layer, and it is the layer
+               that ROLLS — app.js rotates it in step with the
+               world's travel, like a ball rolling along the line.
+               The owl is fully round: everything lives inside the
+               dot's silhouette, nothing sticks out. -->
+          <div class="dot-ball" id="dotBall">
+            <svg class="dot-face" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+              <ellipse class="owl-disc" cx="50" cy="53" rx="33" ry="31"/>
+              <path class="owl-brow" d="M25 31 Q36 24.5 47 29.5"/>
+              <path class="owl-brow" d="M53 29.5 Q64 24.5 75 31"/>
+              <circle class="owl-eye" cx="36.5" cy="45" r="11"/>
+              <circle class="owl-eye" cx="63.5" cy="45" r="11"/>
+              <circle class="owl-pupil" cx="36.5" cy="45.5" r="5.6"/>
+              <circle class="owl-pupil" cx="63.5" cy="45.5" r="5.6"/>
+              <circle class="owl-spark" cx="34.4" cy="42.8" r="1.9"/>
+              <circle class="owl-spark" cx="61.4" cy="42.8" r="1.9"/>
+              <polygon class="owl-beak" points="45.5,55.5 54.5,55.5 50,63"/>
+            </svg>
+          </div>
+        </div>
         <!-- Hover (or tap, on touch) the dot and this opens: totals
              above the dot, the upcoming bills below it — and the
              "+ Add one-time" pill folded into the bottom card. -->
