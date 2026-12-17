@@ -243,7 +243,7 @@ router.put('/settings', auth.requireAuth, household.resolveHousehold, household.
      glasses never change the owner's, or the other way round). */
   let glasses = null;
   if ('glassesStyle' in body) {
-    if (!['none', 'round', 'square', 'sun'].includes(body.glassesStyle)) {
+    if (!['none', 'round', 'square', 'sun', 'star', 'heart', 'aviator', 'readers'].includes(body.glassesStyle)) {
       return res.status(400).json({ error: 'validation', message: 'Pick one of the glasses styles.' });
     }
     glasses = body.glassesStyle;

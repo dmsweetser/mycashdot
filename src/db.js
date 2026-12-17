@@ -124,7 +124,8 @@ CREATE TABLE IF NOT EXISTS users (
   -- Low-cash warning line (dollars): when the trend dips below this,
   -- the home line turns red. Default $500; the user can change it.
   cash_threshold REAL DEFAULT 500,
-  -- The dot's glasses: 'none' | 'round' | 'square' | 'sun'. Personal
+  -- The dot's glasses: 'none' | 'round' | 'square' | 'sun' | 'star' |
+  -- 'heart' | 'aviator' | 'readers'. Personal
   -- and cosmetic — it lives on the signed-in user's own row.
   glasses_style TEXT NOT NULL DEFAULT 'none',
   -- 1 = a guest demo account (auto-created, seeded with demo data,

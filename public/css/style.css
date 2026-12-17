@@ -392,10 +392,16 @@ body.household-readonly #optAdd { display: none !important; }
 .big-dot[data-glasses="round"] .glasses-round { opacity: 1; }
 .big-dot[data-glasses="square"] .glasses-square { opacity: 1; }
 .big-dot[data-glasses="sun"] .glasses-sun { opacity: 1; }
+.big-dot[data-glasses="star"] .glasses-star { opacity: 1; }
+.big-dot[data-glasses="heart"] .glasses-heart { opacity: 1; }
+.big-dot[data-glasses="aviator"] .glasses-aviator { opacity: 1; }
+.big-dot[data-glasses="readers"] .glasses-readers { opacity: 1; }
 .glasses-frame { fill: rgba(255, 255, 255, 0.10); stroke: #3d4657; stroke-width: 2.8; }
 .glasses-line { fill: none; stroke: #3d4657; stroke-width: 2.8; stroke-linecap: round; }
 .glasses-shade { fill: #2e3644; opacity: 0.94; }
 .glasses-shine { fill: none; stroke: #ffffff; stroke-width: 2.4; stroke-linecap: round; opacity: 0.35; }
+.glasses-star-shape { fill: #f6b73c; stroke: #3d4657; stroke-width: 2; stroke-linejoin: round; }
+.glasses-heart-shape { fill: #f28bb4; fill-opacity: 0.88; stroke: #3d4657; stroke-width: 2.2; stroke-linejoin: round; }
 .big-dot.forming { opacity: 0; transform: scale(0.5); }
 @keyframes dotmorph {
   from { border-radius: 56% 44% 55% 45% / 52% 56% 44% 48%; }

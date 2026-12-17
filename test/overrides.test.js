@@ -141,6 +141,17 @@ test('api: glasses default to none, save on their own, and survive alongside oth
   assert.equal(me.json.user.glassesStyle, 'round', 'a refused save changes nothing');
 });
 
+test('api: every glasses style saves — the original four and the new four', async () => {
+  const a = await signIn('glasses2@example.com');
+  for (const style of ['none', 'round', 'square', 'sun', 'star', 'heart', 'aviator', 'readers']) {
+    const saved = await req('PUT', '/api/settings', { cookie: a.cookie, csrf: a.csrf, body: { glassesStyle: style } });
+    assert.equal(saved.status, 200, `${style} should save`);
+    assert.equal(saved.json.user.glassesStyle, style);
+  }
+  const me = await req('GET', '/api/me', { cookie: a.cookie });
+  assert.equal(me.json.user.glassesStyle, 'readers', 'the last style picked is the one that sticks');
+});
+
 test('api: just-this-once change, skip, and undo all reach the projection', async () => {
   const a = await signIn('ovr@example.com');
   await req('PUT', '/api/settings', { cookie: a.cookie, csrf: a.csrf, body: { manualStartBalance: 1000, manualStartDate: plusDays(0) } });
