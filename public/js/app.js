@@ -560,6 +560,7 @@ async function loadProjection() {
     dotRollZero = dotIdx;
     applyRoll(0);
     syncWowBadge();
+    syncPayPrompt();
     renderDot();
     if (data.source === 'manual' && !me.manualStartBalance && !data.rows.length) {
       showToast('Set a starting balance under Accounts in the menu to see MyCashDot in action.', 'ok');
@@ -604,6 +605,7 @@ function applyPendingWindow() {
   applyDotPos(saved);
   trimWindow();
   syncWowBadge();
+  syncPayPrompt();
   renderDot();
   maybeExtendWindow(); // still near an edge? reach for the next month too
 }
@@ -920,6 +922,93 @@ function syncWowBadge() {
   if (badge) badge.classList.toggle('hidden', !wowDueFrom(todayIdx()));
 }
 
+/** The pay prompt (round 29, Daniel): the badge and the wow face
+    lit up for his UR Medicine bill, but he "can't see any prompts
+    indicating I need to pay" — because the only words about it
+    lived inside the hover panel: "Needs paying" there only names
+    bills due today or just overdue (his was 4 days out), and the
+    Coming up list's 6 slots were filled by tomorrow's payday crowd
+    before its turn. So now the prompt stands on the stage itself,
+    under the figures, on a fresh load with no tap at all.
+    Candidates answer for TODAY, like the badge: pay-it-myself
+    bills due from 3 days overdue (the same reach "Needs paying"
+    uses) through 6 days ahead (the badge's window), unpaid and
+    unskipped, soonest first. The prompt names the soonest and
+    counts the rest; its button pays that one. */
+function payCandidates() {
+  if (!projRows.length || !projHasData) return [];
+  const t = todayIdx();
+  const out = [];
+  for (let i = Math.max(0, t - 3); i <= Math.min(projRows.length - 1, t + 6); i++) {
+    for (const item of projRows[i].due || []) {
+      if (item.paySelf && item.kind === 'bill' && !item.skipped && !item.paid && item.billId) {
+        out.push({ item, date: projRows[i].date });
+      }
+    }
+  }
+  return out; // rows walk forward in time, so this is soonest-first
+}
+
+let payPromptSig = '';
+function syncPayPrompt() {
+  const box = $('payPrompt');
+  if (!box) return;
+  const cands = payCandidates();
+  const stage = $('dotStage');
+  if (!cands.length) {
+    box.classList.add('hidden');
+    stage.classList.remove('has-pay-prompt');
+    payPromptSig = '';
+    return;
+  }
+  const { item, date } = cands[0];
+  const sig = `${item.billId}|${date}|${cands.length}`;
+  box.classList.remove('hidden');
+  stage.classList.add('has-pay-prompt');
+  if (sig === payPromptSig) return; // same prompt — leave the DOM (and its focus) alone
+  payPromptSig = sig;
+  const today = todayISO();
+  const when = date === today ? 'due today'
+    : date < today ? `was due ${shortDay(date)}`
+      : `due ${shortDay(date)}`;
+  const text = $('payPromptText');
+  text.textContent = '';
+  const strong = document.createElement('strong');
+  strong.textContent = item.name;
+  text.append(
+    document.createTextNode('You pay this one yourself: '),
+    strong,
+    document.createTextNode(` — ${money(item.amount)}, ${when}.`),
+  );
+  const more = $('payPromptMore');
+  if (cands.length > 1) {
+    more.textContent = `+ ${cands.length - 1} more to pay`;
+    more.classList.remove('hidden');
+  } else {
+    more.textContent = '';
+    more.classList.add('hidden');
+  }
+  const btn = $('payPromptBtn');
+  btn.classList.toggle('hidden', householdReadOnly());
+  btn.disabled = false;
+}
+
+$('payPromptBtn').addEventListener('click', async () => {
+  const cands = payCandidates();
+  if (!cands.length) return;
+  const { item, date } = cands[0];
+  const btn = $('payPromptBtn');
+  btn.disabled = true;
+  try {
+    await api(`/api/bills/${item.billId}/paid`, { method: 'PUT', body: { date } });
+    showToast('Paid — nice and done.');
+    await loadProjection();
+  } catch (err) {
+    showToast(err.message, 'warn');
+    btn.disabled = false;
+  }
+});
+
 /** The badge is a button (round 27, Daniel): tapping it must GUIDE
     the person into what to do, not just sit there meaning
     something. So a tap opens the dot panel on the Needs paying
@@ -929,6 +1018,23 @@ function syncWowBadge() {
     the thing. Marking it paid clears the badge (syncWowBadge runs
     on every projection load). */
 function guideToNeedsPaying() {
+  // Round 29: the guidance lands on the stage's own pay prompt —
+  // the plain-words card that is already sitting under the figures
+  // naming the bill and carrying its Mark as paid button. Flash it
+  // and put the button under the user's finger. (The panel route
+  // below remains as the fallback for the rare moment the prompt
+  // isn't up — e.g. a look-only buddy, whose prompt has no button
+  // to focus, still gets the flash on the prompt itself.)
+  const box = $('payPrompt');
+  if (box && !box.classList.contains('hidden')) {
+    box.classList.remove('dp-guided');
+    void box.offsetWidth; // restart the flash if it's tapped twice
+    box.classList.add('dp-guided');
+    setTimeout(() => box.classList.remove('dp-guided'), 1900);
+    const btn = $('payPromptBtn');
+    if (btn && !btn.classList.contains('hidden')) btn.focus({ preventScroll: true });
+    return;
+  }
   openDotPanel();
   // Land on the row that actually needs doing. Needs paying
   // holds the bills due today or just overdue; a bill the badge
@@ -997,8 +1103,8 @@ function paintDotFigures() {
   // today's money is "Current cash"; a future day's money is the
   // cash that will be available then, so it says "Available Cash";
   // a past day gets its own plain words instead of borrowing
-  // today's. (The dot panel's "Current cash" row always shows
-  // today's real balance, so its label never changes.)
+  // today's. (The dot panel's cash row follows the same rule —
+  // round 29 made it show the day you're standing on too.)
   const figLabel = $('figCurrentLabel');
   if (figLabel) {
     const today = todayISO();
@@ -1034,14 +1140,50 @@ function armSettleTimer() {
   dotSettleTimer = setTimeout(dragPauseSettle, 120);
 }
 
+/** The verse grows with the distance (round 29, Daniel): "as you
+    scroll further to the right, can the verse text get bolder and
+    bigger subtly? Not a lot, but enough to notice." The growth is
+    tied to how far AHEAD of today the dot is standing: nothing at
+    today (or in the past), easing to full effect at 80 days out —
+    +11% size, weight 600 → 700. It rides --verse-scale, a CSS
+    variable the verse bar's blockquote multiplies its size by,
+    and the bar's line-height is locked in px (see style.css), so
+    the bar's height — and with it the whole framed layout — does
+    not move as the text grows; the sentences simply set a little
+    larger inside the same lines. dotPos is fractional, so the
+    growth tracks glides and drags smoothly rather than jumping at
+    the settle; the write itself is guarded so a steady position
+    costs nothing per frame. */
+let verseScaleShown = 1;
+function updateVerseGrowth() {
+  const bar = document.querySelector('.verse-bar');
+  if (!bar) return;
+  let scale = 1;
+  let weight = 600;
+  if (projRows.length) {
+    const ahead = Math.max(0, dotPos - todayIdx());
+    const t = Math.min(1, ahead / 80);
+    scale = 1 + 0.11 * t;
+    weight = Math.round(600 + 100 * t);
+  }
+  if (Math.abs(scale - verseScaleShown) < 0.0005) return;
+  verseScaleShown = scale;
+  bar.style.setProperty('--verse-scale', scale.toFixed(4));
+  const bq = bar.querySelector('blockquote');
+  if (bq) bq.style.fontWeight = String(weight);
+}
+
 function renderDot() {
   const has = projRows.length > 0 && projHasData;
+  updateVerseGrowth();
   $('dotEmpty').classList.toggle('hidden', has);
   $('bigDot').classList.toggle('hidden', !has);
   $('dotDetail').classList.toggle('hidden', !has);
   $('dotFigs').classList.toggle('hidden', !has);
   syncDragHint();
   if (!has) {
+    $('payPrompt').classList.add('hidden');
+    $('dotStage').classList.remove('has-pay-prompt');
     $('dotDate').textContent = '—';
     $('figCurrent').textContent = '—';
     $('figLow').textContent = '—';
@@ -1838,9 +1980,22 @@ let panelHideTimer = null;
 function refreshDotPanel() {
   if (!projRows.length) return;
   $('optAddSub').textContent = `on ${shortDay(projRows[dotIdx].date)}`;
-  const t = todayIdx();
-  $('dpCurrent').textContent = money(projRows[t].balance);
-  const low = nextFutureLow();
+  // The panel's cash row speaks for the day you're standing on
+  // (round 29, Daniel: "in the hover view, Current cash should be
+  // Available cash too after today") — the same amount and the
+  // same label rule as the big figure over the dot. (Until now it
+  // always showed today's real balance under a fixed "Current
+  // cash" label, which read as the selected day's money wearing
+  // today's name.) The Next low row follows the day too, so the
+  // card repeats the two figures the stage is showing.
+  const row = projRows[dotIdx];
+  $('dpCurrent').textContent = money(row.balance);
+  const lbl = $('dpCurrentLabel');
+  if (lbl) {
+    const today = todayISO();
+    lbl.textContent = row.date > today ? 'Available cash' : row.date < today ? 'Cash that day' : 'Current cash';
+  }
+  const low = nextFutureLow(dotIdx);
   $('dpLow').textContent = low ? `${money(low.amount)} on ${shortDay(low.date)}` : '—';
   buildPanelBills();
 }
@@ -2285,11 +2440,20 @@ function buildBillCard(b) {
     ecField('Amount ($)', amount),
     ecField('Type', kind),
   );
+  // "Counting this one" (round 29): the field used to be labelled
+  // "On or off" with the word "On" printed beside the box whatever
+  // its state — Daniel couldn't tell what it meant. Now the label
+  // says what the switch DOES, the word beside the box is the
+  // switch's own state (On when it's counting, Off when it isn't,
+  // kept live by syncDecor below), and a helper line spells out
+  // what Off does.
   const onOff = el('div', 'ec-field');
-  onOff.appendChild(el('label', null, 'On or off'));
+  onOff.appendChild(el('label', null, 'Counting this one'));
   const onOffLabel = el('label', 'ec-onoff');
-  onOffLabel.append(active, document.createTextNode(' On'));
+  const onOffWord = el('span', null, active.checked ? 'On' : 'Off');
+  onOffLabel.append(active, onOffWord);
   onOff.appendChild(onOffLabel);
+  onOff.appendChild(el('p', 'ec-help', 'Off means we leave it out of your road.'));
   const row2 = el('div', 'ec-row');
   row2.append(
     ecField('How often', freq),
@@ -2335,6 +2499,7 @@ function buildBillCard(b) {
     paydayTag.classList.toggle('hidden', when.value !== 'payday');
     selfTag.classList.toggle('hidden', how.value !== 'self');
     card.classList.toggle('paused', !active.checked);
+    onOffWord.textContent = active.checked ? 'On' : 'Off';
   };
   card.addEventListener('input', syncDecor);
   card.addEventListener('change', syncDecor);

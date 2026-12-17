@@ -515,6 +515,18 @@ body.household-readonly #optAdd { display: none !important; }
    padding keep it off the screen edges, and on narrower windows
    the width simply caps at the bar and the lines wrap as before. */
 .verse-bar blockquote { max-width: 840px; margin: 0 auto; padding: 0 8px; }
+/* The verse grows with the distance (round 29, Daniel): the
+   further ahead of today the dot stands, the slightly bigger and
+   bolder the passage sets — app.js rides --verse-scale from 1 at
+   today to 1.11 at 80+ days out, and steps the weight 600 -> 700.
+   The line-height is locked to the px the base size used (1.65 x
+   14.5px), so growing the glyphs does not grow the line boxes:
+   the bar keeps its exact height and the framed layout never
+   shifts while the text swells inside it. */
+.verse-bar blockquote {
+  font-size: calc(14.5px * var(--verse-scale, 1));
+  line-height: 23.9px;
+}
 /* Each sentence of the passage stands on its own line; Philippians
    4:13 closes it with a touch more air above — the promise gets its
    own breath. */
@@ -539,7 +551,11 @@ body.household-readonly #optAdd { display: none !important; }
 }
 .dot-panel.show { opacity: 1; visibility: visible; transition: opacity 0.25s ease; }
 .dot-panel-card {
-  position: absolute; left: 50%; width: min(88vw, 330px);
+  /* Round 29 (Daniel): wider — bill descriptions in Coming up were
+     being cut off at the old 330px. 470px on a desktop lets a long
+     name read in full; on a phone the card was already nearly
+     full-width and stays that way (94vw). */
+  position: absolute; left: 50%; width: min(94vw, 470px);
   pointer-events: auto;
   background: rgba(255, 255, 255, 0.97); color: var(--ink);
   border: 1px solid #dbe7f5; border-radius: 14px;
@@ -568,8 +584,8 @@ body.household-readonly #optAdd { display: none !important; }
   display: flex; justify-content: space-between; align-items: baseline; gap: 14px;
   padding: 3px 0; font-size: 0.92rem;
 }
-.dp-row span { color: var(--muted); }
-.dp-row strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dp-row span { color: var(--muted); font-weight: 600; }
+.dp-row strong { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 800; }
 .dp-title { font-size: 0.82rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
 .dot-panel-bottom .n7-row { display: flex; gap: 10px; align-items: baseline; padding: 6px 2px; border-bottom: 1px solid #eef2f7; font-size: 0.92rem; flex-wrap: wrap; }
 /* A pay-it-myself row carries a tag and a Mark-as-paid button on
@@ -677,6 +693,9 @@ body.household-readonly #optAdd { display: none !important; }
   font-size: 0.95rem; color: var(--ink); font-weight: 400; margin: 0; cursor: pointer;
 }
 .ec-onoff input { width: auto; min-height: 22px; min-width: 22px; margin: 0; }
+/* The one-line helper under a card control (round 29): what the
+   plain words on the control can't say in two words. */
+.ec-help { margin: 4px 0 0; font-size: 0.8rem; color: var(--muted); }
 .ec-opts { align-items: center; }
 .ec-opts .ec-field { flex: 0 1 230px; }
 .ec-opts .bill-tag { margin-left: 0; }
@@ -764,6 +783,31 @@ body.household-readonly #optAdd { display: none !important; }
   pointer-events: none; transition: opacity 0.25s ease;
 }
 .dot-stage.panel-open .dot-hint, .dot-stage.panel-open .dot-note { opacity: 0; }
+/* The pay prompt (round 29): a small card standing on the stage
+   under the figures. It is always there when a pay-it-myself bill
+   is coming due: no hover, no tap, nothing to open. While the
+   hover panel is open the prompt steps aside like the other stage
+   texts (the panel's own Needs paying / Coming up carry the same
+   bills then). And while the prompt is up, the two one-time
+   teaching pills — the drag hint and the red-line note, which
+   share this part of the stage — fade out: the prompt is the
+   teacher that needs doing, and three stacked pills at the
+   stage's foot just collide. They come back when the prompt
+   clears, if they haven't retired yet. */
+.pay-prompt {
+  position: absolute; left: 50%; top: calc(var(--dot-y, 50%) + 146px); transform: translateX(-50%);
+  z-index: 3; margin: 0; padding: 10px 16px 12px; text-align: center;
+  width: max-content; max-width: calc(100% - 32px);
+  background: rgba(255, 255, 255, 0.97); color: var(--ink);
+  border: 1px solid #f3c2c2; border-radius: 14px;
+  box-shadow: 0 10px 26px rgba(160, 40, 40, 0.16);
+  transition: opacity 0.25s ease;
+}
+.pay-prompt-text { margin: 0; font-size: 0.95rem; }
+.pay-prompt-more { margin: 3px 0 0; font-size: 0.85rem; color: var(--muted); }
+.pay-prompt-btn { margin-top: 8px; font-size: 0.85rem; padding: 5px 16px; }
+.dot-stage.panel-open .pay-prompt { opacity: 0; pointer-events: none; }
+.dot-stage.has-pay-prompt .dot-hint, .dot-stage.has-pay-prompt .dot-note { opacity: 0; }
 /* The note's spot is safe by construction now: the dot is
    pinned to centre (round 28), so the bottom figure stack always
    ends well above +142px and nothing ever flips down here. (In
@@ -799,19 +843,19 @@ body.household-readonly #optAdd { display: none !important; }
 .dot-fig-top { top: calc(var(--dot-y, 50%) - 64px); transform: translate(-50%, -100%); }
 .dot-fig-bottom { top: calc(var(--dot-y, 50%) + 64px); }
 .dot-fig-label, .dot-fig-sub {
-  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em;
+  font-size: 0.72rem; font-weight: 800; letter-spacing: 0.14em;
   text-transform: uppercase; color: var(--muted);
 }
 .dot-fig-label { margin-bottom: 3px; }
 .dot-fig-sub { margin-top: 4px; }
 .dot-fig-amount {
-  font-size: 1.8rem; font-weight: 700; line-height: 1.1;
+  font-size: 1.8rem; font-weight: 800; line-height: 1.1;
   font-variant-numeric: tabular-nums; white-space: nowrap;
   color: var(--ink);
 }
 .dot-fig-bottom .dot-fig-amount { font-size: 1.45rem; }
 .dot-fig-amount.none-ahead {
-  font-size: 1.05rem; font-weight: 600; color: var(--muted);
+  font-size: 1.05rem; font-weight: 700; color: var(--muted);
   white-space: normal;
 }
 .dot-fig.below .dot-fig-amount { color: var(--bad); }
@@ -868,7 +912,11 @@ body.household-readonly #optAdd { display: none !important; }
      gives its room to the road. The desktop bar keeps the whole
      passage at its usual size. */
   .verse-bar .v-first { display: none; }
-  .verse-bar blockquote { font-size: 13px; }
+  /* The distance growth applies on the phone too, off the phone's
+     own base size, with its line-height locked the same way. */
+  .verse-bar blockquote { font-size: calc(13px * var(--verse-scale, 1)); line-height: 21.5px; }
+  /* The pay prompt hugs the (closer) phone figures. */
+  .pay-prompt { top: calc(var(--dot-y, 50%) + 122px); }
 }
 
 /* ---------- "I would pay for this" votes (free edition only) ----------

@@ -259,7 +259,7 @@
              "+ Add one-time" pill folded into the bottom card. -->
         <div class="dot-panel" id="dotPanel" aria-hidden="true">
           <div class="dot-panel-card dot-panel-top" id="dotPanelTop">
-            <div class="dp-row"><span>Current cash</span><strong id="dpCurrent">—</strong></div>
+            <div class="dp-row"><span id="dpCurrentLabel">Current cash</span><strong id="dpCurrent">—</strong></div>
             <div class="dp-row"><span>Next low</span><strong id="dpLow">—</strong></div>
           </div>
           <div class="dot-panel-card dot-panel-bottom" id="dotPanelBottom">
@@ -300,6 +300,23 @@
         <div class="dot-detail" id="dotDetail">
           <div class="dot-date" id="dotDate">—</div>
           <p><button class="btn secondary small hidden" id="dotToday" type="button">Back to today</button></p>
+        </div>
+        <!-- The pay prompt (round 29, Daniel): when a bill you pay
+             yourself is coming due, the "!" badge and the wow face
+             lit up — but the only words about it lived inside the
+             hover panel, in a list that only names bills due TODAY
+             (and a Coming up list a crowded payday could push it
+             out of). Daniel saw the badge and no prompt at all. So
+             the prompt now sits on the stage itself, under the
+             figures, visible on a fresh load with no tap: it names
+             the bill, the amount and the due day, and its Mark as
+             paid button is right there. app.js fills and shows it
+             (syncPayPrompt); it answers for real today, like the
+             badge, wherever the dot is browsing. -->
+        <div class="pay-prompt hidden" id="payPrompt">
+          <p class="pay-prompt-text" id="payPromptText"></p>
+          <p class="pay-prompt-more hidden" id="payPromptMore"></p>
+          <button type="button" class="n7-paid-btn pay-prompt-btn" id="payPromptBtn">Mark as paid</button>
         </div>
         <p class="dot-note hidden" id="redNote"></p>
         <p class="dot-hint" id="dotHint">Drag the dot to look back or ahead — or slide the days under it.</p>
