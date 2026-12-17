@@ -282,32 +282,47 @@ input, select {
   box-shadow: 0 10px 28px rgba(120, 165, 225, 0.4), inset 0 0 0 5px rgba(255, 255, 255, 0.9);
   transition: opacity 0.3s ease, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-/* The ball: the paint-drop surface (pastel gradient, wet sheen,
-   slow blob morph) and the owl face live on this inner layer, and
+/* The ball: the warm paint-drop surface (soft gradient, wet sheen,
+   slow blob morph) and the hedgehog live on this inner layer, and
    THIS is what rotates when the world travels — the dot rolls
-   along its line like a ball, face and all. The wrapper above only
-   positions it and carries the shadow, the pulse ring, and the
-   intro's pop, none of which should spin. No transition here:
-   app.js sets the rotation every frame of a drag or glide, and it
-   must track exactly. */
+   along its line like a ball. The wrapper above only positions it
+   and carries the shadow, the pulse ring, and the intro's pop,
+   none of which should spin. No transition here: app.js sets the
+   rotation every frame of a drag or glide, and it must track
+   exactly. */
 .dot-ball {
   position: absolute; inset: 0;
   border-radius: 56% 44% 55% 45% / 52% 56% 44% 48%;
   background:
-    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 42%),
-    radial-gradient(circle at 38% 32%, #e8f2fd, #bcd8f7 55%, #a3c8f2);
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 42%),
+    radial-gradient(circle at 38% 32%, #f3e3c8, #e6cda3 55%, #d3af7e);
   animation: dotmorph 7s ease-in-out infinite alternate;
 }
-/* The owl: two big round eyes, a tiny amber beak, the faintest
-   feather brows — all inside the circle, nothing protruding. The
-   line work is a deep plum kept soft against the pastel. */
+/* The hedgehog: at rest, a cream face patch with a pointy snout
+   and dark nose, one visible eye, a tiny ear, and short spines
+   over the top and back — flat cartoon, warm browns. When the dot
+   travels it curls up: the face layer fades and shrinks away and
+   the spiky-ball layer fades in, and the ball is what rolls. The
+   cross-fade is ~250ms; the warn ring on the wrapper (below) is
+   what carries the below-threshold state, so the warm colors
+   never fight it. */
 .dot-face { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.owl-disc { fill: rgba(255, 255, 255, 0.38); }
-.owl-eye { fill: #ffffff; opacity: 0.92; }
-.owl-pupil { fill: #4c4266; }
-.owl-spark { fill: #ffffff; }
-.owl-brow { fill: none; stroke: #4c4266; stroke-width: 2.1; stroke-linecap: round; opacity: 0.32; }
-.owl-beak { fill: #f0a13e; stroke: #f0a13e; stroke-width: 1.6; stroke-linejoin: round; opacity: 0.95; }
+.hog-base { fill: #96754f; }
+.hog-patch { fill: #f7ead2; }
+.hog-spines polygon { fill: #7d5c3c; }
+.hog-ear { fill: #7d5c3c; }
+.hog-ear-in { fill: #f7ead2; }
+.hog-eye { fill: #463322; }
+.hog-nose { fill: #463322; }
+.hog-spark { fill: #ffffff; }
+.hog-blush { fill: #f2a49a; opacity: 0.55; }
+.hog-smile { fill: none; stroke: #463322; stroke-width: 2; stroke-linecap: round; }
+.hog-quills line { stroke: #6b4c2f; stroke-width: 3.4; stroke-linecap: round; }
+.hog-quill-dot { fill: #e9d9bd; }
+.hog-face, .hog-ball { transition: opacity 0.25s ease, transform 0.25s ease; }
+.hog-ball { opacity: 0; transform: scale(0.82) rotate(-14deg); pointer-events: none; }
+.big-dot.curled .hog-face { opacity: 0; transform: scale(0.8); }
+.big-dot.curled .hog-ball { opacity: 1; transform: scale(1) rotate(0deg); }
 .big-dot.forming { opacity: 0; transform: scale(0.5); }
 @keyframes dotmorph {
   from { border-radius: 56% 44% 55% 45% / 52% 56% 44% 48%; }
@@ -466,6 +481,7 @@ input, select {
   .dot-ball { animation: none; }
   .big-dot::after { animation: none; }
   .dot-panel, .dot-panel-card { transition: none; }
+  .hog-face, .hog-ball { transition: none; }
 }
 .dot-empty {
   position: absolute; inset: 0; z-index: 3;

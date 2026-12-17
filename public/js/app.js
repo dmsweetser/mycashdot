@@ -285,8 +285,15 @@ async function loadProjection() {
     if (dotIdx < 0) dotIdx = 0;
     dotPos = dotIdx;
     dotDest = dotIdx;
-    dotRollDeg = 0; // a fresh road starts with the owl upright
-    dotRollPos = null;
+    // A fresh road starts with the hedgehog upright, anchored here:
+    // rotation is a pure function of travel away from this day.
+    dotMoving = false;
+    if (dotSettleTimer) { clearTimeout(dotSettleTimer); dotSettleTimer = null; }
+    if (dotRollAnim) { cancelAnimationFrame(dotRollAnim); dotRollAnim = null; }
+    dotGlide = false;
+    dotRollZero = dotIdx;
+    setCurled(false);
+    applyRoll(0);
     renderDot();
     if (data.source === 'manual' && !me.manualStartBalance && !data.rows.length) {
       showToast('Set a starting balance under Accounts in the menu to see MyCashDot in action.', 'ok');
@@ -343,9 +350,16 @@ let projHasData = true; // false until the account has anything in it
 let dotIdx = 0;
 let dotPos = 0; // fractional day position — the background pans, the dot never moves
 let dotDest = 0; // where the current glide is headed (rapid steps accumulate onto it)
-let dotRollDeg = 0; // the ball's accumulated roll, in degrees (see renderDot)
-let dotRollPos = null; // the dotPos the roll was last figured from
-const PX_PER_DAY = 26; // stage pixels per day — the dot-drag and the canvas share this
+let dotRollDeg = 0; // the rotation actually on the ball right now, in degrees
+let dotRollZero = 0; // the dotPos where the ball's rotation is 0 (its rest anchor)
+let dotMoving = false; // a drag gesture is in progress — recompute is deferred
+let dotSettleTimer = null; // fires when a drag pauses (~120ms without a move)
+let dotRollAnim = null; // rAF id of the roll-settle tween, when one is running
+let dotGlide = false; // a dotGo glide is animating — it owns the roll meanwhile
+let dotGlideK = 0; // the running glide's eased progress, for the roll lerp
+let dotGlideRollFrom = 0; // the roll the running glide started from
+let dotGlideRollTo = 0; // the roll the running glide is headed to
+const PX_PER_DAY = 40; // stage pixels per day — the dot-drag and the canvas share this
 let dotAnim = null;
 let cashThreshold = 500; // below this much cash, the line turns red (user setting)
 let currentView = 'home';
@@ -445,6 +459,116 @@ function nextFutureLow(fromIdx) {
   return best;
 }
 
+/* ---------------- the hedgehog, its curl, and its roll ----------------
+   The dot is a hedgehog. At rest it shows its face; the moment it
+   travels — a drag or a glide — it curls into a spiky ball, and the
+   BALL is what rolls. The roll itself is rolling without slipping,
+   and it is a pure function of position: the rotation that belongs
+   to a day is its travel away from the rest anchor (dotRollZero) at
+   PX_PER_DAY stage pixels per day, divided by the radius. There is
+   no per-frame delta accumulation and no shared anchor for the
+   drags and glides to desync — an earlier build accumulated deltas
+   through one, and a poisoned frame (a NaN slipping into dotPos on
+   the backward path) froze the dot solid for good. A pure function
+   can't drift, can't freeze, and runs to any angle in either
+   direction; and should a bad position ever slip in, renderDot
+   resets it to today rather than letting it stick.
+
+   While a drag is actively moving, the expensive recompute waits:
+   renderDot only pans the canvas (cheap drawing — earlier rounds
+   require the line to track the finger live). The figures, the
+   next-7 list, and the roll are applied once, when the movement
+   stops — on release (the snap glide rolls through the whole
+   drag's accumulated turn as it settles) or after a ~120ms pause
+   mid-drag. When the roll settles, the hedgehog uncurls and eases
+   the last partial turn out, so at rest it always sits upright,
+   face out, on whatever day it stopped. */
+function prefersReduced() {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function dotRadius() {
+  return ($('bigDot').offsetHeight || 96) / 2;
+}
+/** The rotation that belongs to a (fractional) day position. */
+function rollFor(pos) {
+  if (prefersReduced()) return 0;
+  return ((pos - dotRollZero) * PX_PER_DAY * 180) / (Math.PI * dotRadius());
+}
+function applyRoll(deg) {
+  dotRollDeg = deg;
+  const ball = $('dotBall');
+  if (ball) ball.style.transform = prefersReduced() || deg === 0 ? '' : `rotate(${deg}deg)`;
+}
+function setCurled(on) {
+  $('bigDot').classList.toggle('curled', on);
+}
+/** Tween the shown rotation to a target, easing out. */
+function animateRollTo(targetDeg, ms, onDone) {
+  if (dotRollAnim) { cancelAnimationFrame(dotRollAnim); dotRollAnim = null; }
+  const from = dotRollDeg;
+  if (prefersReduced() || !ms || from === targetDeg) {
+    applyRoll(targetDeg);
+    if (onDone) onDone();
+    return;
+  }
+  const start = performance.now();
+  const step = (t) => {
+    const k = Math.min(1, (t - start) / ms);
+    applyRoll(from + (targetDeg - from) * (1 - Math.pow(1 - k, 3)));
+    if (k < 1) dotRollAnim = requestAnimationFrame(step);
+    else { dotRollAnim = null; if (onDone) onDone(); }
+  };
+  dotRollAnim = requestAnimationFrame(step);
+}
+/** Movement has stopped: uncurl, ease the roll upright (the nearest
+    whole turn to the rotation the travel earned), and re-anchor
+    there — so a resting hedgehog is always upright, and the next
+    trip rolls from exactly here. */
+function settleRoll() {
+  setCurled(false);
+  const target = Math.round(rollFor(dotPos) / 360) * 360;
+  animateRollTo(target, 260, () => {
+    dotRollZero = dotPos;
+    applyRoll(0);
+  });
+}
+/** The deferred recompute, painted for the day under the dot: the
+    quiet date line, the two headline figures (current cash as of
+    that day, and the lowest balance still ahead of it), the warn
+    states, and the way back to today. */
+function paintDotFigures() {
+  const row = projRows[dotIdx];
+  if (!row) return;
+  const isToday = row.date === todayISO();
+  $('dotDate').textContent = prettyDate(row.date) + (isToday ? ' (today)' : '');
+  $('figCurrent').textContent = money(row.balance);
+  $('dotFigTop').classList.toggle('below', row.balance < cashThreshold);
+  const low = nextFutureLow(dotIdx);
+  const figLow = $('figLow');
+  figLow.textContent = low ? money(low.amount) : 'No lower days ahead';
+  figLow.classList.toggle('none-ahead', !low);
+  $('figLowSub').textContent = low ? `Next low · ${shortDay(low.date)}` : '';
+  $('dotFigBottom').classList.toggle('below', !!low && low.amount < cashThreshold);
+  $('bigDot').classList.toggle('warn', row.balance < cashThreshold);
+  $('dotToday').classList.toggle('hidden', isToday);
+}
+/** A drag has paused (~120ms without a move): settle everything
+    for the day it's resting on, even though the finger is still
+    down. If the drag resumes, the move handler re-curls and the
+    recompute defers again. */
+function dragPauseSettle() {
+  dotSettleTimer = null;
+  if (!dotMoving || !projRows.length) return;
+  paintDotFigures();
+  renderNext7();
+  if (dotPanelOpen) refreshDotPanel();
+  settleRoll();
+}
+function armSettleTimer() {
+  if (dotSettleTimer) clearTimeout(dotSettleTimer);
+  dotSettleTimer = setTimeout(dragPauseSettle, 120);
+}
+
 function renderDot() {
   const has = projRows.length > 0 && projHasData;
   $('dotEmpty').classList.toggle('hidden', has);
@@ -462,49 +586,23 @@ function renderDot() {
     return;
   }
   dotPos = Math.min(projRows.length - 1, Math.max(0, dotPos));
+  if (!Number.isFinite(dotPos)) dotPos = todayIdx(); // never let a bad position freeze the dot
   dotIdx = Math.round(dotPos);
-  const row = projRows[dotIdx];
-  const isToday = row.date === todayISO();
-  // The quiet line names the day you're standing on. The two
-  // headline numbers stand over and under the dot and are figured
-  // as of THAT day: the one above carries the day's balance, and
-  // the one below carries the lowest balance still ahead of it.
-  // Both rewrite on every frame of a drag, so they track the day
-  // under the dot live and settle on the snapped day.
-  $('dotDate').textContent = prettyDate(row.date) + (isToday ? ' (today)' : '');
-  $('figCurrent').textContent = money(row.balance);
-  $('dotFigTop').classList.toggle('below', row.balance < cashThreshold);
-  const low = nextFutureLow(dotIdx);
-  const figLow = $('figLow');
-  figLow.textContent = low ? money(low.amount) : 'No lower days ahead';
-  figLow.classList.toggle('none-ahead', !low);
-  $('figLowSub').textContent = low ? `Next low · ${shortDay(low.date)}` : '';
-  $('dotFigBottom').classList.toggle('below', !!low && low.amount < cashThreshold);
-  $('bigDot').classList.toggle('warn', row.balance < cashThreshold);
-  // The roll: the dot is a ball sitting on the line, and the world
-  // rolling under it turns it — rolling without slipping (each
-  // frame's turn = the world travel since the last frame ÷ the
-  // radius). The turns accumulate from wherever the dot started —
-  // today, face upright — so rolling home again sets the owl
-  // upright too. renderDot runs on every frame of drags and
-  // glides alike, so the accumulation tracks both exactly.
-  const ball = $('dotBall');
-  if (ball) {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      ball.style.transform = '';
-      dotRollPos = dotPos;
-    } else {
-      const radius = ($('bigDot').offsetHeight || 96) / 2;
-      if (dotRollPos === null) dotRollPos = dotPos;
-      dotRollDeg += ((dotPos - dotRollPos) * PX_PER_DAY * 180) / (Math.PI * radius);
-      dotRollPos = dotPos;
-      ball.style.transform = `rotate(${dotRollDeg}deg)`;
+  if (!dotMoving) {
+    paintDotFigures();
+    if (dotGlide) {
+      // The running glide owns the roll: it lerps from the
+      // rotation the drag left behind to the rotation the target
+      // day earns, on the glide's own eased progress — so a
+      // release rolls through the whole drag's accumulated turn.
+      applyRoll(dotGlideRollFrom + (dotGlideRollTo - dotGlideRollFrom) * dotGlideK);
+    } else if (!dotRollAnim) {
+      applyRoll(rollFor(dotPos));
     }
+    renderNext7();
+    if (dotPanelOpen) refreshDotPanel();
   }
-  $('dotToday').classList.toggle('hidden', isToday);
   drawDotCanvas();
-  renderNext7();
-  if (dotPanelOpen) refreshDotPanel();
 }
 
 /** The stage's background: one thick, smooth line — the trending
@@ -548,7 +646,7 @@ function drawDotCanvas() {
   ctx.setLineDash([]);
 
   const cx = W / 2;
-  const px = 26; // stage pixels per day while panning
+  const px = PX_PER_DAY; // stage pixels per day while panning
   const i0 = Math.max(0, Math.floor(dotPos - cx / px) - 2);
   const i1 = Math.min(projRows.length - 1, Math.ceil(dotPos + cx / px) + 2);
   const pt = (i) => [cx + (i - dotPos) * px, y(projRows[i].balance)];
@@ -979,8 +1077,20 @@ function dotGo(idx) {
   dotDest = target;
   $('dotHint').classList.add('faded');
   if (dotAnim) cancelAnimationFrame(dotAnim);
+  dotGlide = false;
+  if (dotSettleTimer) { clearTimeout(dotSettleTimer); dotSettleTimer = null; }
   const from = dotPos;
-  if (from === target) { renderDot(); return; }
+  if (from === target) {
+    // No travel — but a drag may have left the roll unsettled
+    // behind it. Settle that (the hedgehog rights itself and
+    // uncurls — the tween starts first, so renderDot paints the
+    // figures without snapping the roll); otherwise just make
+    // sure it's uncurled.
+    if (dotRollDeg !== rollFor(target)) { setCurled(true); settleRoll(); }
+    else setCurled(false);
+    renderDot();
+    return;
+  }
   // Hill physics: the dot is rolling along the line, so a glide
   // UPHILL (toward a higher balance) takes longer and strains
   // evenly, while DOWNHILL it accelerates away and arrives sooner.
@@ -1006,12 +1116,23 @@ function dotGo(idx) {
     slope > 0.04 ? (k) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2) // steady strain
     : slope < -0.04 ? (k) => Math.pow(k, 1.6) // gravity takes it
     : (k) => 1 - Math.pow(1 - k, 2); // level ground: the old ease
+  // The glide owns the roll: renderDot lerps it from the rotation
+  // currently shown (a drag leaves it frozen wherever the trip
+  // started) to the rotation the target day earns, on this glide's
+  // eased progress — so the whole trip, drag included, rolls.
+  dotGlide = true;
+  dotGlideK = 0;
+  dotGlideRollFrom = dotRollDeg;
+  dotGlideRollTo = rollFor(target);
+  if (!prefersReduced()) setCurled(true); // curl up for the ride
   const start = performance.now();
   const stepFn = (t) => {
     const k = dur === 0 ? 1 : Math.min(1, (t - start) / dur);
+    dotGlideK = ease(k);
     dotPos = from + (target - from) * ease(k);
     renderDot();
-    dotAnim = k < 1 ? requestAnimationFrame(stepFn) : null;
+    if (k < 1) dotAnim = requestAnimationFrame(stepFn);
+    else { dotAnim = null; dotGlide = false; settleRoll(); }
   };
   dotAnim = requestAnimationFrame(stepFn);
 }
@@ -1099,7 +1220,7 @@ $('optAdd').addEventListener('click', dotOptAdd);
   let g = null;
   dot.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
-    if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; }
+    if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; dotGlide = false; }
     if (dotIntro) { dotIntro = null; dot.classList.remove('forming'); drawDotCanvas(); }
     dotDest = Math.round(dotPos);
     g = { x: e.clientX, startPos: dotPos, preview: dotIdx, dragging: false, t: performance.now(), type: e.pointerType };
@@ -1110,24 +1231,32 @@ $('optAdd').addEventListener('click', dotOptAdd);
     const rawDx = e.clientX - g.x;
     if (!g.dragging && Math.abs(rawDx) > 7) {
       g.dragging = true;
+      dotMoving = true; // the recompute defers until the movement stops
       dot.classList.add('dragging');
+      if (dotRollAnim) { cancelAnimationFrame(dotRollAnim); dotRollAnim = null; }
+      setCurled(true); // curl up and roll
       closeDotPanel();
     }
     if (g.dragging) {
       // The dot stays pinned to the center and the WORLD moves:
       // the fractional day tracks the finger 1:1, so the cash line
-      // pans continuously under the dot while you drag — and
-      // renderDot keeps the readouts on the day under the dot.
+      // pans continuously under the dot while you drag. renderDot
+      // only draws the canvas mid-drag — the figures and the roll
+      // wait for the movement to stop (release, or a ~120ms pause
+      // re-armed by every move).
       const frac = Math.max(0, Math.min(projRows.length - 1, g.startPos + rawDx / PX_PER_DAY));
       dotPos = frac;
       dotDest = Math.round(frac);
       g.preview = dotDest;
       $('dotHint').classList.add('faded');
+      armSettleTimer();
       renderDot();
     }
   });
   const settle = (target) => {
     dot.classList.remove('dragging');
+    if (dotSettleTimer) { clearTimeout(dotSettleTimer); dotSettleTimer = null; }
+    dotMoving = false;
     dotGo(target); // snap: the world glides the last fraction to the day
   };
   dot.addEventListener('pointerup', () => {
@@ -1142,6 +1271,7 @@ $('optAdd').addEventListener('click', dotOptAdd);
       // A touch/pen tap toggles the panel. A mouse is already
       // served by hover — clicking on top of it must not close
       // the panel the hover just opened.
+      setCurled(false);
       if (dotPanelOpen) closeDotPanel();
       else openDotPanel();
     }
@@ -1152,19 +1282,20 @@ $('optAdd').addEventListener('click', dotOptAdd);
     const target = g.preview;
     g = null;
     if (wasDrag) settle(target);
-    else dot.classList.remove('dragging');
+    else { dot.classList.remove('dragging'); setCurled(false); }
   });
 })();
 
-/* Drag pans the BACKGROUND under the fixed dot (26 px per day, the
-   dominant axis wins — drag left or up to go forward). Releasing
-   settles on the nearest day. */
+/* Drag pans the BACKGROUND under the fixed dot (PX_PER_DAY px per
+   day, the dominant axis wins — drag left or up to go forward).
+   Releasing settles on the nearest day. Like the dot drag, the
+   recompute defers while the pan is moving. */
 (function initDotDrag() {
   const stage = $('dotStage');
   let drag = null;
   stage.addEventListener('pointerdown', (e) => {
     if (e.target.closest('.dot-panel-card')) return; // panel taps are taps, not pans
-    if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; }
+    if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; dotGlide = false; }
     if (dotIntro) { dotIntro = null; $('bigDot').classList.remove('forming'); drawDotCanvas(); }
     closeDotPanel();
     dotDest = Math.round(dotPos);
@@ -1176,13 +1307,21 @@ $('optAdd').addEventListener('click', dotOptAdd);
     const dx = e.clientX - drag.x;
     const dy = e.clientY - drag.y;
     const main = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
-    dotPos = Math.min(projRows.length - 1, Math.max(0, drag.pos - main / 26));
+    if (!dotMoving) {
+      dotMoving = true;
+      if (dotRollAnim) { cancelAnimationFrame(dotRollAnim); dotRollAnim = null; }
+      setCurled(true);
+    }
+    dotPos = Math.min(projRows.length - 1, Math.max(0, drag.pos - main / PX_PER_DAY));
     $('dotHint').classList.add('faded');
+    armSettleTimer();
     renderDot();
   });
   const end = () => {
     if (!drag) return;
     drag = null;
+    if (dotSettleTimer) { clearTimeout(dotSettleTimer); dotSettleTimer = null; }
+    dotMoving = false;
     dotGo(Math.round(dotPos));
   };
   stage.addEventListener('pointerup', end);

@@ -46,7 +46,7 @@ class CashTimeline {
     this.rows = [];
     this.byDate = new Map();
     this.centerPos = 0; // float index of the day under the dot
-    this.pxPerDay = 18;
+    this.pxPerDay = 28; // widened with the dot stage (was 18) so the curves breathe
     this.lowPoint = null;
     this.todayISO = null;
     this.orientation = 'horizontal';
