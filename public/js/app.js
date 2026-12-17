@@ -200,6 +200,7 @@ async function enterApp() {
   $('drawerLogin').classList.toggle('hidden', !isGuest);
   $('logoutBtn').classList.toggle('hidden', isGuest);
   $('menuBtn').classList.remove('hidden');
+  syncAppbarH(); // the buttons just changed the header's height — re-measure for the stage pull-up
   $('statUser').textContent = isGuest ? '' : me.email;
   renderSubStatus();
   cashThreshold = me.cashThreshold ?? 500;
@@ -722,6 +723,7 @@ function syncAppbarH() {
 }
 syncAppbarH();
 window.addEventListener('resize', syncAppbarH);
+window.addEventListener('load', syncAppbarH);
 
 function shortDay(iso) {
   const [yy, mm, dd] = String(iso).slice(0, 10).split('-').map(Number);
