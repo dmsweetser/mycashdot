@@ -40,6 +40,7 @@
     <button class="drawer-item" data-view="accounts">Accounts</button>
     <button class="drawer-item" data-view="billing">Billing</button>
     <button class="drawer-item" id="drawerBuddies" data-view="buddies">Buddies</button>
+    <button class="drawer-item" data-view="export">Export my data</button>
     <button class="drawer-item" data-view="settings">Settings</button>
     <button class="drawer-item drawer-logout hidden" id="drawerLogout" type="button">Log out</button>
   </nav>
@@ -406,6 +407,15 @@
       <div id="sharedWithMe"><p class="muted">Nobody has shared their money with you yet.</p></div>
     </div>
 
+    <div class="panel view hidden col" id="viewExport">
+      <h2>Export my data</h2>
+      <p class="muted">Download everything as a spreadsheet — your bills, your one-time entries, and a Daily Flow that works itself out with formulas, like a real budget sheet. Change an amount in the sheet and the days ahead recalculate.</p>
+      <p>
+        <button class="btn" id="exportBtn" type="button">Download my data (Excel)</button>
+      </p>
+      <p class="error-text hidden" id="exportError"></p>
+    </div>
+
     <div class="panel view hidden col" id="viewSettings">
       <div class="settings-group">
         <h2>Low-cash warning</h2>
@@ -442,14 +452,6 @@
           <button class="btn secondary small install-btn hidden" id="installBtnSettings" type="button">Add to my phone</button>
           <span class="muted">Put MyCashDot on your home screen — it opens like an app, no store needed.</span>
         </div>
-      </div>
-      <div class="settings-group">
-        <h2>Your data, as a spreadsheet</h2>
-        <p class="muted">Download everything — your bills, your one-time entries, and a Daily Flow that works itself out with formulas, like a real budget sheet. Change an amount in the sheet and the days ahead recalculate.</p>
-        <div class="settings-row">
-          <button class="btn secondary small" id="exportBtn" type="button">Download my data (Excel)</button>
-        </div>
-        <p class="error-text hidden" id="exportError"></p>
       </div>
       <div class="settings-group owner-only-group">
         <h2>Delete your account</h2>

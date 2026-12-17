@@ -423,6 +423,7 @@ const VIEW_IDS = {
   accounts: 'accountsPanel',
   billing: 'viewBilling',
   buddies: 'viewBuddies',
+  export: 'viewExport',
   settings: 'viewSettings',
 };
 
@@ -692,7 +693,13 @@ function drawDotCanvas() {
   const ctx = cv.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
-  if (!projRows.length) return;
+  // No data yet (a brand-new account): paint NOTHING. The projection
+  // still returns rows for such an account — all-zero balances — and
+  // drawing them laid a flat red line (zero is under the warning
+  // amount) behind the translucent empty-state veil, where it showed
+  // through as a stray pink bar. The veil owns the stage until the
+  // account has something in it (the same test renderDot makes).
+  if (!projRows.length || !projHasData) return;
   const { lo, hi, todayBal } = dotScale();
   // The balance under the dot right now (between days while gliding).
   const iA = Math.floor(dotPos);
@@ -807,7 +814,7 @@ function drawDotCanvas() {
 let dotIntro = null;
 
 function playDotIntro() {
-  if (!projRows.length || currentView !== 'home') return;
+  if (!projRows.length || !projHasData || currentView !== 'home') return;
   if ($('appView').classList.contains('hidden')) return;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const stage = $('dotStage');
