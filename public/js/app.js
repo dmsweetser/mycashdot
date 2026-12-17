@@ -51,6 +51,8 @@ function applyEdition() {
   if (billingDoor) billingDoor.classList.toggle('hidden', free);
   const plaidArea = $('plaidArea');
   if (plaidArea) plaidArea.classList.toggle('hidden', free);
+  const billingView = $('viewBilling');
+  if (billingView && free) billingView.classList.add('hidden');
   if (free) {
     const note = $('authPlanNote');
     if (note) note.textContent = 'MyCashDot is free — no card, nothing to pay for. You run it by hand, with your own numbers.';
@@ -466,6 +468,9 @@ const VIEW_IDS = {
 
 function showView(name) {
   if (!VIEW_IDS[name]) return;
+  // Free edition has no Billing view at all — anywhere the full
+  // edition would send someone there, Home is the honest landing.
+  if (name === 'billing' && freeEdition()) name = 'home';
   currentView = name;
   // The header is the framed Home screen's title bar (hairline
   // under it) only while Home is the view on show.
