@@ -10,11 +10,13 @@ const { mockMode } = require('../mock');
 
 const router = express.Router();
 
-/* Public runtime config the frontend adapts to. Currently just the
-   mock-mode flag (see src/mock.js) — no secrets, safe unauthenticated. */
+/* Public runtime config the frontend adapts to: the mock-mode flag
+   (see src/mock.js), the GoatCounter site code, and the EDITION flag
+   (see src/edition.js) — no secrets, safe unauthenticated. */
 router.get('/config', (req, res) => {
   const { goatcounterCode } = require('../analytics');
-  res.json({ mockMode: mockMode(), goatcounterCode: goatcounterCode() || null });
+  const { edition } = require('../edition');
+  res.json({ mockMode: mockMode(), goatcounterCode: goatcounterCode() || null, edition: edition() });
 });
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;

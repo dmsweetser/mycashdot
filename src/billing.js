@@ -64,6 +64,15 @@ async function ensureCustomer(user) {
 
 const router = express.Router();
 router.use(auth.requireAuth, auth.requireCsrf);
+// Free edition (see src/edition.js): there is no billing — status,
+// checkout, and portal all answer 404, like routes that don't exist.
+// (The Stripe WEBHOOK handler is mounted separately in server.js and
+// stays live in both editions: it can only record what Stripe says
+// about subscriptions, and a full-edition return needs it working.)
+router.use((req, res, next) => {
+  if (require('./edition').freeEdition()) return res.status(404).json({ error: 'not_found' });
+  next();
+});
 // Billing belongs to the signed-in account, always: a request that
 // claims to act on someone else's household can never check out,
 // open the portal, or otherwise touch money here.

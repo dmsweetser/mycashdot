@@ -27,7 +27,39 @@ function todayISO() {
 let csrfToken = null;
 let me = null;
 let isGuest = false; // true while playing in the auto-created demo account
-let appConfig = { mockMode: false };
+let appConfig = { mockMode: false, edition: 'full' };
+
+/* The EDITION flag (see src/edition.js): 'free' is the manual-only
+   product — no Billing view, no plan labels or toasts, no bank
+   connect — and the server already refuses those routes; this side
+   only hides what is already gone. The pre-config default and the
+   config-fetch fallback are 'full' (the app exactly as it was), so
+   a config hiccup can never hide things by accident. */
+function freeEdition() {
+  return appConfig.edition === 'free';
+}
+
+/* Shape the shell to the edition, once the config is known. Free
+   edition: the Billing door leaves the drawer, the whole bank area
+   leaves Accounts (manual entry is the only way in), and the few
+   standing sentences that mention trials, banks, or subscriptions
+   say the free truth instead. Everything else is untouched — and
+   in the full edition this function changes nothing at all. */
+function applyEdition() {
+  const free = freeEdition();
+  const billingDoor = document.querySelector('[data-view="billing"]');
+  if (billingDoor) billingDoor.classList.toggle('hidden', free);
+  const plaidArea = $('plaidArea');
+  if (plaidArea) plaidArea.classList.toggle('hidden', free);
+  if (free) {
+    const note = $('authPlanNote');
+    if (note) note.textContent = 'MyCashDot is free — no card, no subscription. You run it by hand, with your own numbers.';
+    const blurb = $('deleteBlurb');
+    if (blurb) blurb.textContent = 'Permanently deletes your account and all of its data.';
+    const modalBody = $('deleteModalBody');
+    if (modalBody) modalBody.textContent = 'This can\'t be undone. All of your bills, one-time entries, and account data will be permanently deleted.';
+  }
+}
 
 /* ------------------------- analytics ------------------------- */
 /* GoatCounter pageviews, only when the server says a site code is
@@ -289,7 +321,9 @@ function renderSubStatus() {
   if (isSharedHousehold()) {
     // Whose money this is matters more up here than your own plan.
     text = currentHousehold.role === 'read' ? 'Shared · can look' : 'Shared · can change things';
-  } else if (me && !isGuest) {
+  } else if (me && !isGuest && !freeEdition()) {
+    // Plan labels (trial, nonprofit, past due) exist only in the
+    // full edition; the free side has no plan to name.
     if (me.nonprofitOrg) text = 'Nonprofit · free';
     else if (me.subscriptionStatus === 'trialing') {
       text = me.trialDaysLeft === null || me.trialDaysLeft === undefined
@@ -306,6 +340,7 @@ function renderSubStatus() {
    Guests and nonprofit users hear nothing here — the drawer doors
    and the demo toast say everything they need. */
 function showSubscriptionNotice() {
+  if (freeEdition()) return; // no plans on the free side — nothing to announce
   if (isGuest || me.nonprofitOrg) return;
   if (me.subscriptionStatus === 'trialing') {
     showToast(`Free trial: ${me.trialDaysLeft} day${me.trialDaysLeft === 1 ? '' : 's'} left (ends ${prettyDate(me.trialEndsAt)}).`);
@@ -326,7 +361,9 @@ function showEntryNotices() {
   if (isGuest) {
     showToast('Demo money — nothing here is real. Play all you want!');
   } else if (appConfig.mockMode) {
-    setTimeout(() => showToast('Mock mode — Plaid, Stripe and email are simulated.'), 3800);
+    setTimeout(() => showToast(freeEdition()
+      ? 'Mock mode — email is simulated.'
+      : 'Mock mode — Plaid, Stripe and email are simulated.'), 3800);
   }
 }
 
@@ -1749,7 +1786,11 @@ $('adhocForm').addEventListener('submit', async (e) => {
 /* ------------------------------- accounts ------------------------------- */
 
 async function loadAccounts() {
-  const status = await api('/api/plaid/status').catch(() => ({ configured: false, connected: false }));
+  // Free edition: no bank routes exist (they 404) and the bank area
+  // is hidden — don't even ask; the manual form below is the way in.
+  const status = freeEdition()
+    ? { configured: false, connected: false, items: [] }
+    : await api('/api/plaid/status').catch(() => ({ configured: false, connected: false }));
   const { accounts } = await api('/api/accounts');
   const statusEl = $('plaidStatus');
   // In a shared household the bank connection and the starting
@@ -2004,6 +2045,7 @@ $('exportBtn').addEventListener('click', async () => {
 /* ------------------------------- billing ------------------------------- */
 
 async function loadBilling() {
+  if (freeEdition()) return; // there is no billing on the free side (the routes 404 too)
   const status = await api('/api/billing/status').catch(() => ({ configured: false }));
   const el = $('billingStatus');
   const nonprofit = Boolean(me.nonprofitOrg);
@@ -2388,7 +2430,8 @@ updateInstallButtons();
   $('manualDate').value = todayISO();
   try {
     appConfig = await api('/api/config');
-  } catch { appConfig = { mockMode: false }; }
+  } catch { appConfig = { mockMode: false, edition: 'full' }; }
+  applyEdition();
   setupAnalytics();
   if (appConfig.mockMode) {
     $('authMockWrap').classList.remove('hidden');

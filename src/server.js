@@ -151,7 +151,26 @@ app.get('/sw.js', (req, res) => {
 });
 
 app.get('/', (req, res) => res.redirect('/app'));
-app.get('/app', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'app.html')));
+/* The app shell. In the FREE edition (see src/edition.js) the Plaid
+   Link library tag is stripped server-side: the client can hide the
+   connect buttons, but a parser-loaded third-party script is already
+   running by the time app.js could touch it — so on the free side
+   the tag simply never reaches the browser. The full edition serves
+   the file untouched. Both variants are cached in memory. */
+const PLAID_TAG = '<script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>';
+const appShellCache = new Map();
+function appShell(editionName) {
+  if (!appShellCache.has(editionName)) {
+    let html = require('node:fs').readFileSync(path.join(PUBLIC_DIR, 'app.html'), 'utf8');
+    if (editionName === 'free') html = html.replace(PLAID_TAG, '');
+    appShellCache.set(editionName, html);
+  }
+  return appShellCache.get(editionName);
+}
+app.get(['/app', '/app.html'], (req, res) => {
+  const { edition } = require('./edition');
+  res.type('html').send(appShell(edition()));
+});
 app.get('/privacy', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'privacy.html')));
 app.get('/terms', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'terms.html')));
 app.use(express.static(PUBLIC_DIR, { index: false }));

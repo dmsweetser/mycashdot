@@ -24,9 +24,9 @@
         <div class="here"></div>
       </div>
       <p>
-        <a class="btn" href="/app">Start your 30-day free trial</a>
+        <a class="btn" href="/app" id="ctaBtn">Start your 30-day free trial</a>
       </p>
-      <p class="muted">No card required to try it. Connect your bank, or start with a balance you type in yourself.<br>Work at a nonprofit? MyCashDot is <strong>free for nonprofit employees</strong> — no subscription, ever.</p>
+      <p class="muted" id="heroNote">No card required to try it. Connect your bank, or start with a balance you type in yourself.<br>Work at a nonprofit? MyCashDot is <strong>free for nonprofit employees</strong> — no subscription, ever.</p>
     </section>
 
     <section class="features">
@@ -38,13 +38,13 @@
         <h3>See the low point coming</h3>
         <p>Bills and paychecks repeat into the future from the day they start. MyCashDot looks at every day ahead, flags the lowest balance before your next payday, and turns the line red when cash runs low — so a tight week never surprises you.</p>
       </div>
-      <div class="feature">
+      <div class="feature ed-full">
         <h3>We can look, never touch</h3>
         <p>Connect your bank — your bank log-in goes to your bank, never to us, and we can't move your money. Or skip the connection entirely and run everything from a starting balance you enter by hand.</p>
       </div>
       <div class="feature">
         <h3>Private by design</h3>
-        <p>We store the minimum: your bills, your balances, and where your money is headed. Your bank connection is stored locked up, payments run through Stripe, and you can delete your account and all of its data at any time.</p>
+        <p id="privacyBlurb">We store the minimum: your bills, your balances, and where your money is headed. Your bank connection is stored locked up, payments run through Stripe, and you can delete your account and all of its data at any time.</p>
       </div>
     </section>
 
@@ -57,22 +57,9 @@
       <p>MyCashDot is a planning tool, not financial advice. &copy; MyCashDot.</p>
     </footer>
   </div>
-  <script>
-    /* GoatCounter pageviews, only when the server has a site code
-       configured — with none, no analytics script loads at all.
-       Counts this page view and nothing else: no cookies, no user
-       data, ever. */
-    fetch('/api/config')
-      .then((r) => r.json())
-      .then((cfg) => {
-        if (!cfg.goatcounterCode) return;
-        const s = document.createElement('script');
-        s.async = true;
-        s.src = 'https://gc.zgo.at/count.js';
-        s.dataset.goatcounter = 'https://' + cfg.goatcounterCode + '.goatcounter.com/count';
-        document.head.appendChild(s);
-      })
-      .catch(() => {});
-  </script>
+  <!-- The landing bootstrap (analytics + edition adaptation) lives
+       in an external file: the site's CSP refuses inline scripts,
+       so anything written here in a <script> block would never run. -->
+  <script src="/js/landing.js"></script>
 </body>
 </html>

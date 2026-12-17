@@ -119,6 +119,14 @@ async function refreshAccounts(db, userId, item) {
 
 const router = express.Router();
 router.use(auth.requireAuth, auth.requireCsrf);
+// Free edition (see src/edition.js): there are no bank connections
+// at all — every Plaid route, the mock connect included, answers 404
+// exactly as the mock routes do when mock mode is off. The routes
+// don't exist on the free side.
+router.use((req, res, next) => {
+  if (require('./edition').freeEdition()) return res.status(404).json({ error: 'not_found' });
+  next();
+});
 // Bank connections are owner-only: a buddy (read or edit) acting on
 // a shared household gets a flat refusal on every Plaid route. The
 // accounts themselves still show through GET /api/accounts, which is

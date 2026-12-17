@@ -13,6 +13,7 @@ const crypto = require('node:crypto');
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 
+process.env.EDITION = 'full'; // buddy refusals on the billing/plaid routes are full-side behavior
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'mycash-buddies-test-'));
 process.env.TOKEN_ENCRYPTION_KEY = crypto.randomBytes(32).toString('base64');
 process.env.CODE_HASH_SECRET = ['buddies', 'test', 'secret'].join('-');

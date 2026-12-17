@@ -82,7 +82,7 @@
           <button class="btn secondary" type="button" id="authMockLogin">Go right in — mock mode skips the code</button>
         </p>
         <p class="muted" id="authNote">No passwords here — we email you a 6-digit code and you're in.</p>
-        <p class="muted">New accounts start with a 30-day free trial — no card required. Work at a nonprofit? MyCashDot is free for nonprofit employees.</p>
+        <p class="muted" id="authPlanNote">New accounts start with a 30-day free trial — no card required. Work at a nonprofit? MyCashDot is free for nonprofit employees.</p>
       </div>
       <div id="authStepCode" class="hidden">
         <p>We sent a 6-digit code to <strong id="authCodeEmail"></strong>. It expires in 10 minutes.</p>
@@ -457,7 +457,7 @@
         <h2>Delete your account</h2>
         <div class="settings-row">
           <button class="btn danger small" id="deleteAccountBtn" type="button">Delete my account</button>
-          <span class="muted">Disconnects your bank, cancels any subscription, and permanently deletes your data.</span>
+          <span class="muted" id="deleteBlurb">Disconnects your bank, cancels any subscription, and permanently deletes your data.</span>
         </div>
       </div>
     </div>
@@ -534,7 +534,7 @@
 <div class="modal hidden" id="deleteModal">
   <div class="modal-card">
     <h3>Delete your account?</h3>
-    <p class="muted">This can't be undone. Your bank will be disconnected, any subscription will be canceled, and all of your bills, one-time entries, and account data will be permanently deleted.</p>
+    <p class="muted" id="deleteModalBody">This can't be undone. Your bank will be disconnected, any subscription will be canceled, and all of your bills, one-time entries, and account data will be permanently deleted.</p>
     <div class="modal-actions">
       <button class="btn danger" id="deleteConfirmBtn" type="button">Yes, delete my account</button>
       <button class="btn secondary" id="deleteCancelBtn" type="button">Keep my account</button>

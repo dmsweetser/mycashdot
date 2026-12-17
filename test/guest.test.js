@@ -13,6 +13,7 @@ const crypto = require('node:crypto');
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 
+process.env.EDITION = 'full'; // the guest billing refusal tested here is full-side behavior
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'mycash-guest-test-'));
 process.env.TOKEN_ENCRYPTION_KEY = crypto.randomBytes(32).toString('base64');
 process.env.CODE_HASH_SECRET = ['guest', 'test', 'secret'].join('-');

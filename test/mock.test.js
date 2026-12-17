@@ -13,6 +13,7 @@ const crypto = require('node:crypto');
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 
+process.env.EDITION = 'full'; // this suite exercises the full side (Plaid/Stripe simulation)
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'mycash-mock-test-'));
 process.env.TOKEN_ENCRYPTION_KEY = crypto.randomBytes(32).toString('base64');
 process.env.CODE_HASH_SECRET = 'mock-test-code-secret';
@@ -111,7 +112,7 @@ test('mock OFF: config says so, mock routes 404, billing still 503', async () =>
 
   const cfg = await req('GET', '/api/config');
   assert.equal(cfg.status, 200);
-  assert.deepEqual(cfg.json, { mockMode: false, goatcounterCode: null });
+  assert.deepEqual(cfg.json, { mockMode: false, goatcounterCode: null, edition: 'full' });
 
   const outbox = await req('GET', '/mock-outbox');
   assert.equal(outbox.status, 404);
@@ -129,7 +130,7 @@ test('mock ON: outbox delivers codes, mock bank connects, billing simulates', as
   process.env.MOCK_MODE = '1';
   try {
     const cfg = await req('GET', '/api/config');
-    assert.deepEqual(cfg.json, { mockMode: true, goatcounterCode: null });
+    assert.deepEqual(cfg.json, { mockMode: true, goatcounterCode: null, edition: 'full' });
 
     // Sign in a fresh user entirely through the mock outbox.
     const email = 'mockon@example.com';
@@ -197,5 +198,5 @@ test('mock OFF again: the routes disappear', async () => {
   const outbox = await req('GET', '/mock-outbox');
   assert.equal(outbox.status, 404);
   const cfg = await req('GET', '/api/config');
-  assert.deepEqual(cfg.json, { mockMode: false, goatcounterCode: null });
+  assert.deepEqual(cfg.json, { mockMode: false, goatcounterCode: null, edition: 'full' });
 });

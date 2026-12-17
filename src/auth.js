@@ -287,6 +287,12 @@ function requireAuth(req, res, next) {
 /** True when this user may make changes (see requireWriteAccess). */
 function checkWriteAccess(user) {
   if (!user) return false;
+  // Free edition (see src/edition.js): there are no plans, so there
+  // is nothing to gate — manual editing is always allowed, exactly
+  // as the pricing model specifies for the free tier. (The read-only
+  // BUDDY refusal is a separate check in household.js and still
+  // applies before this one is ever reached.)
+  if (require('./edition').freeEdition()) return true;
   if (user.is_guest) return true; // the demo is for playing with
   if (user.nonprofit_org) return true;
   return user.subscription_status === 'trialing' || user.subscription_status === 'active';
