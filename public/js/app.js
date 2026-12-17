@@ -356,7 +356,7 @@ let projLow = null;
 let projHasData = true; // false until the account has anything in it
 let dotIdx = 0;
 let dotPos = 0; // fractional day position — the background pans, the dot never moves
-let dotDest = 0; // where the current glide is headed (rapid steps accumulate onto it)
+let dotDest = 0; // where the current glide is headed
 let dotRollDeg = 0; // the rotation actually on the ball right now, in degrees
 let dotRollZero = 0; // the dotPos where the ball's rotation is 0 (its rest anchor)
 let dotMoving = false; // a drag gesture is in progress — recompute is deferred
@@ -1214,8 +1214,16 @@ document.addEventListener('keydown', (e) => {
   if (currentView !== 'home' || $('appView').classList.contains('hidden')) return;
   const tag = (e.target.tagName || '').toLowerCase();
   if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
-  if (e.key === 'ArrowLeft') dotGo(dotDest - (e.shiftKey ? 7 : 1));
-  if (e.key === 'ArrowRight') dotGo(dotDest + (e.shiftKey ? 7 : 1));
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    // Holding the key is ONE press, not a pile of steps: auto-repeat
+    // events are ignored outright, and a fresh press steps from
+    // wherever the dot is right now — dotGo interrupts any glide
+    // still in flight — so nothing queues up behind the key and the
+    // dot settles at this step's target and stops when you let go.
+    if (e.repeat) return;
+    const step = (e.shiftKey ? 7 : 1) * (e.key === 'ArrowLeft' ? -1 : 1);
+    dotGo(Math.round(dotPos) + step);
+  }
   if (e.key === 'Escape') closeDotPanel();
 });
 
