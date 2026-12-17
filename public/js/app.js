@@ -285,6 +285,8 @@ async function loadProjection() {
     if (dotIdx < 0) dotIdx = 0;
     dotPos = dotIdx;
     dotDest = dotIdx;
+    dotRollDeg = 0; // a fresh road starts with the owl upright
+    dotRollPos = null;
     renderDot();
     if (data.source === 'manual' && !me.manualStartBalance && !data.rows.length) {
       showToast('Set a starting balance under Accounts in the menu to see MyCashDot in action.', 'ok');
@@ -341,6 +343,8 @@ let projHasData = true; // false until the account has anything in it
 let dotIdx = 0;
 let dotPos = 0; // fractional day position — the background pans, the dot never moves
 let dotDest = 0; // where the current glide is headed (rapid steps accumulate onto it)
+let dotRollDeg = 0; // the ball's accumulated roll, in degrees (see renderDot)
+let dotRollPos = null; // the dotPos the roll was last figured from
 const PX_PER_DAY = 26; // stage pixels per day — the dot-drag and the canvas share this
 let dotAnim = null;
 let cashThreshold = 500; // below this much cash, the line turns red (user setting)
@@ -478,18 +482,23 @@ function renderDot() {
   $('dotFigBottom').classList.toggle('below', !!low && low.amount < cashThreshold);
   $('bigDot').classList.toggle('warn', row.balance < cashThreshold);
   // The roll: the dot is a ball sitting on the line, and the world
-  // rolling under it turns it — rotation is pure rolling without
-  // slipping (angle = world travel ÷ radius), so it is simply a
-  // function of dotPos and follows drags and glides alike, frame
-  // by frame, because renderDot runs on every frame of both.
+  // rolling under it turns it — rolling without slipping (each
+  // frame's turn = the world travel since the last frame ÷ the
+  // radius). The turns accumulate from wherever the dot started —
+  // today, face upright — so rolling home again sets the owl
+  // upright too. renderDot runs on every frame of drags and
+  // glides alike, so the accumulation tracks both exactly.
   const ball = $('dotBall');
   if (ball) {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       ball.style.transform = '';
+      dotRollPos = dotPos;
     } else {
       const radius = ($('bigDot').offsetHeight || 96) / 2;
-      const deg = (dotPos * PX_PER_DAY * 180) / (Math.PI * radius);
-      ball.style.transform = `rotate(${deg}deg)`;
+      if (dotRollPos === null) dotRollPos = dotPos;
+      dotRollDeg += ((dotPos - dotRollPos) * PX_PER_DAY * 180) / (Math.PI * radius);
+      dotRollPos = dotPos;
+      ball.style.transform = `rotate(${dotRollDeg}deg)`;
     }
   }
   $('dotToday').classList.toggle('hidden', isToday);
