@@ -62,6 +62,8 @@ function applyEdition() {
     if (modalBody) modalBody.textContent = 'This can\'t be undone. All of your bills, one-time entries, and account data will be permanently deleted.';
     const buddyNote = $('buddySafetyNote');
     if (buddyNote) buddyNote.textContent = 'Buddies can never change this list or delete your account — those stay yours alone. Taking a buddy off the list cuts their access right away.';
+    const mh = $('manualHeading');
+    if (mh) mh.textContent = 'Start by hand';
   }
 }
 
