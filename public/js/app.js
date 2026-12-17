@@ -200,7 +200,8 @@ async function enterApp() {
   $('drawerLogin').classList.toggle('hidden', !isGuest);
   $('logoutBtn').classList.toggle('hidden', isGuest);
   $('menuBtn').classList.remove('hidden');
-  syncAppbarH(); // the buttons just changed the header's height — re-measure for the stage pull-up
+  document.body.classList.add('home-view'); // Home is the landing view
+  syncAppbarH(); // the buttons (and the title-bar border) just changed the header's height — re-measure for the home frame
   $('statUser').textContent = isGuest ? '' : me.email;
   renderSubStatus();
   cashThreshold = me.cashThreshold ?? 500;
@@ -357,6 +358,9 @@ const VIEW_IDS = {
 function showView(name) {
   if (!VIEW_IDS[name]) return;
   currentView = name;
+  // The header is the framed Home screen's title bar (hairline
+  // under it) only while Home is the view on show.
+  document.body.classList.toggle('home-view', name === 'home');
   if (name !== 'home') closeDotPanel();
   for (const [key, id] of Object.entries(VIEW_IDS)) {
     $(id).classList.toggle('hidden', key !== name);
@@ -439,10 +443,12 @@ function renderDot() {
   const has = projRows.length > 0 && projHasData;
   $('dotEmpty').classList.toggle('hidden', has);
   $('bigDot').classList.toggle('hidden', !has);
+  $('dotDetail').classList.toggle('hidden', !has);
   if (!has) {
     $('dotDate').textContent = '—';
     $('statBalance').textContent = '—';
     $('statLow').textContent = '—';
+    $('statLowDate').textContent = '';
     $('next7List').innerHTML = '';
     $('next7Empty').classList.remove('hidden');
     drawDotCanvas();
@@ -461,7 +467,8 @@ function renderDot() {
   $('statBalance').textContent = money(todayRow.balance);
   $('statBalance').classList.toggle('below', todayRow.balance < cashThreshold);
   const low = nextFutureLow();
-  $('statLow').textContent = low ? `${money(low.amount)} on ${prettyDate(low.date)}` : '—';
+  $('statLow').textContent = low ? money(low.amount) : '—';
+  $('statLowDate').textContent = low ? `on ${prettyDate(low.date)}` : '';
   $('bigDot').classList.toggle('warn', row.balance < cashThreshold);
   $('dotToday').classList.toggle('hidden', isToday);
   drawDotCanvas();
@@ -624,7 +631,7 @@ function playDotIntro() {
       color: shades[i % shades.length],
     });
   }
-  dotIntro = { start: performance.now(), drops, cx: W / 2, cy: H / 2, dotR: ($('bigDot').offsetHeight || 96) / 2 };
+  dotIntro = { start: performance.now(), drops, cx: W / 2, cy: H / 2, dotR: ($('bigDot').offsetHeight || 144) / 2 };
   $('bigDot').classList.add('forming');
   const frame = (t) => {
     if (!dotIntro) return; // cancelled (a drag grabbed the stage)
@@ -714,9 +721,9 @@ window.addEventListener('resize', () => {
   if (currentView === 'home' && !$('appView').classList.contains('hidden')) drawDotCanvas();
 });
 
-/* The fullscreen home stage pulls itself up under the transparent
-   header by the header's height — measured, not guessed, because
-   the header wraps taller on narrow screens. */
+/* The home frame sizes itself to the viewport minus the header —
+   measured, not guessed, because the header wraps taller on
+   narrow screens. */
 function syncAppbarH() {
   const h = document.querySelector('header.appbar');
   if (h) document.documentElement.style.setProperty('--appbar-h', `${h.offsetHeight}px`);
@@ -1006,12 +1013,14 @@ function openDotPanel() {
   refreshDotPanel();
   $('dotPanel').classList.add('show');
   $('dotPanel').setAttribute('aria-hidden', 'false');
+  $('dotStage').classList.add('panel-open');
   dotPanelOpen = true;
 }
 function closeDotPanel() {
   if (panelHideTimer) { clearTimeout(panelHideTimer); panelHideTimer = null; }
   $('dotPanel').classList.remove('show');
   $('dotPanel').setAttribute('aria-hidden', 'true');
+  $('dotStage').classList.remove('panel-open');
   dotPanelOpen = false;
 }
 function schedulePanelHide() {
@@ -1540,6 +1549,7 @@ $('deleteAccountBtn').addEventListener('click', async () => {
 function showAuthCard() {
   $('appView').classList.add('hidden');
   $('authView').classList.remove('hidden');
+  document.body.classList.remove('home-view'); // the sign-in card isn't the framed Home screen
   $('demoBackWrap').classList.toggle('hidden', !isGuest);
   showEmailStep();
 }
@@ -1548,4 +1558,5 @@ $('drawerLogin').addEventListener('click', () => { closeDrawer(); showAuthCard()
 $('demoBack').addEventListener('click', () => {
   $('authView').classList.add('hidden');
   $('appView').classList.remove('hidden');
+  document.body.classList.add('home-view');
 });
