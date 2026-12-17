@@ -195,7 +195,7 @@ function start() {
      harmless. Runs in mock mode too (alerts land in the mock
      outbox there); in real mode it needs the VAPID keys set. */
   const push = require('./push');
-  if (mockMode() || push.pushConfigured()) {
+  if (mock.mockMode() || push.pushConfigured()) {
     const runCheck = () => {
       push.runPushAlertCheck()
         .then((s) => { if (s.sent) console.log(`[push] sent ${s.sent} phone alert(s)`); })
