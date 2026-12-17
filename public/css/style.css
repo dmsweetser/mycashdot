@@ -110,7 +110,6 @@ main { padding: 22px 0 60px; }
    comfortable centered column; the home stage doesn't — it runs
    edge to edge. */
 .col { max-width: 1020px; margin-left: auto; margin-right: auto; }
-main footer.col { padding-left: var(--gutter); padding-right: var(--gutter); }
 
 .panel {
   background: var(--panel); border: 1px solid #e2e8f0; border-radius: var(--radius);
@@ -247,6 +246,7 @@ input, select {
   background: var(--panel); border-right: 1px solid #e2e8f0;
   padding: 18px 14px; box-shadow: 0 10px 40px rgba(15, 23, 42, 0.18);
   transform: translateX(-102%); transition: transform 0.22s ease;
+  display: flex; flex-direction: column; overflow-y: auto;
 }
 #drawer.open { transform: none; }
 .drawer-logo { font-weight: 800; font-size: 1.2rem; margin: 2px 6px 16px; }
@@ -272,6 +272,21 @@ input, select {
   font-weight: 600;
 }
 .drawer-install:hover { background: #e2eefe; }
+
+/* The drawer's foot: the legal links and the not-advice line that
+   used to live in a footer strip under the app. margin-top: auto
+   pins the row to the bottom of the drawer, under the views, the
+   install button, and the household switcher. */
+.drawer-foot {
+  margin-top: auto; padding-top: 14px;
+  border-top: 1px solid #e2e8f0;
+  color: var(--muted); font-size: 0.85rem;
+}
+#drawer .drawer-foot nav {
+  display: flex; flex-direction: row; gap: 14px; margin-bottom: 6px;
+}
+.drawer-foot nav a { color: var(--muted); margin-right: 0; }
+.drawer-foot p { margin: 0; }
 
 /* Household switcher (buddies): whose money the app is showing. */
 .household-switch { margin-top: 14px; }
@@ -319,8 +334,7 @@ body.household-readonly #optAdd { display: none !important; }
    padding so it starts flush under the header, and sizes itself to
    what's left of the viewport below the header — whose height
    app.js measures into --appbar-h. The stage flexes to fill the
-   middle; the verse bar takes only the height its text needs.
-   Next 7 days lives below the frame, down the page. */
+   middle; the verse bar takes only the height its text needs. */
 .home-frame {
   display: flex; flex-direction: column;
   height: calc(100vh - var(--appbar-h, 56px));
@@ -368,7 +382,7 @@ body.household-readonly #optAdd { display: none !important; }
   animation: dotmorph 7s ease-in-out infinite alternate;
 }
 /* The face: flat cartoon features in a deep plum kept soft against
-   the pastel — small eyes, a simple mouth, a whisper of blush.
+   the pastel — big friendly eyes, a simple mouth, a whisper of blush.
    Four moods (app.js sets data-expr on the wrapper): content at
    rest, worried under the warning line, determined climbing a
    glide, happy rolling down one. Only the matching group shows;
@@ -380,8 +394,8 @@ body.household-readonly #optAdd { display: none !important; }
 .face-eye { fill: #4c4266; }
 .face-spark { fill: #ffffff; }
 .face-blush { fill: #f2a49a; opacity: 0.5; }
-.face-brow { fill: none; stroke: #4c4266; stroke-width: 2.2; stroke-linecap: round; opacity: 0.85; }
-.face-mouth { fill: none; stroke: #4c4266; stroke-width: 2.6; stroke-linecap: round; }
+.face-brow { fill: none; stroke: #4c4266; stroke-width: 2.9; stroke-linecap: round; opacity: 0.85; }
+.face-mouth { fill: none; stroke: #4c4266; stroke-width: 3.4; stroke-linecap: round; }
 .face-open-smile { fill: #4c4266; opacity: 0.9; }
 .expr { opacity: 0; transition: opacity 0.25s ease; }
 .big-dot[data-expr="content"] .expr-content { opacity: 1; }
@@ -396,12 +410,12 @@ body.household-readonly #optAdd { display: none !important; }
 .big-dot[data-glasses="heart"] .glasses-heart { opacity: 1; }
 .big-dot[data-glasses="aviator"] .glasses-aviator { opacity: 1; }
 .big-dot[data-glasses="readers"] .glasses-readers { opacity: 1; }
-.glasses-frame { fill: rgba(255, 255, 255, 0.10); stroke: #3d4657; stroke-width: 2.8; }
-.glasses-line { fill: none; stroke: #3d4657; stroke-width: 2.8; stroke-linecap: round; }
+.glasses-frame { fill: rgba(255, 255, 255, 0.10); stroke: #3d4657; stroke-width: 3.2; }
+.glasses-line { fill: none; stroke: #3d4657; stroke-width: 3.2; stroke-linecap: round; }
 .glasses-shade { fill: #2e3644; opacity: 0.94; }
-.glasses-shine { fill: none; stroke: #ffffff; stroke-width: 2.4; stroke-linecap: round; opacity: 0.35; }
-.glasses-star-shape { fill: #f6b73c; stroke: #3d4657; stroke-width: 2; stroke-linejoin: round; }
-.glasses-heart-shape { fill: #f28bb4; fill-opacity: 0.88; stroke: #3d4657; stroke-width: 2.2; stroke-linejoin: round; }
+.glasses-shine { fill: none; stroke: #ffffff; stroke-width: 2.8; stroke-linecap: round; opacity: 0.35; }
+.glasses-star-shape { fill: #f6b73c; stroke: #3d4657; stroke-width: 2.2; stroke-linejoin: round; }
+.glasses-heart-shape { fill: #f28bb4; fill-opacity: 0.88; stroke: #3d4657; stroke-width: 2.4; stroke-linejoin: round; }
 .big-dot.forming { opacity: 0; transform: scale(0.5); }
 @keyframes dotmorph {
   from { border-radius: 56% 44% 55% 45% / 52% 56% 44% 48%; }
@@ -507,8 +521,8 @@ body.household-readonly #optAdd { display: none !important; }
 .dp-title { font-size: 0.82rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
 .dot-panel-bottom .n7-row { display: flex; gap: 10px; align-items: baseline; padding: 6px 2px; border-bottom: 1px solid #eef2f7; font-size: 0.92rem; }
 .dot-panel-bottom .n7-row:last-of-type { border-bottom: none; }
-/* The card is narrower than the Next 7 list: slimmer day column,
-   and amounts never wrap — the name takes the ellipsis instead. */
+/* The card is narrow: slimmer day column, and amounts never
+   wrap — the name takes the ellipsis instead. */
 .dot-panel-bottom .n7-day { width: 84px; }
 .dot-panel-bottom .n7-amt { flex: none; white-space: nowrap; }
 /* "+ Add one-time", folded into the bottom card as its footer. */
@@ -529,7 +543,7 @@ body.household-readonly #optAdd { display: none !important; }
 }
 .big-dot.warn::after { border-color: rgba(224, 82, 82, 0.55); }
 
-/* Next-7 rows for repeating bills can be tapped to change one day.
+/* Due-item rows for repeating bills can be tapped to change one day.
    They should LOOK tappable before any hover: a faint permanent
    tint and a quiet chevron at rest, a stronger tint on hover/focus. */
 .n7-clickable { cursor: pointer; border-radius: 6px; background: rgba(37, 99, 235, 0.045); }
@@ -675,10 +689,7 @@ body.household-readonly #optAdd { display: none !important; }
 .dot-detail p { margin: 8px 0 0; }
 .dot-date { font-size: 1.05rem; font-weight: 600; }
 
-/* The next-7 list lives in its own panel view behind the menu
-   (it used to sit under the Home verse bar). */
-#viewNext7 .n7-row { display: flex; gap: 10px; align-items: baseline; padding: 7px 2px; border-bottom: 1px solid #eef2f7; }
-#viewNext7 .n7-row:last-child { border-bottom: none; }
+/* Due-item rows (the dot panel's "Coming up" card). */
 .n7-day { color: var(--muted); font-size: 0.88rem; width: 96px; flex: none; }
 .n7-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .n7-amt { margin-left: auto; font-weight: 600; }

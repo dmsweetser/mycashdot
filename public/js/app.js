@@ -386,8 +386,7 @@ async function loadProjection() {
    to the center of the stage while the background (one thick line:
    the trending cash) pans beneath it; the line's height where it
    passes under the dot is the selected day's balance. Home ends at
-   the verse bar; every other panel, the next 7 days included,
-   lives behind the drawer. */
+   the verse bar; every other panel lives behind the drawer. */
 let projRows = [];
 let projLow = null;
 let projHasData = true; // false until the account has anything in it
@@ -419,7 +418,6 @@ function applyGlasses() {
 let currentView = 'home';
 const VIEW_IDS = {
   home: 'viewHome',
-  next7: 'viewNext7',
   bills: 'viewBills',
   adhoc: 'viewAdhoc',
   accounts: 'accountsPanel',
@@ -532,8 +530,8 @@ function nextFutureLow(fromIdx) {
 
    While a drag is actively moving, the expensive recompute waits:
    renderDot only pans the canvas (cheap drawing — earlier rounds
-   require the line to track the finger live). The figures, the
-   next-7 list, and the roll are applied once, when the movement
+   require the line to track the finger live). The figures and
+   the roll are applied once, when the movement
    stops — on release (the snap glide rolls through the whole
    drag's accumulated turn as it settles) or after a ~120ms pause
    mid-drag. When the roll settles, the dot eases the last partial
@@ -632,7 +630,6 @@ function dragPauseSettle() {
   dotSettleTimer = null;
   if (!dotMoving || !projRows.length) return;
   paintDotFigures();
-  renderNext7();
   if (dotPanelOpen) refreshDotPanel();
   settleRoll();
 }
@@ -653,8 +650,6 @@ function renderDot() {
     $('figCurrent').textContent = '—';
     $('figLow').textContent = '—';
     $('figLowSub').textContent = '';
-    $('next7List').innerHTML = '';
-    $('next7Empty').classList.remove('hidden');
     drawDotCanvas();
     return;
   }
@@ -672,7 +667,6 @@ function renderDot() {
     } else if (!dotRollAnim) {
       applyRoll(rollFor(dotPos));
     }
-    renderNext7();
     if (dotPanelOpen) refreshDotPanel();
   }
   drawDotCanvas();
@@ -940,9 +934,9 @@ function shortDay(iso) {
   return `${WEEKDAYS[wd].slice(0, 3)}, ${MONTHS[mm - 1]} ${dd}`;
 }
 
-/** One due-item row (day, name, signed amount) — shared by the
-    Next 7 days list and the dot panel's "Coming up" card, editors
-    and clickable affordance included. */
+/** One due-item row (day, name, signed amount) for the dot
+    panel's "Coming up" card, editors and clickable affordance
+    included. */
 function buildN7Row(row, item) {
   const div = document.createElement('div');
   div.className = 'n7-row';
@@ -981,20 +975,6 @@ function buildN7Row(row, item) {
     });
   }
   return div;
-}
-
-function renderNext7() {
-  const list = $('next7List');
-  list.innerHTML = '';
-  let count = 0;
-  for (let i = dotIdx; i < Math.min(projRows.length, dotIdx + 7); i++) {
-    const row = projRows[i];
-    for (const item of row.due || []) {
-      count++;
-      list.appendChild(buildN7Row(row, item));
-    }
-  }
-  $('next7Empty').classList.toggle('hidden', count > 0);
 }
 
 /** The dot panel's "Coming up" card: the next several occurrences
