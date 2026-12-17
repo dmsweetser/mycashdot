@@ -73,6 +73,11 @@ function showToast(text, kind) {
   if (!el) return;
   el.textContent = text;
   el.className = `toast ${kind || ''}`.trim();
+  // On Home the verse bar owns the bottom edge — park the toast
+  // just above it instead of on top of the words.
+  const verse = document.querySelector('.verse-bar');
+  const onHome = document.body.classList.contains('home-view') && !$('viewHome').classList.contains('hidden');
+  el.style.bottom = onHome && verse ? `${verse.offsetHeight + 14}px` : '';
   void el.offsetWidth; // restart the fade-in if a toast is already up
   el.classList.add('show');
   if (toastTimer) clearTimeout(toastTimer);
@@ -195,10 +200,12 @@ $('authMockLogin').addEventListener('click', async () => {
   }
 });
 
-$('logoutBtn').addEventListener('click', async () => {
+async function doLogout() {
   await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
   location.reload();
-});
+}
+$('logoutBtn').addEventListener('click', doLogout);
+$('drawerLogout').addEventListener('click', doLogout);
 
 /* ------------------------------- app ------------------------------- */
 
@@ -216,6 +223,10 @@ async function enterApp() {
   // Guests get no buddy list — there's no one to share demo money with.
   $('drawerBuddies').classList.toggle('hidden', isGuest);
   $('logoutBtn').classList.toggle('hidden', isGuest);
+  $('drawerLogout').classList.toggle('hidden', isGuest);
+  $('drawerUser').classList.toggle('hidden', isGuest);
+  $('drawerUser').textContent = isGuest ? '' : me.email;
+  if (dragHintRetired) $('dotHint').classList.add('faded', 'hidden');
   $('menuBtn').classList.remove('hidden');
   document.body.classList.add('home-view'); // Home is the landing view
   syncAppbarH(); // the buttons (and the title-bar border) just changed the header's height — re-measure for the home frame
@@ -255,7 +266,7 @@ function renderSubStatus() {
         ? 'Free trial'
         : `Free trial · ${me.trialDaysLeft} day${me.trialDaysLeft === 1 ? '' : 's'} left`;
     } else if (me.subscriptionStatus === 'active') text = 'Active';
-    else if (me.subscriptionStatus === 'past_due') text = 'Past due';
+    else if (me.subscriptionStatus === 'past_due') text = 'Payment missed';
     else text = 'Trial ended';
   }
   el.textContent = text;
@@ -269,9 +280,9 @@ function showSubscriptionNotice() {
   if (me.subscriptionStatus === 'trialing') {
     showToast(`Free trial: ${me.trialDaysLeft} day${me.trialDaysLeft === 1 ? '' : 's'} left (ends ${prettyDate(me.trialEndsAt)}).`);
   } else if (me.subscriptionStatus === 'past_due') {
-    showToast('Your subscription payment is past due. Update billing to restore editing.', 'warn');
+    showToast('Your last payment didn\'t go through — update your card in Billing to keep editing.', 'warn');
   } else if (me.subscriptionStatus !== 'active') {
-    showToast('Your trial has ended — MyCashDot is read-only until you subscribe. Your data is still here.', 'warn');
+    showToast('Your free trial ended. You can still look at everything — to add or change things, subscribe, or tell us you work at a nonprofit and it\'s free.', 'warn');
   }
 }
 
@@ -618,6 +629,7 @@ function renderDot() {
   $('bigDot').classList.toggle('hidden', !has);
   $('dotDetail').classList.toggle('hidden', !has);
   $('dotFigs').classList.toggle('hidden', !has);
+  syncDragHint();
   if (!has) {
     $('dotDate').textContent = '—';
     $('figCurrent').textContent = '—';
@@ -1108,7 +1120,11 @@ $('adhocEditSave').addEventListener('click', async () => {
 });
 $('adhocEditDelete').addEventListener('click', async () => {
   const a = adhocById.get(adhocEditId);
-  if (!confirm(`Delete "${a ? a.description : 'this entry'}"?`)) return;
+  if (!await askConfirm({
+    title: `Delete "${a ? a.description : 'this entry'}"?`,
+    body: 'This one-time entry will be gone for good.',
+    yesLabel: 'Delete entry', noLabel: 'Keep it',
+  })) return;
   try {
     await api(`/api/adhoc/${adhocEditId}`, { method: 'DELETE' });
     closeAdhocEditor();
@@ -1118,11 +1134,39 @@ $('adhocEditDelete').addEventListener('click', async () => {
 $('adhocEditCancel').addEventListener('click', closeAdhocEditor);
 $('adhocModal').addEventListener('click', (e) => { if (e.target === $('adhocModal')) closeAdhocEditor(); });
 
+/* The first-screen lesson: the drag hint (and the red-line note)
+   show until the first real drag or glide, then retire for good —
+   remembered on this device, so returning users are not re-taught. */
+let dragHintRetired = false;
+try { dragHintRetired = localStorage.getItem('mcDragHintDone') === '1'; } catch { /* private mode: teach every visit */ }
+function retireDragHint() {
+  if (!dragHintRetired) {
+    dragHintRetired = true;
+    try { localStorage.setItem('mcDragHintDone', '1'); } catch { /* nothing to remember in */ }
+    const hint = $('dotHint');
+    if (hint) {
+      hint.classList.add('faded');
+      setTimeout(() => hint.classList.add('hidden'), 700);
+    }
+  }
+  $('dotStage').classList.remove('hint-live');
+}
+function syncDragHint() {
+  const has = projRows.length > 0 && projHasData;
+  if (!has) $('dotHint').classList.add('hidden');
+  else if (!dragHintRetired) $('dotHint').classList.remove('hidden');
+  $('dotStage').classList.toggle('hint-live', has && !dragHintRetired);
+  const note = $('redNote');
+  const red = has && projRows.some((r) => r.balance < cashThreshold);
+  note.textContent = red ? `Red means under your ${money(cashThreshold)} warning line — you can change it in Settings.` : '';
+  note.classList.toggle('hidden', !red || dragHintRetired);
+}
+
 function dotGo(idx) {
   if (!projRows.length) return;
   const target = Math.min(projRows.length - 1, Math.max(0, idx));
   dotDest = target;
-  $('dotHint').classList.add('faded');
+  retireDragHint();
   if (dotAnim) cancelAnimationFrame(dotAnim);
   dotGlide = false;
   if (dotSettleTimer) { clearTimeout(dotSettleTimer); dotSettleTimer = null; }
@@ -1295,7 +1339,7 @@ $('optAdd').addEventListener('click', dotOptAdd);
       dotPos = frac;
       dotDest = Math.round(frac);
       g.preview = dotDest;
-      $('dotHint').classList.add('faded');
+      retireDragHint();
       armSettleTimer();
       renderDot();
     }
@@ -1360,7 +1404,7 @@ $('optAdd').addEventListener('click', dotOptAdd);
       setCurled(true);
     }
     dotPos = Math.min(projRows.length - 1, Math.max(0, drag.pos - main / PX_PER_DAY));
-    $('dotHint').classList.add('faded');
+    retireDragHint();
     armSettleTimer();
     renderDot();
   });
@@ -1425,6 +1469,11 @@ async function loadBills() {
   renderBills();
 }
 
+const BILL_KIND_LABEL = { bill: 'Money out', income: 'Money in' };
+const BILL_FREQ_LABEL = {
+  once: 'Once', weekly: 'Every week', biweekly: 'Every 2 weeks',
+  monthly: 'Every month', quarterly: 'Every 3 months', annual: 'Yearly',
+};
 function renderBills() {
   const body = $('billsBody');
   body.innerHTML = '';
@@ -1437,9 +1486,9 @@ function renderBills() {
     const tr = document.createElement('tr');
     const cells = [
       b.name + (b.active ? '' : ' (paused)'),
-      b.kind,
+      BILL_KIND_LABEL[b.kind] || b.kind,
       null,
-      b.frequency,
+      BILL_FREQ_LABEL[b.frequency] || b.frequency,
       prettyDate(b.anchor_date) + (b.end_date ? ` → ${prettyDate(b.end_date)}` : ''),
     ];
     cells.forEach((c, i) => {
@@ -1456,7 +1505,12 @@ function renderBills() {
     const del = document.createElement('button');
     del.className = 'link-btn danger'; del.textContent = 'Delete';
     del.addEventListener('click', async () => {
-      if (!confirm(`Delete "${b.name}"?`)) return;
+      const shortName = b.name.length > 24 ? `${b.name.slice(0, 24)}…` : b.name;
+      if (!await askConfirm({
+        title: `Delete "${b.name}"?`,
+        body: 'This bill and its one-time changes will be gone for good.',
+        yesLabel: `Delete ${shortName}`, noLabel: 'Keep it',
+      })) return;
       await api(`/api/bills/${b.id}`, { method: 'DELETE' });
       await Promise.all([loadBills(), loadProjection()]);
     });
@@ -1518,7 +1572,7 @@ $('billForm').addEventListener('submit', async (e) => {
     resetBillForm();
     await Promise.all([loadBills(), loadProjection()]);
   } catch (err) {
-    alert(err.message);
+    showToast(err.message, 'warn');
   }
 });
 
@@ -1568,7 +1622,11 @@ function renderAdhoc() {
     const del = document.createElement('button');
     del.className = 'link-btn danger'; del.textContent = 'Delete';
     del.addEventListener('click', async () => {
-      if (!confirm(`Delete "${a.description}"?`)) return;
+      if (!await askConfirm({
+        title: `Delete "${a.description}"?`,
+        body: 'This one-time entry will be gone for good.',
+        yesLabel: 'Delete entry', noLabel: 'Keep it',
+      })) return;
       await api(`/api/adhoc/${a.id}`, { method: 'DELETE' });
       await Promise.all([loadAdhoc(), loadProjection()]);
     });
@@ -1592,7 +1650,7 @@ $('adhocForm').addEventListener('submit', async (e) => {
     await Promise.all([loadAdhoc(), loadProjection()]);
     showView('home'); // straight back to the dot
   } catch (err) {
-    alert(err.message);
+    showToast(err.message, 'warn');
   }
 });
 
@@ -1628,16 +1686,18 @@ async function loadAccounts() {
       ? `Connected: ${status.items.map((i) => i.institution_name || 'Bank').join(', ')} (simulated).`
       : 'Mock mode: connect the simulated bank to try the full flow, or use manual mode below.';
   } else if (!status.configured) {
-    statusEl.textContent = 'Bank connection (Plaid) is not configured on this server — manual mode is fully available below.';
+    statusEl.textContent = 'Bank connection isn\'t turned on yet — starting by hand below works just the same.';
   } else if (status.connected) {
     statusEl.textContent = `Connected: ${status.items.map((i) => i.institution_name || 'Bank').join(', ')}.`;
   } else {
-    statusEl.textContent = 'No bank connected yet. Connect through Plaid, or use manual mode below.';
+    statusEl.textContent = 'No bank connected yet. Connect your bank, or start by hand below.';
   }
   const table = $('accountsTable');
   const body = $('accountsBody');
   body.innerHTML = '';
   table.classList.toggle('hidden', accounts.length === 0);
+  $('accountsExplainer').classList.toggle('hidden', accounts.length === 0);
+  $('plaidTrust').classList.toggle('hidden', shared || mock || !status.configured || status.connected);
   for (const a of accounts) {
     const tr = document.createElement('tr');
     const name = document.createElement('td'); name.textContent = `${a.name || 'Account'}${a.mask ? ` ••${a.mask}` : ''}`;
@@ -1677,7 +1737,7 @@ function accountTypeLabel(a) {
 $('connectBtn').addEventListener('click', async () => {
   try {
     const { link_token } = await api('/api/plaid/link-token', { method: 'POST' });
-    if (typeof Plaid === 'undefined') { alert('Plaid Link failed to load. Check your connection and reload.'); return; }
+    if (typeof Plaid === 'undefined') { showToast('The bank sign-in window didn\'t load. Check your connection and try again.', 'warn'); return; }
     const handler = Plaid.create({
       token: link_token,
       onSuccess: async (publicToken) => {
@@ -1689,7 +1749,7 @@ $('connectBtn').addEventListener('click', async () => {
     });
     handler.open();
   } catch (err) {
-    alert(err.message);
+    showToast(err.message, 'warn');
   }
 });
 
@@ -1698,7 +1758,7 @@ $('mockConnectBtn').addEventListener('click', async () => {
     await api('/api/plaid/mock-connect', { method: 'POST' });
     await Promise.all([loadAccounts(), loadProjection()]);
   } catch (err) {
-    alert(err.message);
+    showToast(err.message, 'warn');
   }
 });
 
@@ -1706,15 +1766,19 @@ $('syncBtn').addEventListener('click', async () => {
   try {
     await api('/api/plaid/sync', { method: 'POST' });
     await Promise.all([loadAccounts(), loadProjection()]);
-  } catch (err) { alert(err.message); }
+  } catch (err) { showToast(err.message, 'warn'); }
 });
 
 $('disconnectBtn').addEventListener('click', async () => {
-  if (!confirm('Disconnect your bank and remove its accounts and transactions from MyCashDot?')) return;
+  if (!await askConfirm({
+    title: 'Disconnect your bank?',
+    body: 'Its accounts and transactions will be removed from MyCashDot.',
+    yesLabel: 'Disconnect bank', noLabel: 'Keep my bank',
+  })) return;
   try {
     await api('/api/plaid/disconnect', { method: 'POST' });
     await Promise.all([loadAccounts(), loadProjection()]);
-  } catch (err) { alert(err.message); }
+  } catch (err) { showToast(err.message, 'warn'); }
 });
 
 $('manualForm').addEventListener('submit', async (e) => {
@@ -1729,7 +1793,7 @@ $('manualForm').addEventListener('submit', async (e) => {
     });
     me = data.user;
     await loadProjection();
-  } catch (err) { alert(err.message); }
+  } catch (err) { showToast(err.message, 'warn'); }
 });
 
 $('thresholdForm').addEventListener('submit', async (e) => {
@@ -1778,14 +1842,18 @@ async function loadBilling() {
       : 'Mock mode — billing is simulated. Subscribe activates a simulated subscription — no card, no charge.';
   } else if (!status.configured) {
     el.textContent = me.subscriptionStatus === 'trialing'
-      ? `Billing is not configured on this server yet; your local free trial runs until ${prettyDate(me.trialEndsAt)}.`
-      : 'Billing is not configured on this server.';
+      ? `Billing isn\'t turned on yet; your free trial runs until ${prettyDate(me.trialEndsAt)}.`
+      : 'Billing isn\'t turned on yet.';
   } else if (me.subscriptionStatus === 'trialing') {
     el.textContent = `Free trial — ${me.trialDaysLeft} days left. Subscribe any time to keep editing after the trial.`;
   } else if (me.subscriptionStatus === 'active') {
     el.textContent = 'Subscription active. Thank you!';
+  } else if (me.subscriptionStatus === 'past_due') {
+    el.textContent = 'Your last payment didn\'t go through. Update your card with Manage billing to keep editing.';
+  } else if (me.subscriptionStatus === 'canceled') {
+    el.textContent = 'Your subscription has ended. Subscribe to make changes again — your data is still here.';
   } else {
-    el.textContent = `Subscription status: ${me.subscriptionStatus}. Subscribe to restore editing.`;
+    el.textContent = 'Your free trial has ended. Subscribe to make changes again — your data is still here.';
   }
 }
 
@@ -1801,11 +1869,15 @@ $('nonprofitForm').addEventListener('submit', async (e) => {
     showSubscriptionNotice();
     await loadBilling();
     showToast(`Nonprofit access is on for ${me.nonprofitOrg} — full access, free. Thank you for the work you do.`, 'ok');
-  } catch (err) { alert(err.message); }
+  } catch (err) { showToast(err.message, 'warn'); }
 });
 
 $('nonprofitRemoveBtn').addEventListener('click', async () => {
-  if (!confirm('Remove nonprofit access? If your trial has ended and you have no subscription, MyCashDot becomes read-only again.')) return;
+  if (!await askConfirm({
+    title: 'Remove nonprofit access?',
+    body: 'If your free trial has ended and you don\'t have a subscription, you won\'t be able to add or change things — you can still look at everything.',
+    yesLabel: 'Remove access', noLabel: 'Keep it',
+  })) return;
   try {
     const data = await api('/api/account/nonprofit/remove', { method: 'POST' });
     me = data.user;
@@ -1813,22 +1885,49 @@ $('nonprofitRemoveBtn').addEventListener('click', async () => {
     $('nonprofitOrg').value = '';
     showSubscriptionNotice();
     await loadBilling();
-  } catch (err) { alert(err.message); }
+  } catch (err) { showToast(err.message, 'warn'); }
 });
 
 $('subscribeBtn').addEventListener('click', async () => {
   try {
     const { url } = await api('/api/billing/checkout', { method: 'POST' });
     location.href = url;
-  } catch (err) { alert(err.message); }
+  } catch (err) { showToast(err.message, 'warn'); }
 });
 
 $('portalBtn').addEventListener('click', async () => {
   try {
     const { url } = await api('/api/billing/portal', { method: 'POST' });
     location.href = url;
-  } catch (err) { alert(err.message); }
+  } catch (err) { showToast(err.message, 'warn'); }
 });
+
+/* ------------------------------- confirm card ------------------------------- */
+
+/* One in-app confirmation card for every "are you sure?" — the
+   browser's OK/Cancel dialogs look like system warnings and their
+   buttons don't say what they do. Here the button names the act
+   ("Delete Rent", "Disconnect bank"), like the account-delete
+   card. Resolves true when the act button is tapped. */
+let confirmResolve = null;
+function askConfirm({ title, body, yesLabel, noLabel = 'Cancel' }) {
+  return new Promise((resolve) => {
+    confirmResolve = resolve;
+    $('confirmTitle').textContent = title;
+    $('confirmBody').textContent = body || '';
+    $('confirmBody').classList.toggle('hidden', !body);
+    $('confirmYes').textContent = yesLabel;
+    $('confirmNo').textContent = noLabel;
+    $('confirmModal').classList.remove('hidden');
+  });
+}
+function settleConfirm(value) {
+  $('confirmModal').classList.add('hidden');
+  if (confirmResolve) { const r = confirmResolve; confirmResolve = null; r(value); }
+}
+$('confirmYes').addEventListener('click', () => settleConfirm(true));
+$('confirmNo').addEventListener('click', () => settleConfirm(false));
+$('confirmModal').addEventListener('click', (e) => { if (e.target === $('confirmModal')) settleConfirm(false); });
 
 /* ------------------------------- misc ------------------------------- */
 
@@ -1973,7 +2072,11 @@ function renderBuddies(data) {
     remove.type = 'button';
     remove.textContent = 'Remove';
     remove.addEventListener('click', async () => {
-      if (!confirm(`Take ${b.email} off your buddy list? They'll lose access right away.`)) return;
+      if (!await askConfirm({
+        title: `Take ${b.email} off your buddy list?`,
+        body: 'They\'ll lose access right away.',
+        yesLabel: 'Remove buddy', noLabel: 'Keep them',
+      })) return;
       try {
         await api(`/api/buddies/${b.id}`, { method: 'DELETE' });
         await loadBuddies();
@@ -2119,6 +2222,7 @@ updateInstallButtons();
     } catch {
       $('authView').classList.remove('hidden');
       showEmailStep();
+      $('authError').textContent = 'The demo couldn\'t start just now. Sign in with your email — or try the demo again in a little while.';
     }
   }
 })();

@@ -218,21 +218,21 @@ router.put('/settings', auth.requireAuth, household.resolveHousehold, household.
   const vals = [];
   if ('manualStartBalance' in body) {
     if (body.manualStartBalance !== null && !isFiniteNumber(body.manualStartBalance)) {
-      return res.status(400).json({ error: 'validation', message: 'manualStartBalance must be a number.' });
+      return res.status(400).json({ error: 'validation', message: 'Type a starting balance — just a number, like 1250 or 1250.75.' });
     }
     sets.push('manual_start_balance = ?');
     vals.push(body.manualStartBalance ?? null);
   }
   if ('manualStartDate' in body) {
     if (body.manualStartDate !== null && body.manualStartDate !== undefined && !isISODate(body.manualStartDate)) {
-      return res.status(400).json({ error: 'validation', message: 'manualStartDate must be YYYY-MM-DD.' });
+      return res.status(400).json({ error: 'validation', message: 'Pick the date that balance was true.' });
     }
     sets.push('manual_start_date = ?');
     vals.push(body.manualStartDate ?? null);
   }
   if ('cashThreshold' in body) {
     if (!isFiniteNumber(body.cashThreshold) || body.cashThreshold < 0 || body.cashThreshold > 1e9) {
-      return res.status(400).json({ error: 'validation', message: 'cashThreshold must be a number, 0 or more.' });
+      return res.status(400).json({ error: 'validation', message: 'Type a number, 0 or more.' });
     }
     sets.push('cash_threshold = ?');
     vals.push(body.cashThreshold);
@@ -263,11 +263,11 @@ function validateBill(body) {
     category: typeof body.category === 'string' ? body.category.trim() || null : null,
     active: body.active === undefined ? 1 : body.active ? 1 : 0,
   };
-  if (!b.name) return { error: 'Name is required.' };
-  if (!isFiniteNumber(b.amount) || b.amount <= 0) return { error: 'Amount must be a positive number.' };
-  if (!engine.FREQUENCIES.includes(b.frequency)) return { error: 'Invalid frequency.' };
-  if (!isISODate(b.anchor_date)) return { error: 'anchor_date must be YYYY-MM-DD.' };
-  if (b.end_date && !isISODate(b.end_date)) return { error: 'end_date must be YYYY-MM-DD.' };
+  if (!b.name) return { error: 'Give it a name.' };
+  if (!isFiniteNumber(b.amount) || b.amount <= 0) return { error: 'Type an amount bigger than 0.' };
+  if (!engine.FREQUENCIES.includes(b.frequency)) return { error: 'That isn\'t one of the choices for how often.' };
+  if (!isISODate(b.anchor_date)) return { error: 'Pick the first date.' };
+  if (b.end_date && !isISODate(b.end_date)) return { error: 'Pick the last date — or leave it blank.' };
   return { bill: b };
 }
 
@@ -328,7 +328,7 @@ router.put('/bills/:id/override', auth.requireAuth, household.resolveHousehold, 
   if (!bill) return res.status(404).json({ error: 'not_found' });
   const { date, amount, skipped } = req.body || {};
   if (!isISODate(date)) {
-    return res.status(400).json({ error: 'validation', message: 'date must be YYYY-MM-DD.' });
+    return res.status(400).json({ error: 'validation', message: 'Pick the date this change is for.' });
   }
   // The date must be a real day of this series — asking the engine for
   // that single day's occurrences answers anchor/frequency/end/active
@@ -372,9 +372,9 @@ function validateAdhoc(body) {
     amount: body.amount,
     note: typeof body.note === 'string' ? body.note.trim() || null : null,
   };
-  if (!isISODate(a.date)) return { error: 'date must be YYYY-MM-DD.' };
-  if (!a.description) return { error: 'Description is required.' };
-  if (!isFiniteNumber(a.amount) || a.amount === 0) return { error: 'Amount must be a non-zero number.' };
+  if (!isISODate(a.date)) return { error: 'Pick a date.' };
+  if (!a.description) return { error: 'Say what it was — a word or two is fine.' };
+  if (!isFiniteNumber(a.amount) || a.amount === 0) return { error: 'Type an amount — money in or money out, but not 0.' };
   return { adhoc: a };
 }
 

@@ -296,7 +296,7 @@ function requireWriteAccess(req, res, next) {
   if (checkWriteAccess(req.user)) return next();
   return res.status(402).json({
     error: 'subscription_required',
-    message: 'Your trial has ended. Subscribe to make changes; your data stays viewable.',
+    message: 'Your free trial has ended. You can still look at everything — subscribe to add or change things.',
   });
 }
 

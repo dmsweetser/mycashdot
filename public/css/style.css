@@ -60,6 +60,7 @@ a { color: var(--accent); }
 .btn.secondary { background: #fff; color: var(--accent); border: 1px solid var(--accent); }
 .btn.danger { background: var(--bad); }
 .btn.small { padding: 7px 16px; font-size: 0.9rem; }
+#menuBtn { min-width: 44px; min-height: 44px; padding: 10px 16px; }
 .btn:disabled { opacity: 0.55; cursor: default; }
 
 .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; padding: 34px 0 54px; }
@@ -141,6 +142,10 @@ main footer.col { padding-left: var(--gutter); padding-right: var(--gutter); }
   cursor: grab; touch-action: none;
 }
 #timeline:active { cursor: grabbing; }
+/* A focused canvas gets a soft app-blue frame, not the browser's
+   heavy black outline. */
+#timeline:focus { outline: none; }
+#timeline:focus-visible { outline: 2px solid #c8def8; outline-offset: -2px; }
 
 /* Narrow / portrait viewports: the timeline turns VERTICAL (past at
    the top, future at the bottom — see orientationForViewport in
@@ -156,9 +161,66 @@ main footer.col { padding-left: var(--gutter); padding-right: var(--gutter); }
    instead of overflowing the card, and the app bar compacts so the
    stats sit on one line each instead of stacking into a tall block. */
 @media (max-width: 700px) {
-  .panel table { display: block; overflow-x: auto; white-space: nowrap; }
-  .appbar-inner { gap: 8px 12px; }
+  /* One slim header row on a phone: menu, logo, status. The email
+     and Log out move into the drawer (below). */
+  .appbar-inner { flex-wrap: nowrap; gap: 8px 10px; padding: 8px 10px; }
   .appbar .stat strong { display: inline; font-size: 1rem; margin-left: 4px; }
+  #statUser, #logoutBtn { display: none !important; }
+  #drawerLogout:not(.hidden) { display: block; }
+  #drawerUser:not(.hidden) {
+    display: block; padding: 10px 12px 0; color: var(--muted);
+    font-size: 0.9rem; word-break: break-all;
+  }
+  /* Fingers get 44px targets, whatever the button's words. */
+  .btn.small { min-height: 44px; padding-top: 10px; padding-bottom: 10px; }
+  .link-btn { min-height: 44px; }
+
+  /* Phone tables become cards: the important words and the buttons
+     are all on screen — nothing hides off the right edge. (The
+     column headers go away at this size, so sorting is a
+     wide-screen extra; the order you chose there still applies.) */
+  #viewBills table, #viewAdhoc table, #accountsTable {
+    display: block; width: 100%; white-space: normal;
+  }
+  #viewBills thead, #viewAdhoc thead, #accountsTable thead { display: none; }
+  #viewBills tbody, #viewAdhoc tbody, #accountsTable tbody { display: block; }
+  #viewBills tr, #viewAdhoc tr, #accountsTable tr {
+    display: flex; flex-wrap: wrap; align-items: baseline;
+    column-gap: 12px; row-gap: 4px;
+    border: 1px solid #e2e8f0; border-radius: 12px;
+    padding: 10px 12px; margin: 0 0 10px; background: #fff;
+  }
+  #viewBills td, #viewAdhoc td, #accountsTable td {
+    display: block; border-bottom: none; padding: 2px 0;
+  }
+  /* Bills: name + amount first, details under, buttons last. */
+  #viewBills td:nth-child(1) { order: 1; flex: 1 1 55%; font-weight: 600; }
+  #viewBills td:nth-child(3) { order: 2; flex: 0 0 auto; margin-left: auto; font-weight: 700; }
+  #viewBills td:nth-child(2) { order: 3; }
+  #viewBills td:nth-child(4) { order: 4; }
+  #viewBills td:nth-child(5) { order: 5; }
+  #viewBills td:nth-child(2), #viewBills td:nth-child(4), #viewBills td:nth-child(5) {
+    font-size: 0.82rem; color: var(--muted);
+  }
+  #viewBills td:nth-child(6) {
+    order: 6; flex: 1 1 100%; display: flex; justify-content: flex-end;
+    gap: 8px; padding-top: 6px;
+  }
+  /* One-time entries: what it was + amount first, then the date. */
+  #viewAdhoc td:nth-child(2) { order: 1; flex: 1 1 55%; font-weight: 600; }
+  #viewAdhoc td:nth-child(3) { order: 2; flex: 0 0 auto; margin-left: auto; font-weight: 700; }
+  #viewAdhoc td:nth-child(1) { order: 3; font-size: 0.82rem; color: var(--muted); }
+  #viewAdhoc td:nth-child(4) {
+    order: 4; flex: 1 1 100%; display: flex; justify-content: flex-end;
+    gap: 8px; padding-top: 6px;
+  }
+  /* Accounts: the account first, then both balances, labelled. */
+  #accountsTable td:nth-child(1) { order: 1; flex: 1 1 100%; font-weight: 600; }
+  #accountsTable td:nth-child(2) { order: 2; font-size: 0.82rem; color: var(--muted); }
+  #accountsTable td:nth-child(3) { order: 3; }
+  #accountsTable td:nth-child(4) { order: 4; }
+  #accountsTable td:nth-child(3)::before { content: 'Available '; color: var(--muted); font-size: 0.82rem; }
+  #accountsTable td:nth-child(4)::before { content: 'Current '; color: var(--muted); font-size: 0.82rem; }
 }
 .timeline-tools { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
 .timeline-tools .hint { color: var(--muted); font-size: 0.85rem; }
@@ -190,8 +252,13 @@ input, select {
   font-size: 0.95rem; background: #fff; color: var(--ink);
 }
 .row-actions { white-space: nowrap; }
-.link-btn { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 0.88rem; padding: 2px 4px; }
-.link-btn.danger { color: var(--bad); }
+.link-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #fff; border: 1px solid var(--line); color: var(--accent);
+  cursor: pointer; font-size: 0.88rem; padding: 8px 14px; min-height: 40px;
+  border-radius: 999px;
+}
+.link-btn.danger { color: var(--bad); border-color: #f5c6c6; }
 
 .hidden { display: none !important; }
 
@@ -239,6 +306,7 @@ input, select {
   font-family: inherit;
 }
 .drawer-item:hover, .drawer-guest:hover { background: #f1f5f9; }
+#drawerLogout, #drawerUser { display: none; }
 .drawer-item.active { background: #eff6ff; color: var(--accent); font-weight: 600; }
 /* The guest doors (Get started / Log in) sit at the top of the
    drawer, a touch more prominent than the view list. */
@@ -450,8 +518,13 @@ body.household-readonly #optAdd { display: none !important; }
 }
 .dot-panel-bottom {
   top: calc(50% + 64px); transform: translate(-50%, -10px);
-  max-height: calc(50% - 80px); overflow-y: auto;
+  max-height: calc(50% - 80px);
+  /* The list inside scrolls; the title and the "+ Add one-time"
+     pill stay put, so the pill can never be sliced in half. */
+  display: flex; flex-direction: column; overflow: hidden;
 }
+.dot-panel-bottom #dpBills { overflow-y: auto; min-height: 0; }
+.dot-panel-bottom .dp-add { flex: none; }
 .dot-panel.show .dot-panel-top,
 .dot-panel.show .dot-panel-bottom { transform: translate(-50%, 0); }
 .dp-row {
@@ -530,7 +603,7 @@ body.household-readonly #optAdd { display: none !important; }
   .dot-ball { animation: none; }
   .big-dot::after { animation: none; }
   .dot-panel, .dot-panel-card { transition: none; }
-  .hog-face, .hog-ball { transition: none; }
+  .hog-face, .hog-ball { transition: none; animation: none; }
 }
 .dot-empty {
   position: absolute; inset: 0; z-index: 3;
@@ -538,8 +611,38 @@ body.household-readonly #optAdd { display: none !important; }
   gap: 6px; color: var(--muted); background: rgba(248, 250, 252, 0.78);
   text-align: center; padding: 0 16px;
 }
-.dot-hint { text-align: center; color: var(--muted); font-size: 0.85rem; margin: 10px 0 0; transition: opacity 0.6s; }
+/* The first-screen drag lesson lives INSIDE the stage now, as a
+   soft pill under the figures — visible without scrolling at any
+   size. app.js retires it for good after the first drag. While it
+   lives, the hedgehog's face does a tiny idle wiggle (below) to
+   hint that it moves. */
+.dot-hint {
+  position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%);
+  z-index: 3; margin: 0; padding: 8px 14px; text-align: center;
+  width: max-content; max-width: calc(100% - 32px);
+  background: rgba(255, 255, 255, 0.94); border: 1px solid #dbe7f5;
+  border-radius: 999px; box-shadow: 0 6px 18px rgba(30, 64, 120, 0.14);
+  color: var(--ink); font-size: 0.88rem; pointer-events: none;
+  transition: opacity 0.6s;
+}
 .dot-hint.faded { opacity: 0; }
+.dot-stage.hint-live .hog-face { animation: hogWiggle 2.6s ease-in-out infinite; transform-origin: 50% 55%; }
+@keyframes hogWiggle {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
+}
+/* The first time the road runs red, this says what red means —
+   right under the figures. It retires with the drag hint. */
+.dot-note {
+  position: absolute; left: 50%; top: calc(50% + 142px); transform: translateX(-50%);
+  z-index: 3; margin: 0; padding: 6px 12px; text-align: center;
+  width: max-content; max-width: calc(100% - 32px);
+  background: rgba(253, 236, 236, 0.95); border: 1px solid #f5c6c6;
+  border-radius: 999px; color: var(--bad); font-size: 0.85rem;
+  pointer-events: none; transition: opacity 0.25s ease;
+}
+.dot-stage.panel-open .dot-hint, .dot-stage.panel-open .dot-note { opacity: 0; }
+.dot-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* The headline numbers stand straight over and under the dot:
    plain centered stacks — a small, quiet uppercase label and a
    larger amount — always visible, no hover or tap needed. app.js
@@ -627,7 +730,8 @@ body.household-readonly #optAdd { display: none !important; }
      next-7 list, and the verse get the standard gutter on both
      sides. (The verse is the frame's bottom bar now, so no bottom
      margin — the frame's height already accounts for it.) */
-  .dot-hint, .next7 {
+  .next7 {
     padding-left: var(--gutter); padding-right: var(--gutter);
   }
+  .dot-note { top: calc(50% + 128px); }
 }

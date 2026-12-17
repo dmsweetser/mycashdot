@@ -333,7 +333,7 @@ class CashTimeline {
     // right edge vertically)
     const steps = [1, 2, 3, 7, 14, 30, 61, 91];
     const labelStep = steps.find((s) => s * this.pxPerDay >= 64) || 91;
-    ctx.font = '11px system-ui, sans-serif';
+    ctx.font = '12px system-ui, sans-serif';
     for (let i = i0; i <= i1; i++) {
       const m = this._main(i);
       ctx.beginPath();
@@ -370,7 +370,7 @@ class CashTimeline {
     // with several items stacks its dots a step further out.
     // Skipped occurrences show as a faint grey dot; one-time
     // entries get a small neutral dot on the curve and no name.
-    ctx.font = '10px system-ui, sans-serif';
+    ctx.font = '12px system-ui, sans-serif';
     const lastLabelEnd = { in: -Infinity, out: -Infinity };
     for (let i = i0; i <= i1; i++) {
       const r = this.rows[i];
@@ -438,7 +438,7 @@ class CashTimeline {
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.fillStyle = '#b91c1c';
-        ctx.font = 'bold 11px system-ui, sans-serif';
+        ctx.font = 'bold 12px system-ui, sans-serif';
         if (V) {
           ctx.textAlign = 'left';
           ctx.fillText('LOW', 6, m - 6);
@@ -460,7 +460,7 @@ class CashTimeline {
         ctx.strokeStyle = 'rgba(100, 116, 139, 0.35)';
         ctx.stroke();
         ctx.fillStyle = '#64748b';
-        ctx.font = '11px system-ui, sans-serif';
+        ctx.font = '12px system-ui, sans-serif';
         if (V) {
           ctx.textAlign = 'left';
           ctx.fillText('today', 6, m - 5);

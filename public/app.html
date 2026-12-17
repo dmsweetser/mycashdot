@@ -40,7 +40,9 @@
     <button class="drawer-item" data-view="billing">Billing</button>
     <button class="drawer-item" id="drawerBuddies" data-view="buddies">Buddies</button>
     <button class="drawer-item" data-view="settings">Settings</button>
+    <button class="drawer-item drawer-logout hidden" id="drawerLogout" type="button">Log out</button>
   </nav>
+  <div class="drawer-user hidden" id="drawerUser"></div>
   <!-- One tap puts the app on the phone's home screen. Hidden once
        the app is installed (or where installing isn't possible). -->
   <button class="drawer-install install-btn hidden" id="installBtn" type="button">📱 Add to my phone</button>
@@ -69,7 +71,8 @@
         <p id="authMockWrap" class="hidden">
           <button class="btn secondary" type="button" id="authMockLogin">Go right in — mock mode skips the code</button>
         </p>
-        <p class="muted" id="authNote">No passwords here — we email you a 6-digit code and you're in. New accounts start with a 30-day free trial — no card required. Work at a nonprofit? MyCashDot is free for nonprofit employees.</p>
+        <p class="muted" id="authNote">No passwords here — we email you a 6-digit code and you're in.</p>
+        <p class="muted">New accounts start with a 30-day free trial — no card required. Work at a nonprofit? MyCashDot is free for nonprofit employees.</p>
       </div>
       <div id="authStepCode" class="hidden">
         <p>We sent a 6-digit code to <strong id="authCodeEmail"></strong>. It expires in 10 minutes.</p>
@@ -111,7 +114,7 @@
          behind the hamburger menu. -->
     <div class="view" id="viewHome">
       <div class="home-frame">
-      <div class="dot-stage" id="dotStage">
+      <div class="dot-stage" id="dotStage" tabindex="0" aria-label="Money road. Use the left and right arrow keys to move through days.">
         <canvas id="dotCanvas"></canvas>
         <div class="big-dot" id="bigDot" title="Tap me">
           <!-- The ball itself rides in this inner layer, and it is
@@ -219,6 +222,8 @@
           <div class="dot-date" id="dotDate">—</div>
           <p><button class="btn secondary small hidden" id="dotToday" type="button">Back to today</button></p>
         </div>
+        <p class="dot-note hidden" id="redNote"></p>
+        <p class="dot-hint" id="dotHint">Drag the hedgehog to look ahead — or slide the days under it.</p>
       </div>
       <figure class="verse-block verse-bar">
         <blockquote>
@@ -231,7 +236,6 @@
         <figcaption>Philippians 4:11–13 (ESV)</figcaption>
       </figure>
       </div>
-      <p class="dot-hint" id="dotHint">Drag the dot along the line — or slide the days under it.</p>
       <div class="next7">
         <h2>Next 7 days</h2>
         <div id="next7List"></div>
@@ -246,6 +250,7 @@
         <button class="btn secondary small" id="zoomOutBtn">Zoom out</button>
         <button class="btn secondary small" id="zoomInBtn">Zoom in</button>
         <span class="hint">Drag, scroll, or use the arrow keys — the dot stays, the days move.</span>
+        <span class="hint timeline-note">The dashed line is your warning amount — where the road dips under it, the line turns red and the day is flagged LOW.</span>
       </div>
       <div class="day-detail">
         <div class="dd-main">
@@ -268,14 +273,16 @@
         <p>
           <button class="btn small hidden" id="connectBtn">Connect your bank</button>
           <button class="btn small hidden" id="mockConnectBtn">Connect mock bank</button>
-          <button class="btn secondary small hidden" id="syncBtn">Sync now</button>
+          <button class="btn secondary small hidden" id="syncBtn">Update from my bank</button>
           <button class="btn secondary small hidden" id="disconnectBtn">Disconnect</button>
         </p>
+        <p class="muted hidden" id="plaidTrust">Your bank log-in goes to your bank — we never see it.</p>
       </div>
       <table id="accountsTable" class="hidden">
         <thead><tr><th>Account</th><th>Type</th><th class="num">Available</th><th class="num">Current</th></tr></thead>
         <tbody id="accountsBody"></tbody>
       </table>
+      <p class="muted hidden" id="accountsExplainer">Available is what's safe to spend right now — that's the number your road starts from. Current is everything in the account, including payments still on their way out.</p>
       <h3 id="manualHeading">Or start by hand</h3>
       <form class="grid" id="manualForm">
         <div>
@@ -306,9 +313,9 @@
           <select id="billKind"><option value="bill">Money out (bill)</option><option value="income">Money in (pay, etc.)</option></select></div>
         <div><label for="billFreq">How often</label>
           <select id="billFreq">
-            <option value="once">Once</option><option value="weekly">Weekly</option>
-            <option value="biweekly" selected>Biweekly</option><option value="monthly">Monthly</option>
-            <option value="quarterly">Quarterly</option><option value="annual">Annual</option>
+            <option value="once">Once</option><option value="weekly">Every week</option>
+            <option value="biweekly" selected>Every 2 weeks</option><option value="monthly">Every month</option>
+            <option value="quarterly">Every 3 months</option><option value="annual">Yearly</option>
           </select></div>
         <div><label for="billAnchor">First date</label><input id="billAnchor" type="date" required></div>
         <div><label for="billEnd">End date (optional)</label><input id="billEnd" type="date"></div>
@@ -326,7 +333,7 @@
         <div><label for="adhocDate">Date</label><input id="adhocDate" type="date" required></div>
         <div><label for="adhocDesc">Description</label><input id="adhocDesc" required></div>
         <div><label for="adhocAmount">Amount ($)</label><input id="adhocAmount" type="number" step="0.01" min="0.01" required></div>
-        <div><label for="adhocDir">Direction</label>
+        <div><label for="adhocDir">Which way?</label>
           <select id="adhocDir"><option value="out">Money out</option><option value="in">Money in</option></select></div>
         <div><button class="btn small" type="submit">Add entry</button></div>
       </form>
@@ -481,6 +488,19 @@
       <button class="btn secondary" id="deleteCancelBtn" type="button">Keep my account</button>
     </div>
     <p class="error-text" id="deleteError"></p>
+  </div>
+</div>
+
+<!-- A plain in-app confirmation card, used instead of the
+     browser's OK/Cancel dialogs: the buttons say what they do. -->
+<div class="modal hidden" id="confirmModal">
+  <div class="modal-card">
+    <h3 id="confirmTitle"></h3>
+    <p class="muted" id="confirmBody"></p>
+    <div class="modal-actions">
+      <button class="btn danger" id="confirmYes" type="button"></button>
+      <button class="btn secondary" id="confirmNo" type="button">Cancel</button>
+    </div>
   </div>
 </div>
 
