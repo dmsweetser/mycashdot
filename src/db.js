@@ -42,6 +42,12 @@ function migrate(db) {
   if (!userCols.includes('cash_threshold')) {
     db.exec('ALTER TABLE users ADD COLUMN cash_threshold REAL DEFAULT 500');
   }
+  // The dot's glasses (Dec 2026): a purely personal, cosmetic choice
+  // ('none' | 'round' | 'square' | 'sun') saved on the signed-in
+  // user's own row — never the household owner's.
+  if (!userCols.includes('glasses_style')) {
+    db.exec("ALTER TABLE users ADD COLUMN glasses_style TEXT NOT NULL DEFAULT 'none'");
+  }
   // Guest demo accounts: created automatically so the app can land
   // visitors straight into a playable demo (see POST /api/auth/guest).
   if (!userCols.includes('is_guest')) {
@@ -118,6 +124,9 @@ CREATE TABLE IF NOT EXISTS users (
   -- Low-cash warning line (dollars): when the trend dips below this,
   -- the home line turns red. Default $500; the user can change it.
   cash_threshold REAL DEFAULT 500,
+  -- The dot's glasses: 'none' | 'round' | 'square' | 'sun'. Personal
+  -- and cosmetic — it lives on the signed-in user's own row.
+  glasses_style TEXT NOT NULL DEFAULT 'none',
   -- 1 = a guest demo account (auto-created, seeded with demo data,
   -- swept after a week). Signing in for real discards the guest.
   is_guest INTEGER NOT NULL DEFAULT 0

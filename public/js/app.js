@@ -234,6 +234,8 @@ async function enterApp() {
   renderSubStatus();
   cashThreshold = me.cashThreshold ?? 500;
   $('thresholdAmount').value = cashThreshold;
+  glassesStyle = me.glassesStyle || 'none';
+  applyGlasses();
   if (!timeline) {
     timeline = new CashTimeline($('timeline'), renderDayDetail);
     $('todayBtn').addEventListener('click', () => timeline.centerOn(todayISO()));
@@ -331,14 +333,14 @@ async function loadProjection() {
     if (dotIdx < 0) dotIdx = 0;
     dotPos = dotIdx;
     dotDest = dotIdx;
-    // A fresh road starts with the hedgehog upright, anchored here:
+    // A fresh road starts with the dot upright, anchored here:
     // rotation is a pure function of travel away from this day.
     dotMoving = false;
     if (dotSettleTimer) { clearTimeout(dotSettleTimer); dotSettleTimer = null; }
     if (dotRollAnim) { cancelAnimationFrame(dotRollAnim); dotRollAnim = null; }
     dotGlide = false;
+    dotGlideSlope = 0;
     dotRollZero = dotIdx;
-    setCurled(false);
     applyRoll(0);
     renderDot();
     if (data.source === 'manual' && !me.manualStartBalance && !data.rows.length) {
@@ -414,6 +416,15 @@ let dotGlideRollTo = 0; // the roll the running glide is headed to
 const PX_PER_DAY = 40; // stage pixels per day — the dot-drag and the canvas share this
 let dotAnim = null;
 let cashThreshold = 500; // below this much cash, the line turns red (user setting)
+let glassesStyle = 'none'; // the dot's glasses: 'none' | 'round' | 'square' | 'sun' (user setting)
+
+/** Put the chosen glasses on the dot (and in step in Settings). */
+function applyGlasses() {
+  const dot = $('bigDot');
+  if (dot) dot.dataset.glasses = glassesStyle;
+  const sel = $('glassesSelect');
+  if (sel) sel.value = glassesStyle;
+}
 let currentView = 'home';
 const VIEW_IDS = {
   home: 'viewHome',
@@ -513,20 +524,20 @@ function nextFutureLow(fromIdx) {
   return best;
 }
 
-/* ---------------- the hedgehog, its curl, and its roll ----------------
-   The dot is a hedgehog. At rest it shows its face; the moment it
-   travels — a drag or a glide — it curls into a spiky ball, and the
-   BALL is what rolls. The roll itself is rolling without slipping,
-   and it is a pure function of position: the rotation that belongs
-   to a day is its travel away from the rest anchor (dotRollZero) at
-   PX_PER_DAY stage pixels per day, divided by the radius. There is
-   no per-frame delta accumulation and no shared anchor for the
-   drags and glides to desync — an earlier build accumulated deltas
-   through one, and a poisoned frame (a NaN slipping into dotPos on
-   the backward path) froze the dot solid for good. A pure function
-   can't drift, can't freeze, and runs to any angle in either
-   direction; and should a bad position ever slip in, renderDot
-   resets it to today rather than letting it stick.
+/* ---------------- the dot's face, and its roll ----------------
+   The dot is a paint drop with a face, and the whole ball — face
+   and glasses alike — is what rolls. The roll itself is rolling
+   without slipping, and it is a pure function of position: the
+   rotation that belongs to a day is its travel away from the rest
+   anchor (dotRollZero) at PX_PER_DAY stage pixels per day, divided
+   by the radius. There is no per-frame delta accumulation and no
+   shared anchor for the drags and glides to desync — an earlier
+   build accumulated deltas through one, and a poisoned frame (a
+   NaN slipping into dotPos on the backward path) froze the dot
+   solid for good. A pure function can't drift, can't freeze, and
+   runs to any angle in either direction; and should a bad position
+   ever slip in, renderDot resets it to today rather than letting
+   it stick.
 
    While a drag is actively moving, the expensive recompute waits:
    renderDot only pans the canvas (cheap drawing — earlier rounds
@@ -534,9 +545,9 @@ function nextFutureLow(fromIdx) {
    next-7 list, and the roll are applied once, when the movement
    stops — on release (the snap glide rolls through the whole
    drag's accumulated turn as it settles) or after a ~120ms pause
-   mid-drag. When the roll settles, the hedgehog uncurls and eases
-   the last partial turn out, so at rest it always sits upright,
-   face out, on whatever day it stopped. */
+   mid-drag. When the roll settles, the dot eases the last partial
+   turn out, so at rest it always sits upright, face up, on
+   whatever day it stopped. */
 function prefersReduced() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
@@ -553,8 +564,24 @@ function applyRoll(deg) {
   const ball = $('dotBall');
   if (ball) ball.style.transform = prefersReduced() || deg === 0 ? '' : `rotate(${deg}deg)`;
 }
-function setCurled(on) {
-  $('bigDot').classList.toggle('curled', on);
+let dotGlideSlope = 0; // the running glide's slope (hill physics): > 0 climbing, < 0 descending, 0 when no glide
+
+/** The dot's mood, read off the signals that already exist: while
+    a glide runs, its slope speaks — determined climbing, happy
+    rolling down — and at rest the day under the dot speaks:
+    worried when it sits under the warning line, content when it
+    doesn't. During a drag the recompute defers like everything
+    else, so the face keeps the mood it had until the settle. */
+function updateDotExpr() {
+  let expr = 'content';
+  if (dotGlide && dotGlideSlope > 0.04) expr = 'determined';
+  else if (dotGlide && dotGlideSlope < -0.04) expr = 'happy';
+  else {
+    const row = projRows[dotIdx];
+    if (row && row.balance < cashThreshold) expr = 'worried';
+  }
+  const dot = $('bigDot');
+  if (dot && dot.dataset.expr !== expr) dot.dataset.expr = expr;
 }
 /** Tween the shown rotation to a target, easing out. */
 function animateRollTo(targetDeg, ms, onDone) {
@@ -574,12 +601,12 @@ function animateRollTo(targetDeg, ms, onDone) {
   };
   dotRollAnim = requestAnimationFrame(step);
 }
-/** Movement has stopped: uncurl, ease the roll upright (the nearest
+/** Movement has stopped: ease the roll upright (the nearest
     whole turn to the rotation the travel earned), and re-anchor
-    there — so a resting hedgehog is always upright, and the next
+    there — so the resting dot is always upright, and the next
     trip rolls from exactly here. */
 function settleRoll() {
-  setCurled(false);
+  updateDotExpr();
   const target = Math.round(rollFor(dotPos) / 360) * 360;
   animateRollTo(target, 260, () => {
     dotRollZero = dotPos;
@@ -605,11 +632,11 @@ function paintDotFigures() {
   $('dotFigBottom').classList.toggle('below', !!low && low.amount < cashThreshold);
   $('bigDot').classList.toggle('warn', row.balance < cashThreshold);
   $('dotToday').classList.toggle('hidden', isToday);
+  updateDotExpr();
 }
 /** A drag has paused (~120ms without a move): settle everything
     for the day it's resting on, even though the finger is still
-    down. If the drag resumes, the move handler re-curls and the
-    recompute defers again. */
+    down. If the drag resumes, the recompute defers again. */
 function dragPauseSettle() {
   dotSettleTimer = null;
   if (!dotMoving || !projRows.length) return;
@@ -1169,16 +1196,15 @@ function dotGo(idx) {
   retireDragHint();
   if (dotAnim) cancelAnimationFrame(dotAnim);
   dotGlide = false;
+  dotGlideSlope = 0;
   if (dotSettleTimer) { clearTimeout(dotSettleTimer); dotSettleTimer = null; }
   const from = dotPos;
   if (from === target) {
     // No travel — but a drag may have left the roll unsettled
-    // behind it. Settle that (the hedgehog rights itself and
-    // uncurls — the tween starts first, so renderDot paints the
-    // figures without snapping the roll); otherwise just make
-    // sure it's uncurled.
-    if (dotRollDeg !== rollFor(target)) { setCurled(true); settleRoll(); }
-    else setCurled(false);
+    // behind it. Settle that (the tween starts first, so renderDot
+    // paints the figures without snapping the roll); otherwise
+    // just refresh the face for the day it's already on.
+    if (dotRollDeg !== rollFor(target)) settleRoll();
     renderDot();
     return;
   }
@@ -1215,7 +1241,7 @@ function dotGo(idx) {
   dotGlideK = 0;
   dotGlideRollFrom = dotRollDeg;
   dotGlideRollTo = rollFor(target);
-  if (!prefersReduced()) setCurled(true); // curl up for the ride
+  dotGlideSlope = slope; // the face reads the hill too (see updateDotExpr)
   const start = performance.now();
   const stepFn = (t) => {
     const k = dur === 0 ? 1 : Math.min(1, (t - start) / dur);
@@ -1223,7 +1249,7 @@ function dotGo(idx) {
     dotPos = from + (target - from) * ease(k);
     renderDot();
     if (k < 1) dotAnim = requestAnimationFrame(stepFn);
-    else { dotAnim = null; dotGlide = false; settleRoll(); }
+    else { dotAnim = null; dotGlide = false; dotGlideSlope = 0; settleRoll(); }
   };
   dotAnim = requestAnimationFrame(stepFn);
 }
@@ -1325,7 +1351,6 @@ $('optAdd').addEventListener('click', dotOptAdd);
       dotMoving = true; // the recompute defers until the movement stops
       dot.classList.add('dragging');
       if (dotRollAnim) { cancelAnimationFrame(dotRollAnim); dotRollAnim = null; }
-      setCurled(true); // curl up and roll
       closeDotPanel();
     }
     if (g.dragging) {
@@ -1362,7 +1387,6 @@ $('optAdd').addEventListener('click', dotOptAdd);
       // A touch/pen tap toggles the panel. A mouse is already
       // served by hover — clicking on top of it must not close
       // the panel the hover just opened.
-      setCurled(false);
       if (dotPanelOpen) closeDotPanel();
       else openDotPanel();
     }
@@ -1373,7 +1397,7 @@ $('optAdd').addEventListener('click', dotOptAdd);
     const target = g.preview;
     g = null;
     if (wasDrag) settle(target);
-    else { dot.classList.remove('dragging'); setCurled(false); }
+    else dot.classList.remove('dragging');
   });
 })();
 
@@ -1401,7 +1425,6 @@ $('optAdd').addEventListener('click', dotOptAdd);
     if (!dotMoving) {
       dotMoving = true;
       if (dotRollAnim) { cancelAnimationFrame(dotRollAnim); dotRollAnim = null; }
-      setCurled(true);
     }
     dotPos = Math.min(projRows.length - 1, Math.max(0, drag.pos - main / PX_PER_DAY));
     retireDragHint();
@@ -1812,6 +1835,21 @@ $('thresholdForm').addEventListener('submit', async (e) => {
     $('thresholdSaved').classList.remove('hidden');
     setTimeout(() => $('thresholdSaved').classList.add('hidden'), 2500);
     renderDot();
+  } catch (err) { showToast(`Couldn't save that: ${err.message}`, 'warn'); }
+});
+
+$('glassesForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const data = await api('/api/settings', { method: 'PUT', body: { glassesStyle: $('glassesSelect').value } });
+    me = data.user;
+    // Glasses are personal: they live on the signed-in user's own
+    // row, so the response's user (never the household owner) is
+    // the one carrying the saved style.
+    glassesStyle = data.user.glassesStyle || 'none';
+    applyGlasses();
+    $('glassesSaved').classList.remove('hidden');
+    setTimeout(() => $('glassesSaved').classList.add('hidden'), 2500);
   } catch (err) { showToast(`Couldn't save that: ${err.message}`, 'warn'); }
 });
 

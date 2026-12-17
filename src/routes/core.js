@@ -237,10 +237,28 @@ router.put('/settings', auth.requireAuth, household.resolveHousehold, household.
     sets.push('cash_threshold = ?');
     vals.push(body.cashThreshold);
   }
-  if (!sets.length) return res.status(400).json({ error: 'validation', message: 'Nothing to update.' });
-  getDb()
-    .prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`)
-    .run(...vals, req.household.ownerId);
+  /* The dot's glasses are the one setting that is NOT the household's:
+     they're how the signed-in user's own dot looks, so they save on
+     the signed-in user's row even in a shared household (a buddy's
+     glasses never change the owner's, or the other way round). */
+  let glasses = null;
+  if ('glassesStyle' in body) {
+    if (!['none', 'round', 'square', 'sun'].includes(body.glassesStyle)) {
+      return res.status(400).json({ error: 'validation', message: 'Pick one of the glasses styles.' });
+    }
+    glasses = body.glassesStyle;
+  }
+  if (!sets.length && glasses === null) {
+    return res.status(400).json({ error: 'validation', message: 'Nothing to update.' });
+  }
+  if (sets.length) {
+    getDb()
+      .prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`)
+      .run(...vals, req.household.ownerId);
+  }
+  if (glasses !== null) {
+    getDb().prepare('UPDATE users SET glasses_style = ? WHERE id = ?').run(glasses, req.user.id);
+  }
   res.json({
     user: auth.publicUser(auth.getUserById(req.user.id)),
     owner: auth.publicUser(auth.getUserById(req.household.ownerId)),

@@ -120,6 +120,27 @@ test('api: threshold defaults to 500, saves on its own, never wipes other settin
   assert.equal(bad.status, 400);
 });
 
+test('api: glasses default to none, save on their own, and survive alongside other settings', async () => {
+  const a = await signIn('glasses@example.com');
+  let me = await req('GET', '/api/me', { cookie: a.cookie });
+  assert.equal(me.json.user.glassesStyle, 'none');
+
+  const saved = await req('PUT', '/api/settings', { cookie: a.cookie, csrf: a.csrf, body: { glassesStyle: 'round' } });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.json.user.glassesStyle, 'round');
+
+  // A later partial save of something else must not wipe the glasses.
+  await req('PUT', '/api/settings', { cookie: a.cookie, csrf: a.csrf, body: { cashThreshold: 250 } });
+  me = await req('GET', '/api/me', { cookie: a.cookie });
+  assert.equal(me.json.user.glassesStyle, 'round');
+  assert.equal(me.json.user.cashThreshold, 250);
+
+  const bad = await req('PUT', '/api/settings', { cookie: a.cookie, csrf: a.csrf, body: { glassesStyle: 'monocle' } });
+  assert.equal(bad.status, 400);
+  me = await req('GET', '/api/me', { cookie: a.cookie });
+  assert.equal(me.json.user.glassesStyle, 'round', 'a refused save changes nothing');
+});
+
 test('api: just-this-once change, skip, and undo all reach the projection', async () => {
   const a = await signIn('ovr@example.com');
   await req('PUT', '/api/settings', { cookie: a.cookie, csrf: a.csrf, body: { manualStartBalance: 1000, manualStartDate: plusDays(0) } });

@@ -399,47 +399,51 @@ body.household-readonly #optAdd { display: none !important; }
   box-shadow: 0 10px 28px rgba(120, 165, 225, 0.4), inset 0 0 0 5px rgba(255, 255, 255, 0.9);
   transition: opacity 0.3s ease, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-/* The ball: the warm paint-drop surface (soft gradient, wet sheen,
-   slow blob morph) and the hedgehog live on this inner layer, and
+/* The ball: the paint-drop surface (pastel gradient, wet sheen,
+   slow blob morph) and the face live on this inner layer, and
    THIS is what rotates when the world travels — the dot rolls
-   along its line like a ball. The wrapper above only positions it
-   and carries the shadow, the pulse ring, and the intro's pop,
-   none of which should spin. No transition here: app.js sets the
-   rotation every frame of a drag or glide, and it must track
-   exactly. */
+   along its line like a ball, face and glasses and all. The
+   wrapper above only positions it and carries the shadow, the
+   pulse ring, and the intro's pop, none of which should spin.
+   No transition here: app.js sets the rotation every frame of a
+   drag or glide, and it must track exactly. */
 .dot-ball {
   position: absolute; inset: 0;
   border-radius: 56% 44% 55% 45% / 52% 56% 44% 48%;
   background:
-    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 42%),
-    radial-gradient(circle at 38% 32%, #f3e3c8, #e6cda3 55%, #d3af7e);
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 42%),
+    radial-gradient(circle at 38% 32%, #e8f2fd, #bcd8f7 55%, #a3c8f2);
   animation: dotmorph 7s ease-in-out infinite alternate;
 }
-/* The hedgehog: at rest, a cream face patch with a pointy snout
-   and dark nose, one visible eye, a tiny ear, and short spines
-   over the top and back — flat cartoon, warm browns. When the dot
-   travels it curls up: the face layer fades and shrinks away and
-   the spiky-ball layer fades in, and the ball is what rolls. The
-   cross-fade is ~250ms; the warn ring on the wrapper (below) is
-   what carries the below-threshold state, so the warm colors
-   never fight it. */
+/* The face: flat cartoon features in a deep plum kept soft against
+   the pastel — small eyes, a simple mouth, a whisper of blush.
+   Four moods (app.js sets data-expr on the wrapper): content at
+   rest, worried under the warning line, determined climbing a
+   glide, happy rolling down one. Only the matching group shows;
+   the cross-fade is gentle. The glasses (data-glasses on the
+   wrapper, chosen in Settings) sit on top of whichever mood is
+   showing — and because the whole SVG rides inside the ball,
+   face and glasses roll with the dot. */
 .dot-face { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.hog-base { fill: #96754f; }
-.hog-patch { fill: #f7ead2; }
-.hog-spines polygon { fill: #7d5c3c; }
-.hog-ear { fill: #7d5c3c; }
-.hog-ear-in { fill: #f7ead2; }
-.hog-eye { fill: #463322; }
-.hog-nose { fill: #463322; }
-.hog-spark { fill: #ffffff; }
-.hog-blush { fill: #f2a49a; opacity: 0.55; }
-.hog-smile { fill: none; stroke: #463322; stroke-width: 2; stroke-linecap: round; }
-.hog-quills line { stroke: #6b4c2f; stroke-width: 3.4; stroke-linecap: round; }
-.hog-quill-dot { fill: #e9d9bd; }
-.hog-face, .hog-ball { transition: opacity 0.25s ease, transform 0.25s ease; }
-.hog-ball { opacity: 0; transform: scale(0.82) rotate(-14deg); pointer-events: none; }
-.big-dot.curled .hog-face { opacity: 0; transform: scale(0.8); }
-.big-dot.curled .hog-ball { opacity: 1; transform: scale(1) rotate(0deg); }
+.face-eye { fill: #4c4266; }
+.face-spark { fill: #ffffff; }
+.face-blush { fill: #f2a49a; opacity: 0.5; }
+.face-brow { fill: none; stroke: #4c4266; stroke-width: 2.2; stroke-linecap: round; opacity: 0.85; }
+.face-mouth { fill: none; stroke: #4c4266; stroke-width: 2.6; stroke-linecap: round; }
+.face-open-smile { fill: #4c4266; opacity: 0.9; }
+.expr { opacity: 0; transition: opacity 0.25s ease; }
+.big-dot[data-expr="content"] .expr-content { opacity: 1; }
+.big-dot[data-expr="worried"] .expr-worried { opacity: 1; }
+.big-dot[data-expr="determined"] .expr-determined { opacity: 1; }
+.big-dot[data-expr="happy"] .expr-happy { opacity: 1; }
+.glasses { opacity: 0; transition: opacity 0.2s ease; }
+.big-dot[data-glasses="round"] .glasses-round { opacity: 1; }
+.big-dot[data-glasses="square"] .glasses-square { opacity: 1; }
+.big-dot[data-glasses="sun"] .glasses-sun { opacity: 1; }
+.glasses-frame { fill: rgba(255, 255, 255, 0.10); stroke: #3d4657; stroke-width: 2.8; }
+.glasses-line { fill: none; stroke: #3d4657; stroke-width: 2.8; stroke-linecap: round; }
+.glasses-shade { fill: #2e3644; opacity: 0.94; }
+.glasses-shine { fill: none; stroke: #ffffff; stroke-width: 2.4; stroke-linecap: round; opacity: 0.35; }
 .big-dot.forming { opacity: 0; transform: scale(0.5); }
 @keyframes dotmorph {
   from { border-radius: 56% 44% 55% 45% / 52% 56% 44% 48%; }
@@ -603,7 +607,8 @@ body.household-readonly #optAdd { display: none !important; }
   .dot-ball { animation: none; }
   .big-dot::after { animation: none; }
   .dot-panel, .dot-panel-card { transition: none; }
-  .hog-face, .hog-ball { transition: none; animation: none; }
+  .expr, .glasses { transition: none; }
+  .dot-face { animation: none; }
 }
 .dot-empty {
   position: absolute; inset: 0; z-index: 3;
@@ -614,7 +619,7 @@ body.household-readonly #optAdd { display: none !important; }
 /* The first-screen drag lesson lives INSIDE the stage now, as a
    soft pill under the figures — visible without scrolling at any
    size. app.js retires it for good after the first drag. While it
-   lives, the hedgehog's face does a tiny idle wiggle (below) to
+   lives, the dot's face does a tiny idle wiggle (below) to
    hint that it moves. */
 .dot-hint {
   position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%);
@@ -626,8 +631,8 @@ body.household-readonly #optAdd { display: none !important; }
   transition: opacity 0.6s;
 }
 .dot-hint.faded { opacity: 0; }
-.dot-stage.hint-live .hog-face { animation: hogWiggle 2.6s ease-in-out infinite; transform-origin: 50% 55%; }
-@keyframes hogWiggle {
+.dot-stage.hint-live .dot-face { animation: dotWiggle 2.6s ease-in-out infinite; transform-origin: 50% 55%; }
+@keyframes dotWiggle {
   0%, 100% { transform: rotate(-3deg); }
   50% { transform: rotate(3deg); }
 }
@@ -734,4 +739,11 @@ body.household-readonly #optAdd { display: none !important; }
     padding-left: var(--gutter); padding-right: var(--gutter);
   }
   .dot-note { top: calc(50% + 128px); }
+  /* On a phone the verse bar carries just the last two sentences —
+     the secret of facing plenty and hunger, and the promise on its
+     own line — set a little smaller, so the framed first screen
+     gives its room to the road. The desktop bar keeps the whole
+     passage at its usual size. */
+  .verse-bar .v-first { display: none; }
+  .verse-bar blockquote { font-size: 13px; }
 }
