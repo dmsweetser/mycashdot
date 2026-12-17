@@ -38,11 +38,19 @@
     <button class="drawer-item" data-view="adhoc">One-time entries</button>
     <button class="drawer-item" data-view="accounts">Accounts</button>
     <button class="drawer-item" data-view="billing">Billing</button>
+    <button class="drawer-item" id="drawerBuddies" data-view="buddies">Buddies</button>
     <button class="drawer-item" data-view="settings">Settings</button>
   </nav>
   <!-- One tap puts the app on the phone's home screen. Hidden once
        the app is installed (or where installing isn't possible). -->
   <button class="drawer-install install-btn hidden" id="installBtn" type="button">📱 Add to my phone</button>
+  <!-- Whose money you're looking at. Shown only when a household is
+       shared with you (or by you); app.js fills the options. -->
+  <div id="householdSwitch" class="household-switch hidden">
+    <label for="householdSelect">Whose money?</label>
+    <select id="householdSelect"></select>
+    <p id="householdNote" class="muted"></p>
+  </div>
 </aside>
 
 <main>
@@ -268,7 +276,7 @@
         <thead><tr><th>Account</th><th>Type</th><th class="num">Available</th><th class="num">Current</th></tr></thead>
         <tbody id="accountsBody"></tbody>
       </table>
-      <h3>Or start by hand</h3>
+      <h3 id="manualHeading">Or start by hand</h3>
       <form class="grid" id="manualForm">
         <div>
           <label for="manualBalance">Starting balance ($)</label>
@@ -280,7 +288,7 @@
         </div>
         <div><button class="btn secondary small" type="submit">Save starting balance</button></div>
       </form>
-      <p class="muted">No bank needed — bills, one-time entries, and the whole money picture work with just a starting balance you type in.</p>
+      <p class="muted" id="manualNote">No bank needed — bills, one-time entries, and the whole money picture work with just a starting balance you type in.</p>
     </div>
 
     <div class="panel view hidden col" id="viewBills">
@@ -353,6 +361,30 @@
       </div>
     </div>
 
+    <div class="panel view hidden col" id="viewBuddies">
+      <h2>Buddies</h2>
+      <p class="muted">Share your money picture with someone you trust — a spouse, a parent, a grown-up kid. Type their email, pick what they can do, and you're set. When they sign in with that email, your money shows up for them.</p>
+      <form id="buddyForm" class="grid">
+        <div>
+          <label for="buddyEmail">Buddy's email</label>
+          <input id="buddyEmail" type="email" required placeholder="name@example.com">
+        </div>
+        <div>
+          <label for="buddyRole">They can…</label>
+          <select id="buddyRole">
+            <option value="read">Just look</option>
+            <option value="edit">Look and change things</option>
+          </select>
+        </div>
+        <div><button class="btn small" type="submit">Add buddy</button></div>
+      </form>
+      <p class="error hidden" id="buddyError"></p>
+      <div id="buddyList"></div>
+      <p class="muted">Buddies can never touch your billing, your bank connection, or this list — those stay yours alone. Taking a buddy off the list cuts their access right away.</p>
+      <h3>Shared with you</h3>
+      <div id="sharedWithMe"><p class="muted">Nobody has shared their money with you yet.</p></div>
+    </div>
+
     <div class="panel view hidden col" id="viewSettings">
       <div class="settings-group">
         <h2>Low-cash warning</h2>
@@ -364,14 +396,14 @@
           <span class="muted hidden" id="thresholdSaved">Saved ✓</span>
         </form>
       </div>
-      <div class="settings-group install-group">
+      <div class="settings-group install-group hidden">
         <h2>Get the app</h2>
         <div class="settings-row">
           <button class="btn secondary small install-btn hidden" id="installBtnSettings" type="button">Add to my phone</button>
           <span class="muted">Put MyCashDot on your home screen — it opens like an app, no store needed.</span>
         </div>
       </div>
-      <div class="settings-group">
+      <div class="settings-group owner-only-group">
         <h2>Delete your account</h2>
         <div class="settings-row">
           <button class="btn danger small" id="deleteAccountBtn" type="button">Delete my account</button>

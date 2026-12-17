@@ -64,6 +64,20 @@ async function ensureCustomer(user) {
 
 const router = express.Router();
 router.use(auth.requireAuth, auth.requireCsrf);
+// Billing belongs to the signed-in account, always: a request that
+// claims to act on someone else's household can never check out,
+// open the portal, or otherwise touch money here.
+router.use((req, res, next) => {
+  if (req.method === 'GET') return next();
+  const raw = req.get('x-household');
+  if (raw && Number.parseInt(raw, 10) !== req.user.id) {
+    return res.status(403).json({
+      error: 'owner_only',
+      message: 'Billing belongs to the account owner — buddies can\'t change it.',
+    });
+  }
+  next();
+});
 // Guest demo accounts play with the app, but money is where play
 // stops: no checkout, no portal until they make a real account.
 router.use((req, res, next) => {

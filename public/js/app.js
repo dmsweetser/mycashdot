@@ -32,10 +32,22 @@ let isGuest = false; // true while playing in the auto-created demo account
 let appConfig = { mockMode: false };
 let timeline = null;
 let editingBillId = null;
+// Households (buddies): whose money the app is showing. 'owner' is
+// your own; a shared household carries the owner's id + email and a
+// role — 'read' (can look) or 'edit' (can change things).
+let householdList = [];
+let currentHousehold = { ownerId: null, ownerEmail: null, role: 'owner' };
+function isSharedHousehold() { return currentHousehold.role !== 'owner'; }
+function householdReadOnly() { return currentHousehold.role === 'read'; }
 
 async function api(path, { method = 'GET', body } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken;
+  // Name the household we're acting on when it's someone else's; the
+  // server resolves the share and scopes every answer to the owner.
+  if (currentHousehold.ownerId && me && currentHousehold.ownerId !== me.id) {
+    headers['X-Household'] = String(currentHousehold.ownerId);
+  }
   const res = await fetch(path, {
     method,
     headers,
@@ -192,12 +204,17 @@ $('logoutBtn').addEventListener('click', async () => {
 
 async function enterApp() {
   isGuest = Boolean(me && me.isGuest);
+  // A fresh sign-in always starts on your own money.
+  currentHousehold = { ownerId: null, ownerEmail: null, role: 'owner' };
+  document.body.classList.remove('household-shared', 'household-readonly');
   $('authView').classList.add('hidden');
   $('appView').classList.remove('hidden');
   // The demo bar is gone; its two doors live at the top of the
   // drawer, and only while a guest session lasts.
   $('drawerGetStarted').classList.toggle('hidden', !isGuest);
   $('drawerLogin').classList.toggle('hidden', !isGuest);
+  // Guests get no buddy list — there's no one to share demo money with.
+  $('drawerBuddies').classList.toggle('hidden', isGuest);
   $('logoutBtn').classList.toggle('hidden', isGuest);
   $('menuBtn').classList.remove('hidden');
   document.body.classList.add('home-view'); // Home is the landing view
@@ -213,6 +230,7 @@ async function enterApp() {
     $('zoomOutBtn').addEventListener('click', () => { timeline.pxPerDay = Math.max(4, timeline.pxPerDay / 1.3); timeline.draw(); });
   }
   showSubscriptionNotice();
+  await refreshHouseholds();
   await Promise.all([loadProjection(), loadBills(), loadAdhoc(), loadAccounts(), loadBilling()]);
   showEntryNotices();
   playDotIntro();
@@ -227,7 +245,10 @@ function renderSubStatus() {
   const el = $('statSub');
   if (!el) return;
   let text = '';
-  if (me && !isGuest) {
+  if (isSharedHousehold()) {
+    // Whose money this is matters more up here than your own plan.
+    text = currentHousehold.role === 'read' ? 'Shared · can look' : 'Shared · can change things';
+  } else if (me && !isGuest) {
     if (me.nonprofitOrg) text = 'Nonprofit · free';
     else if (me.subscriptionStatus === 'trialing') {
       text = me.trialDaysLeft === null || me.trialDaysLeft === undefined
@@ -271,6 +292,20 @@ function showEntryNotices() {
 async function loadProjection() {
   try {
     const data = await api('/api/projection?days=370');
+    // The projection answers for the household being viewed: keep the
+    // local picture (role, warning line) in step with the server's.
+    if (data.household) {
+      currentHousehold.ownerId = data.household.ownerId;
+      currentHousehold.ownerEmail = data.household.ownerEmail;
+      currentHousehold.role = data.household.role;
+      document.body.classList.toggle('household-shared', isSharedHousehold());
+      document.body.classList.toggle('household-readonly', householdReadOnly());
+      renderSubStatus();
+    }
+    if (typeof data.cashThreshold === 'number') {
+      cashThreshold = data.cashThreshold;
+      $('thresholdAmount').value = cashThreshold;
+    }
     // The home readouts (current cash, next low) are renderDot's
     // job — it derives both from the rows themselves.
     timeline.setData(data.rows, {
@@ -299,6 +334,12 @@ async function loadProjection() {
       showToast('Set a starting balance under Accounts in the menu to see MyCashDot in action.', 'ok');
     }
   } catch (err) {
+    if (err.status === 404 && isSharedHousehold()) {
+      // The share went away (the owner took us off their list).
+      showToast('That shared money isn\'t available anymore — back to your own.', 'warn');
+      await switchHousehold(null);
+      return;
+    }
     showToast(`Couldn't load your money: ${err.message}`, 'warn');
   }
 }
@@ -326,7 +367,7 @@ function renderDayDetail(row) {
       li.textContent = `${item.name} — ${signed ? '+' : '−'}${money(Math.abs(item.amount))}`;
       li.className = signed ? 'pos' : 'neg';
     }
-    if (item.billId || item.adhocId) {
+    if ((item.billId || item.adhocId) && !householdReadOnly()) {
       li.classList.add('clickable');
       li.title = 'Tap to change this one';
       li.addEventListener('click', () => {
@@ -370,6 +411,7 @@ const VIEW_IDS = {
   adhoc: 'viewAdhoc',
   accounts: 'accountsPanel',
   billing: 'viewBilling',
+  buddies: 'viewBuddies',
   settings: 'viewSettings',
 };
 
@@ -388,6 +430,7 @@ function showView(name) {
   closeDrawer();
   if (name === 'timeline') window.dispatchEvent(new Event('resize'));
   if (name === 'home') renderDot();
+  if (name === 'buddies') loadBuddies();
   window.scrollTo(0, 0);
 }
 
@@ -890,11 +933,13 @@ function buildN7Row(row, item) {
     amt.textContent = `${signed ? '+' : '−'}${money(Math.abs(item.amount))}`;
   }
   div.append(day, name, amt);
-  const open = item.billId
-    ? () => openOccEditor(item, row.date)
-    : item.adhocId
-      ? () => openAdhocEditor(item.adhocId)
-      : null;
+  const open = householdReadOnly()
+    ? null // look-only buddies: rows are just rows, no editors
+    : item.billId
+      ? () => openOccEditor(item, row.date)
+      : item.adhocId
+        ? () => openAdhocEditor(item.adhocId)
+        : null;
   if (open) {
     div.classList.add('n7-clickable');
     div.setAttribute('role', 'button');
@@ -950,6 +995,7 @@ let adhocById = new Map();
 let occEdit = null; // { item, date } while the change-one-day card is open
 
 function openOccEditor(item, date) {
+  if (householdReadOnly()) return; // look-only buddies get no editor
   occEdit = { item, date };
   $('occTitle').textContent = item.name;
   $('occWhen').textContent = prettyDate(date);
@@ -1027,6 +1073,7 @@ $('occModal').addEventListener('click', (e) => { if (e.target === $('occModal'))
 let adhocEditId = null;
 
 function openAdhocEditor(id) {
+  if (householdReadOnly()) return; // look-only buddies get no editor
   const a = adhocById.get(id);
   if (!a) return;
   adhocEditId = id;
@@ -1413,16 +1460,18 @@ function renderBills() {
       await api(`/api/bills/${b.id}`, { method: 'DELETE' });
       await Promise.all([loadBills(), loadProjection()]);
     });
-    td.append(edit, del);
+    if (!householdReadOnly()) {
+      td.append(edit, del);
+      // The whole row opens the editor, not just the Edit button —
+      // the hover tint and pointer (style.css) promise exactly that.
+      tr.classList.add('bill-row');
+      tr.title = 'Click to edit';
+      tr.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return; // Edit/Delete keep their own jobs
+        fillBillForm(b);
+      });
+    }
     tr.appendChild(td);
-    // The whole row opens the editor, not just the Edit button —
-    // the hover tint and pointer (style.css) promise exactly that.
-    tr.classList.add('bill-row');
-    tr.title = 'Click to edit';
-    tr.addEventListener('click', (e) => {
-      if (e.target.closest('button')) return; // Edit/Delete keep their own jobs
-      fillBillForm(b);
-    });
     body.appendChild(tr);
   }
 }
@@ -1523,7 +1572,7 @@ function renderAdhoc() {
       await api(`/api/adhoc/${a.id}`, { method: 'DELETE' });
       await Promise.all([loadAdhoc(), loadProjection()]);
     });
-    td.append(edit, document.createTextNode(' '), del);
+    if (!householdReadOnly()) td.append(edit, document.createTextNode(' '), del);
     tr.append(d, desc, amt, td);
     body.appendChild(tr);
   }
@@ -1553,12 +1602,28 @@ async function loadAccounts() {
   const status = await api('/api/plaid/status').catch(() => ({ configured: false, connected: false }));
   const { accounts } = await api('/api/accounts');
   const statusEl = $('plaidStatus');
+  // In a shared household the bank connection and the starting
+  // balance are the owner's alone: no buttons, no form — just the
+  // balances, and a plain note about whose they are.
+  const shared = isSharedHousehold();
+  $('manualForm').classList.toggle('hidden', shared);
+  $('manualHeading').classList.toggle('hidden', shared);
+  $('manualNote').classList.toggle('hidden', shared);
+  if (shared) {
+    $('connectBtn').classList.add('hidden');
+    $('mockConnectBtn').classList.add('hidden');
+    $('syncBtn').classList.add('hidden');
+    $('disconnectBtn').classList.add('hidden');
+    statusEl.textContent = `This is ${currentHousehold.ownerEmail}'s money — the bank connection and starting balance are theirs to manage.`;
+  }
   const mock = appConfig.mockMode;
-  $('connectBtn').classList.toggle('hidden', mock || !status.configured || status.connected);
-  $('mockConnectBtn').classList.toggle('hidden', !mock || status.connected);
-  $('syncBtn').classList.toggle('hidden', !status.connected);
-  $('disconnectBtn').classList.toggle('hidden', !status.connected);
-  if (mock) {
+  $('connectBtn').classList.toggle('hidden', shared || mock || !status.configured || status.connected);
+  $('mockConnectBtn').classList.toggle('hidden', shared || !mock || status.connected);
+  $('syncBtn').classList.toggle('hidden', shared || !status.connected);
+  $('disconnectBtn').classList.toggle('hidden', shared || !status.connected);
+  if (shared) {
+    // statusEl already carries the shared-household note above.
+  } else if (mock) {
     statusEl.textContent = status.connected
       ? `Connected: ${status.items.map((i) => i.institution_name || 'Bank').join(', ')} (simulated).`
       : 'Mock mode: connect the simulated bank to try the full flow, or use manual mode below.';
@@ -1677,7 +1742,9 @@ $('thresholdForm').addEventListener('submit', async (e) => {
   try {
     const data = await api('/api/settings', { method: 'PUT', body: { cashThreshold: v } });
     me = data.user;
-    cashThreshold = me.cashThreshold ?? 500;
+    // In a shared household the number saved is the OWNER's — the
+    // response carries it as data.owner.
+    cashThreshold = (data.owner || data.user).cashThreshold ?? 500;
     $('thresholdSaved').classList.remove('hidden');
     setTimeout(() => $('thresholdSaved').classList.add('hidden'), 2500);
     renderDot();
@@ -1782,6 +1849,180 @@ $('deleteConfirmBtn').addEventListener('click', async () => {
     location.href = '/';
   } catch (err) {
     $('deleteError').textContent = err.message;
+  }
+});
+
+/* ------------------------------- buddies ------------------------------- */
+
+/* Pull the household list (mine + the ones shared with me) and
+   (re)build the drawer switcher. Runs at sign-in; the switcher only
+   appears when somebody has actually shared with you. */
+async function refreshHouseholds() {
+  try {
+    const data = await api('/api/me');
+    me = data.user;
+    if (data.csrfToken) csrfToken = data.csrfToken;
+    householdList = data.households || [];
+  } catch (err) {
+    householdList = [];
+  }
+  buildHouseholdSwitcher();
+}
+
+function buildHouseholdSwitcher() {
+  const wrap = $('householdSwitch');
+  const sel = $('householdSelect');
+  if (!wrap || !me) return;
+  const shared = householdList.filter((h) => h.role !== 'owner');
+  wrap.classList.toggle('hidden', shared.length === 0);
+  sel.innerHTML = '';
+  const own = document.createElement('option');
+  own.value = String(me.id);
+  own.textContent = 'Your money';
+  sel.appendChild(own);
+  for (const h of shared) {
+    const o = document.createElement('option');
+    o.value = String(h.ownerId);
+    o.textContent = `Shared with you: ${h.ownerEmail}`;
+    sel.appendChild(o);
+  }
+  sel.value = String(currentHousehold.ownerId || me.id);
+  const note = $('householdNote');
+  note.textContent = !isSharedHousehold()
+    ? ''
+    : currentHousehold.role === 'read'
+      ? `You're looking at ${currentHousehold.ownerEmail}'s money. You can look, but not change things.`
+      : `You're looking at ${currentHousehold.ownerEmail}'s money. You can change bills and entries; billing and the bank stay theirs.`;
+}
+
+/* Move the whole app to another household (or back to your own):
+   every loader re-runs, and the server scopes the answers. */
+async function switchHousehold(ownerId) {
+  if (!ownerId || (me && ownerId === me.id)) {
+    currentHousehold = { ownerId: null, ownerEmail: null, role: 'owner' };
+  } else {
+    const h = householdList.find((x) => x.ownerId === ownerId);
+    if (!h) return;
+    currentHousehold = { ownerId: h.ownerId, ownerEmail: h.ownerEmail, role: h.role };
+  }
+  document.body.classList.toggle('household-shared', isSharedHousehold());
+  document.body.classList.toggle('household-readonly', householdReadOnly());
+  buildHouseholdSwitcher();
+  renderSubStatus();
+  showView('home');
+  await Promise.all([loadProjection(), loadBills(), loadAdhoc(), loadAccounts()]);
+  if (isSharedHousehold()) {
+    showToast(
+      currentHousehold.role === 'read'
+        ? `Looking at ${currentHousehold.ownerEmail}'s money — you can look, but not change things.`
+        : `Looking at ${currentHousehold.ownerEmail}'s money — you can change things for them.`
+    );
+  }
+}
+
+$('householdSelect').addEventListener('change', (e) => {
+  switchHousehold(Number(e.target.value));
+});
+
+/* The Buddies page: who can see MY money (and what they may do),
+   plus whose money has been shared with me. */
+async function loadBuddies() {
+  if (isGuest) return;
+  try {
+    renderBuddies(await api('/api/buddies'));
+  } catch (err) {
+    /* leave the page as it was; the server said no */
+  }
+}
+
+function renderBuddies(data) {
+  const list = $('buddyList');
+  list.innerHTML = '';
+  if (!data.buddies.length) {
+    const p = document.createElement('p');
+    p.className = 'muted';
+    p.textContent = 'No buddies yet. Add someone above.';
+    list.appendChild(p);
+  }
+  for (const b of data.buddies) {
+    const row = document.createElement('div');
+    row.className = 'buddy-row';
+    const email = document.createElement('span');
+    email.className = 'buddy-email';
+    email.textContent = b.email;
+    const sel = document.createElement('select');
+    sel.setAttribute('aria-label', `What ${b.email} can do`);
+    for (const [value, label] of [['read', 'Just look'], ['edit', 'Look and change things']]) {
+      const o = document.createElement('option');
+      o.value = value;
+      o.textContent = label;
+      sel.appendChild(o);
+    }
+    sel.value = b.role;
+    sel.addEventListener('change', async () => {
+      try {
+        await api(`/api/buddies/${b.id}`, { method: 'PUT', body: { role: sel.value } });
+        showToast(`${b.email} can now ${sel.value === 'edit' ? 'look and change things' : 'just look'}.`, 'ok');
+      } catch (err) {
+        showToast(`Couldn't change that: ${err.message}`, 'warn');
+        loadBuddies();
+      }
+    });
+    const remove = document.createElement('button');
+    remove.className = 'btn secondary small';
+    remove.type = 'button';
+    remove.textContent = 'Remove';
+    remove.addEventListener('click', async () => {
+      if (!confirm(`Take ${b.email} off your buddy list? They'll lose access right away.`)) return;
+      try {
+        await api(`/api/buddies/${b.id}`, { method: 'DELETE' });
+        await loadBuddies();
+        showToast(`${b.email} is off your buddy list.`, 'ok');
+      } catch (err) {
+        showToast(`Couldn't remove them: ${err.message}`, 'warn');
+      }
+    });
+    row.append(email, sel, remove);
+    list.appendChild(row);
+  }
+  const sharedWrap = $('sharedWithMe');
+  sharedWrap.innerHTML = '';
+  if (!data.sharedWithMe.length) {
+    const p = document.createElement('p');
+    p.className = 'muted';
+    p.textContent = 'Nobody has shared their money with you yet.';
+    sharedWrap.appendChild(p);
+  }
+  for (const s of data.sharedWithMe) {
+    const row = document.createElement('div');
+    row.className = 'buddy-row';
+    const label = document.createElement('span');
+    label.textContent = `${s.ownerEmail} — ${s.role === 'edit' ? 'you can look and change things' : 'you can just look'}`;
+    const open = document.createElement('button');
+    open.className = 'btn secondary small';
+    open.type = 'button';
+    open.textContent = 'Open';
+    open.addEventListener('click', () => switchHousehold(s.ownerId));
+    row.append(label, open);
+    sharedWrap.appendChild(row);
+  }
+}
+
+$('buddyForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const errEl = $('buddyError');
+  errEl.classList.add('hidden');
+  try {
+    const data = await api('/api/buddies', {
+      method: 'POST',
+      body: { email: $('buddyEmail').value, role: $('buddyRole').value },
+    });
+    $('buddyEmail').value = '';
+    await Promise.all([loadBuddies(), refreshHouseholds()]);
+    showToast(`${data.buddy.email} is on your buddy list. When they sign in with that email, they'll see your money.`, 'ok');
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.classList.remove('hidden');
   }
 });
 

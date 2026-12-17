@@ -213,6 +213,22 @@ CREATE TABLE IF NOT EXISTS bill_overrides (
 );
 CREATE INDEX IF NOT EXISTS idx_bill_overrides_user ON bill_overrides(user_id);
 
+-- Buddy list (Dec 2026): the owner of a household can share it with
+-- another person by email. role 'read' = can look, 'edit' = can
+-- change bills/entries/settings — never billing, buddy management,
+-- bank connections, or account deletion (see src/household.js).
+-- The buddy is matched by email at sign-in, so a share can be
+-- created before the buddy has an account.
+CREATE TABLE IF NOT EXISTS shares (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  buddy_email TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'read' CHECK (role IN ('read','edit')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (owner_user_id, buddy_email)
+);
+CREATE INDEX IF NOT EXISTS idx_shares_buddy ON shares(buddy_email);
+
 -- Mock mode ONLY (see src/mock.js): sign-in codes "emailed" while
 -- MOCK_MODE is on land here in PLAINTEXT so the try-out page
 -- /mock-outbox can show them. The table stays empty in any real

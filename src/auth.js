@@ -284,11 +284,16 @@ function requireAuth(req, res, next) {
  * take their word for it; no verification is performed. If verification
  * is ever required, this is the single place the gate would change.
  */
+/** True when this user may make changes (see requireWriteAccess). */
+function checkWriteAccess(user) {
+  if (!user) return false;
+  if (user.is_guest) return true; // the demo is for playing with
+  if (user.nonprofit_org) return true;
+  return user.subscription_status === 'trialing' || user.subscription_status === 'active';
+}
+
 function requireWriteAccess(req, res, next) {
-  if (req.user && req.user.is_guest) return next(); // the demo is for playing with
-  if (req.user && req.user.nonprofit_org) return next();
-  const status = req.user && req.user.subscription_status;
-  if (status === 'trialing' || status === 'active') return next();
+  if (checkWriteAccess(req.user)) return next();
   return res.status(402).json({
     error: 'subscription_required',
     message: 'Your trial has ended. Subscribe to make changes; your data stays viewable.',
@@ -356,6 +361,7 @@ module.exports = {
   attachSession,
   requireAuth,
   requireWriteAccess,
+  checkWriteAccess,
   requireCsrf,
   publicUser,
 };

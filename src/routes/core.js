@@ -3,6 +3,7 @@
 const express = require('express');
 const { getDb } = require('../db');
 const auth = require('../auth');
+const household = require('../household');
 const engine = require('../engine');
 const mailer = require('../mailer');
 const { mockMode } = require('../mock');
@@ -180,7 +181,13 @@ router.post('/auth/logout', (req, res) => {
 });
 
 router.get('/me', auth.requireAuth, (req, res) => {
-  res.json({ user: auth.publicUser(req.user), csrfToken: req.session.csrfToken });
+  res.json({
+    user: auth.publicUser(req.user),
+    csrfToken: req.session.csrfToken,
+    // Every household this sign-in can open: their own first, then
+    // the ones buddies shared with them (see src/household.js).
+    households: household.householdsFor(req.user),
+  });
 });
 
 router.get('/csrf', auth.requireAuth, (req, res) => {
@@ -191,10 +198,22 @@ router.get('/csrf', auth.requireAuth, (req, res) => {
 /* Settings (manual starting balance)                                  */
 /* ------------------------------------------------------------------ */
 
-router.put('/settings', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
+router.put('/settings', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
   /* Partial update: only the fields present in the body are touched,
-     so saving one setting never wipes another. */
+     so saving one setting never wipes another. In a shared household
+     the change lands on the OWNER's settings; an edit buddy may move
+     the low-cash warning, but the starting balance is the owner's
+     own to set. */
   const body = req.body || {};
+  if (
+    req.household.role !== 'owner' &&
+    ('manualStartBalance' in body || 'manualStartDate' in body)
+  ) {
+    return res.status(403).json({
+      error: 'owner_only',
+      message: 'The starting balance belongs to the account owner — buddies can\'t change it.',
+    });
+  }
   const sets = [];
   const vals = [];
   if ('manualStartBalance' in body) {
@@ -221,8 +240,11 @@ router.put('/settings', auth.requireAuth, auth.requireWriteAccess, (req, res) =>
   if (!sets.length) return res.status(400).json({ error: 'validation', message: 'Nothing to update.' });
   getDb()
     .prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`)
-    .run(...vals, req.user.id);
-  res.json({ user: auth.publicUser(auth.getUserById(req.user.id)) });
+    .run(...vals, req.household.ownerId);
+  res.json({
+    user: auth.publicUser(auth.getUserById(req.user.id)),
+    owner: auth.publicUser(auth.getUserById(req.household.ownerId)),
+  });
 });
 
 /* ------------------------------------------------------------------ */
@@ -249,14 +271,14 @@ function validateBill(body) {
   return { bill: b };
 }
 
-router.get('/bills', auth.requireAuth, (req, res) => {
+router.get('/bills', auth.requireAuth, household.resolveHousehold, (req, res) => {
   const rows = getDb()
     .prepare('SELECT * FROM bills WHERE user_id = ? ORDER BY anchor_date, id')
-    .all(req.user.id);
+    .all(req.household.ownerId);
   res.json({ bills: rows });
 });
 
-router.post('/bills', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
+router.post('/bills', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
   const v = validateBill(req.body || {});
   if (v.error) return res.status(400).json({ error: 'validation', message: v.error });
   const b = v.bill;
@@ -265,11 +287,11 @@ router.post('/bills', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
       `INSERT INTO bills (user_id, name, amount, kind, frequency, anchor_date, end_date, category, active)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(req.user.id, b.name, b.amount, b.kind, b.frequency, b.anchor_date, b.end_date, b.category, b.active);
-  res.status(201).json({ bill: getDb().prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?').get(info.lastInsertRowid, req.user.id) });
+    .run(req.household.ownerId, b.name, b.amount, b.kind, b.frequency, b.anchor_date, b.end_date, b.category, b.active);
+  res.status(201).json({ bill: getDb().prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?').get(info.lastInsertRowid, req.household.ownerId) });
 });
 
-router.put('/bills/:id', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
+router.put('/bills/:id', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
   const v = validateBill(req.body || {});
   if (v.error) return res.status(400).json({ error: 'validation', message: v.error });
   const b = v.bill;
@@ -278,16 +300,16 @@ router.put('/bills/:id', auth.requireAuth, auth.requireWriteAccess, (req, res) =
       `UPDATE bills SET name = ?, amount = ?, kind = ?, frequency = ?, anchor_date = ?,
        end_date = ?, category = ?, active = ? WHERE id = ? AND user_id = ?`
     )
-    .run(b.name, b.amount, b.kind, b.frequency, b.anchor_date, b.end_date, b.category, b.active, req.params.id, req.user.id);
+    .run(b.name, b.amount, b.kind, b.frequency, b.anchor_date, b.end_date, b.category, b.active, req.params.id, req.household.ownerId);
   if (info.changes === 0) return res.status(404).json({ error: 'not_found' });
-  res.json({ bill: getDb().prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id) });
+  res.json({ bill: getDb().prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?').get(req.params.id, req.household.ownerId) });
 });
 
-router.delete('/bills/:id', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
-  const info = getDb().prepare('DELETE FROM bills WHERE id = ? AND user_id = ?').run(req.params.id, req.user.id);
+router.delete('/bills/:id', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
+  const info = getDb().prepare('DELETE FROM bills WHERE id = ? AND user_id = ?').run(req.params.id, req.household.ownerId);
   if (info.changes === 0) return res.status(404).json({ error: 'not_found' });
   // Its one-time changes go with it (the FK cascades too; explicit is safer).
-  getDb().prepare('DELETE FROM bill_overrides WHERE bill_id = ? AND user_id = ?').run(req.params.id, req.user.id);
+  getDb().prepare('DELETE FROM bill_overrides WHERE bill_id = ? AND user_id = ?').run(req.params.id, req.household.ownerId);
   res.json({ ok: true });
 });
 
@@ -298,10 +320,10 @@ router.delete('/bills/:id', auth.requireAuth, auth.requireWriteAccess, (req, res
 function getOwnedBill(req) {
   return getDb()
     .prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?')
-    .get(req.params.id, req.user.id);
+    .get(req.params.id, req.household.ownerId);
 }
 
-router.put('/bills/:id/override', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
+router.put('/bills/:id/override', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
   const bill = getOwnedBill(req);
   if (!bill) return res.status(404).json({ error: 'not_found' });
   const { date, amount, skipped } = req.body || {};
@@ -326,16 +348,16 @@ router.put('/bills/:id/override', auth.requireAuth, auth.requireWriteAccess, (re
       `INSERT INTO bill_overrides (user_id, bill_id, date, amount, skipped) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT (user_id, bill_id, date) DO UPDATE SET amount = excluded.amount, skipped = excluded.skipped`
     )
-    .run(req.user.id, bill.id, date, isSkip ? null : amount, isSkip ? 1 : 0);
+    .run(req.household.ownerId, bill.id, date, isSkip ? null : amount, isSkip ? 1 : 0);
   res.json({ ok: true });
 });
 
-router.delete('/bills/:id/override/:date', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
+router.delete('/bills/:id/override/:date', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
   const bill = getOwnedBill(req);
   if (!bill) return res.status(404).json({ error: 'not_found' });
   getDb()
     .prepare('DELETE FROM bill_overrides WHERE user_id = ? AND bill_id = ? AND date = ?')
-    .run(req.user.id, bill.id, req.params.date);
+    .run(req.household.ownerId, bill.id, req.params.date);
   res.json({ ok: true });
 });
 
@@ -356,36 +378,36 @@ function validateAdhoc(body) {
   return { adhoc: a };
 }
 
-router.get('/adhoc', auth.requireAuth, (req, res) => {
+router.get('/adhoc', auth.requireAuth, household.resolveHousehold, (req, res) => {
   const rows = getDb()
     .prepare('SELECT * FROM adhoc WHERE user_id = ? ORDER BY date, id')
-    .all(req.user.id);
+    .all(req.household.ownerId);
   res.json({ adhoc: rows });
 });
 
-router.post('/adhoc', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
+router.post('/adhoc', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
   const v = validateAdhoc(req.body || {});
   if (v.error) return res.status(400).json({ error: 'validation', message: v.error });
   const a = v.adhoc;
   const info = getDb()
     .prepare('INSERT INTO adhoc (user_id, date, description, amount, note) VALUES (?, ?, ?, ?, ?)')
-    .run(req.user.id, a.date, a.description, a.amount, a.note);
-  res.status(201).json({ adhoc: getDb().prepare('SELECT * FROM adhoc WHERE id = ? AND user_id = ?').get(info.lastInsertRowid, req.user.id) });
+    .run(req.household.ownerId, a.date, a.description, a.amount, a.note);
+  res.status(201).json({ adhoc: getDb().prepare('SELECT * FROM adhoc WHERE id = ? AND user_id = ?').get(info.lastInsertRowid, req.household.ownerId) });
 });
 
-router.put('/adhoc/:id', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
+router.put('/adhoc/:id', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
   const v = validateAdhoc(req.body || {});
   if (v.error) return res.status(400).json({ error: 'validation', message: v.error });
   const a = v.adhoc;
   const info = getDb()
     .prepare('UPDATE adhoc SET date = ?, description = ?, amount = ?, note = ? WHERE id = ? AND user_id = ?')
-    .run(a.date, a.description, a.amount, a.note, req.params.id, req.user.id);
+    .run(a.date, a.description, a.amount, a.note, req.params.id, req.household.ownerId);
   if (info.changes === 0) return res.status(404).json({ error: 'not_found' });
-  res.json({ adhoc: getDb().prepare('SELECT * FROM adhoc WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id) });
+  res.json({ adhoc: getDb().prepare('SELECT * FROM adhoc WHERE id = ? AND user_id = ?').get(req.params.id, req.household.ownerId) });
 });
 
-router.delete('/adhoc/:id', auth.requireAuth, auth.requireWriteAccess, (req, res) => {
-  const info = getDb().prepare('DELETE FROM adhoc WHERE id = ? AND user_id = ?').run(req.params.id, req.user.id);
+router.delete('/adhoc/:id', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
+  const info = getDb().prepare('DELETE FROM adhoc WHERE id = ? AND user_id = ?').run(req.params.id, req.household.ownerId);
   if (info.changes === 0) return res.status(404).json({ error: 'not_found' });
   res.json({ ok: true });
 });
@@ -394,10 +416,10 @@ router.delete('/adhoc/:id', auth.requireAuth, auth.requireWriteAccess, (req, res
 /* Accounts + projection                                               */
 /* ------------------------------------------------------------------ */
 
-router.get('/accounts', auth.requireAuth, (req, res) => {
+router.get('/accounts', auth.requireAuth, household.resolveHousehold, (req, res) => {
   const rows = getDb()
     .prepare('SELECT id, name, mask, type, subtype, current_balance, available_balance, updated_at FROM accounts WHERE user_id = ? ORDER BY id')
-    .all(req.user.id);
+    .all(req.household.ownerId);
   res.json({ accounts: rows });
 });
 
@@ -428,17 +450,18 @@ function projectionStart(user) {
   };
 }
 
-router.get('/projection', auth.requireAuth, (req, res) => {
+router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, res) => {
   const requested = Number.parseInt(req.query.days, 10);
   const days = Number.isFinite(requested) ? Math.min(730, Math.max(1, requested)) : 180;
-  const start = projectionStart(req.user);
+  const owner = req.household.owner;
+  const start = projectionStart(owner);
   const today = engine.todayISO();
   // If the (manual) start date is in the past, extend the walk so the
   // window still covers `days` days from today.
   const leadIn = start.startDate < today ? engine.diffDays(start.startDate, today) : 0;
-  const bills = getDb().prepare('SELECT * FROM bills WHERE user_id = ?').all(req.user.id);
-  const adhoc = getDb().prepare('SELECT * FROM adhoc WHERE user_id = ?').all(req.user.id);
-  const overrideRows = getDb().prepare('SELECT * FROM bill_overrides WHERE user_id = ?').all(req.user.id);
+  const bills = getDb().prepare('SELECT * FROM bills WHERE user_id = ?').all(req.household.ownerId);
+  const adhoc = getDb().prepare('SELECT * FROM adhoc WHERE user_id = ?').all(req.household.ownerId);
+  const overrideRows = getDb().prepare('SELECT * FROM bill_overrides WHERE user_id = ?').all(req.household.ownerId);
   const overrides = new Map(
     overrideRows.map((o) => [`${o.bill_id}|${o.date}`, { amount: o.amount, skipped: o.skipped === 1 }])
   );
@@ -481,7 +504,15 @@ router.get('/projection', auth.requireAuth, (req, res) => {
       bills.length > 0 ||
       adhoc.length > 0 ||
       start.source === 'plaid' ||
-      req.user.manual_start_balance !== null,
+      owner.manual_start_balance !== null,
+    // Whose money this is, and what the caller may do with it — the
+    // client keys its read-only UI and its warning line off this.
+    household: {
+      ownerId: req.household.ownerId,
+      ownerEmail: owner.email,
+      role: req.household.role,
+    },
+    cashThreshold: owner.cash_threshold ?? 500,
     rows,
     summary: {
       startDate: summary.startDate,
@@ -491,6 +522,70 @@ router.get('/projection', auth.requireAuth, (req, res) => {
       balanceToday: summary.balanceOn(today) ?? summary.startingBalance,
     },
   });
+});
+
+/* ------------------------------------------------------------------ */
+/* Buddies — the owner shares their household by email. 'read'        */
+/* buddies can look; 'edit' buddies can change bills, entries,         */
+/* one-time changes and the warning line. Buddy management itself is   */
+/* owner-only: these routes always act on the CALLER's own shares,     */
+/* and the write routes refuse a foreign X-Household outright. A       */
+/* share is matched to a person by email when they sign in, so it      */
+/* can be created before the buddy has an account. Removing a share    */
+/* cuts access immediately (resolveHousehold finds no row).            */
+/* ------------------------------------------------------------------ */
+
+function requireRealAccount(req, res, next) {
+  if (req.user.is_guest) {
+    return res.status(403).json({
+      error: 'guest_demo',
+      message: 'You are playing with the demo — make your free account first, then add buddies.',
+    });
+  }
+  next();
+}
+
+router.get('/buddies', auth.requireAuth, (req, res) => {
+  res.json({
+    buddies: household.buddiesFor(req.user.id),
+    sharedWithMe: household.sharedWithMe(req.user),
+  });
+});
+
+router.post('/buddies', auth.requireAuth, requireRealAccount, household.refuseForeignHousehold, (req, res) => {
+  const email = normalizeEmail(req.body);
+  const role = req.body && req.body.role === 'edit' ? 'edit' : 'read';
+  if (!EMAIL_RE.test(email)) {
+    return res.status(400).json({ error: 'validation', message: 'A valid email is required.' });
+  }
+  if (email === req.user.email) {
+    return res.status(400).json({ error: 'validation', message: 'That\'s your own email — you already see everything.' });
+  }
+  getDb()
+    .prepare(
+      `INSERT INTO shares (owner_user_id, buddy_email, role) VALUES (?, ?, ?)
+       ON CONFLICT (owner_user_id, buddy_email) DO UPDATE SET role = excluded.role`
+    )
+    .run(req.user.id, email, role);
+  const buddy = household.buddiesFor(req.user.id).find((b) => b.email === email);
+  res.status(201).json({ buddy });
+});
+
+router.put('/buddies/:id', auth.requireAuth, requireRealAccount, household.refuseForeignHousehold, (req, res) => {
+  const role = req.body && req.body.role === 'edit' ? 'edit' : 'read';
+  const info = getDb()
+    .prepare('UPDATE shares SET role = ? WHERE id = ? AND owner_user_id = ?')
+    .run(role, req.params.id, req.user.id);
+  if (info.changes === 0) return res.status(404).json({ error: 'not_found' });
+  res.json({ buddy: household.buddiesFor(req.user.id).find((b) => b.id === Number(req.params.id)) });
+});
+
+router.delete('/buddies/:id', auth.requireAuth, requireRealAccount, household.refuseForeignHousehold, (req, res) => {
+  const info = getDb()
+    .prepare('DELETE FROM shares WHERE id = ? AND owner_user_id = ?')
+    .run(req.params.id, req.user.id);
+  if (info.changes === 0) return res.status(404).json({ error: 'not_found' });
+  res.json({ ok: true });
 });
 
 /* ------------------------------------------------------------------ */
@@ -504,7 +599,7 @@ router.get('/projection', auth.requireAuth, (req, res) => {
 /* via the billing portal).                                            */
 /* ------------------------------------------------------------------ */
 
-router.post('/account/nonprofit', auth.requireAuth, (req, res) => {
+router.post('/account/nonprofit', auth.requireAuth, household.refuseForeignHousehold, (req, res) => {
   const org = typeof req.body?.organization === 'string' ? req.body.organization.trim() : '';
   if (org.length < 2 || org.length > 120) {
     return res.status(400).json({
@@ -518,7 +613,7 @@ router.post('/account/nonprofit', auth.requireAuth, (req, res) => {
   res.json({ user: auth.publicUser(auth.getUserById(req.user.id)) });
 });
 
-router.post('/account/nonprofit/remove', auth.requireAuth, (req, res) => {
+router.post('/account/nonprofit/remove', auth.requireAuth, household.refuseForeignHousehold, (req, res) => {
   getDb()
     .prepare('UPDATE users SET nonprofit_org = NULL, nonprofit_declared_at = NULL WHERE id = ?')
     .run(req.user.id);
@@ -531,7 +626,7 @@ router.post('/account/nonprofit/remove', auth.requireAuth, (req, res) => {
 /* local row via ON DELETE CASCADE. Always available, even read-only.   */
 /* ------------------------------------------------------------------ */
 
-router.delete('/account', auth.requireAuth, async (req, res, next) => {
+router.delete('/account', auth.requireAuth, household.refuseForeignHousehold, async (req, res, next) => {
   try {
     try {
       const plaid = require('../plaid');

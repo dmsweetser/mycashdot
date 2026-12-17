@@ -119,6 +119,20 @@ async function refreshAccounts(db, userId, item) {
 
 const router = express.Router();
 router.use(auth.requireAuth, auth.requireCsrf);
+// Bank connections are owner-only: a buddy (read or edit) acting on
+// a shared household gets a flat refusal on every Plaid route. The
+// accounts themselves still show through GET /api/accounts, which is
+// household-scoped in core.js.
+router.use((req, res, next) => {
+  const raw = req.get('x-household');
+  if (raw && Number.parseInt(raw, 10) !== req.user.id) {
+    return res.status(403).json({
+      error: 'owner_only',
+      message: 'Bank connections belong to the account owner — buddies can\'t change them.',
+    });
+  }
+  next();
+});
 
 router.get('/status', (req, res) => {
   const items = getDb()

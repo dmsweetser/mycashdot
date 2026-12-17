@@ -253,6 +253,46 @@ input, select {
 }
 .drawer-install:hover { background: #e2eefe; }
 
+/* Household switcher (buddies): whose money the app is showing. */
+.household-switch { margin-top: 14px; }
+.household-switch label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.household-switch select { width: 100%; }
+.household-switch .muted { font-size: 0.85rem; margin: 6px 0 0; }
+
+/* Shared households: the owner's doors stay shut for buddies. */
+body.household-shared .drawer-item[data-view="billing"],
+body.household-shared .drawer-item[data-view="buddies"],
+body.household-shared .owner-only-group { display: none; }
+
+/* Read-only buddies: every change-making control goes away. The
+   server refuses their writes too — this is just the honest face. */
+body.household-readonly #billForm,
+body.household-readonly #adhocForm,
+body.household-readonly #manualForm,
+body.household-readonly #manualHeading,
+body.household-readonly #manualNote,
+body.household-readonly #thresholdForm,
+body.household-readonly #optAdd { display: none !important; }
+
+.buddy-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.buddy-row .buddy-email { font-weight: 600; word-break: break-all; }
+.buddy-row select { width: auto; }
+
 /* The Home frame: title bar (the header, above) / dot stage /
    verse bar, together exactly one viewport tall, so the first
    screen reads as one framed panel. The frame cancels main's top
