@@ -652,15 +652,16 @@ function applyRoll(deg) {
 let dotGlideSlope = 0; // the running glide's slope (hill physics): > 0 climbing, < 0 descending, 0 when no glide
 
 /** The dot's mood, read off the signals that already exist: while
-    a glide runs, its slope speaks — determined climbing, happy
-    rolling down — and at rest the day under the dot speaks:
-    worried when it sits under the warning line, content when it
-    doesn't. During a drag the recompute defers like everything
-    else, so the face keeps the mood it had until the settle. */
+    a glide runs, its slope speaks — happy-effort climbing (happy,
+    but working hard), sad rolling down — and at rest the day
+    under the dot speaks: worried when it sits under the warning
+    line, content when it doesn't. During a drag the recompute
+    defers like everything else, so the face keeps the mood it
+    had until the settle. */
 function updateDotExpr() {
   let expr = 'content';
-  if (dotGlide && dotGlideSlope > 0.04) expr = 'determined';
-  else if (dotGlide && dotGlideSlope < -0.04) expr = 'happy';
+  if (dotGlide && dotGlideSlope > 0.04) expr = 'happy-effort';
+  else if (dotGlide && dotGlideSlope < -0.04) expr = 'sad';
   else {
     const row = projRows[dotIdx];
     if (row && row.balance < cashThreshold) expr = 'worried';

@@ -384,8 +384,10 @@ body.household-readonly #optAdd { display: none !important; }
 /* The face: flat cartoon features in a deep plum kept soft against
    the pastel — big friendly eyes, a simple mouth, a whisper of blush.
    Four moods (app.js sets data-expr on the wrapper): content at
-   rest, worried under the warning line, determined climbing a
-   glide, happy rolling down one. Only the matching group shows;
+   rest, worried under the warning line, happy-effort climbing a
+   glide (happy, but working hard — closed smiling eyes, a
+   straining grin, one sweat drop), sad rolling down one. Only
+   the matching group shows;
    the cross-fade is gentle. The glasses (data-glasses on the
    wrapper, chosen in Settings) sit on top of whichever mood is
    showing — and because the whole SVG rides inside the ball,
@@ -397,11 +399,13 @@ body.household-readonly #optAdd { display: none !important; }
 .face-brow { fill: none; stroke: #4c4266; stroke-width: 2.9; stroke-linecap: round; opacity: 0.85; }
 .face-mouth { fill: none; stroke: #4c4266; stroke-width: 3.4; stroke-linecap: round; }
 .face-open-smile { fill: #4c4266; opacity: 0.9; }
+.face-teeth { fill: none; stroke: #f6f8fb; stroke-width: 2.2; stroke-linecap: round; opacity: 0.85; }
+.face-sweat { fill: #7fb0ec; opacity: 0.9; }
 .expr { opacity: 0; transition: opacity 0.25s ease; }
 .big-dot[data-expr="content"] .expr-content { opacity: 1; }
 .big-dot[data-expr="worried"] .expr-worried { opacity: 1; }
-.big-dot[data-expr="determined"] .expr-determined { opacity: 1; }
-.big-dot[data-expr="happy"] .expr-happy { opacity: 1; }
+.big-dot[data-expr="happy-effort"] .expr-happy-effort { opacity: 1; }
+.big-dot[data-expr="sad"] .expr-sad { opacity: 1; }
 .glasses { opacity: 0; transition: opacity 0.2s ease; }
 .big-dot[data-glasses="round"] .glasses-round { opacity: 1; }
 .big-dot[data-glasses="square"] .glasses-square { opacity: 1; }
