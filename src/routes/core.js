@@ -396,7 +396,7 @@ router.delete('/adhoc/:id', auth.requireAuth, auth.requireWriteAccess, (req, res
 
 router.get('/accounts', auth.requireAuth, (req, res) => {
   const rows = getDb()
-    .prepare('SELECT id, name, mask, type, current_balance, available_balance, updated_at FROM accounts WHERE user_id = ? ORDER BY id')
+    .prepare('SELECT id, name, mask, type, subtype, current_balance, available_balance, updated_at FROM accounts WHERE user_id = ? ORDER BY id')
     .all(req.user.id);
   res.json({ accounts: rows });
 });

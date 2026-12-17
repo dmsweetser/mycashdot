@@ -287,7 +287,7 @@ async function loadProjection() {
     dotDest = dotIdx;
     renderDot();
     if (data.source === 'manual' && !me.manualStartBalance && !data.rows.length) {
-      showToast('Set a starting balance under Accounts in the menu, or load the sample data to see MyCashDot in action.', 'ok');
+      showToast('Set a starting balance under Accounts in the menu to see MyCashDot in action.', 'ok');
     }
   } catch (err) {
     showToast(`Couldn't load your money: ${err.message}`, 'warn');
@@ -973,8 +973,6 @@ $('dotToday').addEventListener('click', () => {
   const t = projRows.findIndex((r) => r.date === todayISO());
   if (t >= 0) dotGo(t);
 });
-$('dotSeedBtn').addEventListener('click', () => $('seedBtn').click());
-
 document.addEventListener('keydown', (e) => {
   if (currentView !== 'home' || $('appView').classList.contains('hidden')) return;
   const tag = (e.target.tagName || '').toLowerCase();
@@ -1146,11 +1144,62 @@ $('optAdd').addEventListener('click', dotOptAdd);
 
 /* ------------------------------- bills ------------------------------- */
 
+/* Column sorting for the two money tables (bills here, one-time
+   entries below): click a header to sort by that column, click it
+   again to flip direction. The state is just { key, dir } per
+   table; the sorted column gets a quiet ▲/▼ after its name. Until
+   a header is clicked, each list keeps the order it has always
+   had — sorting is a view choice, never a data change. */
+function bindSortableHeaders(viewId, state, render) {
+  document.querySelectorAll(`#${viewId} thead th[data-sort]`).forEach((th) => {
+    th.dataset.label = th.textContent;
+    th.addEventListener('click', () => {
+      const key = th.dataset.sort;
+      if (state.key === key) state.dir *= -1;
+      else { state.key = key; state.dir = 1; }
+      paintSortHeaders(viewId, state);
+      render();
+    });
+  });
+}
+
+function paintSortHeaders(viewId, state) {
+  document.querySelectorAll(`#${viewId} thead th[data-sort]`).forEach((th) => {
+    const active = state.key === th.dataset.sort;
+    th.classList.toggle('sorted', active);
+    th.textContent = th.dataset.label + (active ? (state.dir === 1 ? ' ▲' : ' ▼') : '');
+    if (active) th.setAttribute('aria-sort', state.dir === 1 ? 'ascending' : 'descending');
+    else th.removeAttribute('aria-sort');
+  });
+}
+
+let billsCache = [];
+const billSort = { key: null, dir: 1 };
+// "How often" sorts by how soon it repeats, not alphabetically.
+const FREQ_ORDER = { once: 0, weekly: 1, biweekly: 2, monthly: 3, quarterly: 4, annual: 5 };
+const BILL_COMPARE = {
+  name: (a, b) => a.name.localeCompare(b.name),
+  kind: (a, b) => a.kind.localeCompare(b.kind),
+  amount: (a, b) => a.amount - b.amount,
+  frequency: (a, b) => (FREQ_ORDER[a.frequency] ?? 99) - (FREQ_ORDER[b.frequency] ?? 99),
+  anchor_date: (a, b) => (a.anchor_date < b.anchor_date ? -1 : a.anchor_date > b.anchor_date ? 1 : 0),
+};
+
 async function loadBills() {
   const { bills } = await api('/api/bills');
   billsById = new Map(bills.map((b) => [b.id, b]));
+  billsCache = bills;
+  renderBills();
+}
+
+function renderBills() {
   const body = $('billsBody');
   body.innerHTML = '';
+  const bills = [...billsCache];
+  if (billSort.key && BILL_COMPARE[billSort.key]) {
+    const cmp = BILL_COMPARE[billSort.key];
+    bills.sort((a, b) => billSort.dir * (cmp(a, b) || a.name.localeCompare(b.name) || a.id - b.id));
+  }
   for (const b of bills) {
     const tr = document.createElement('tr');
     const cells = [
@@ -1191,6 +1240,7 @@ async function loadBills() {
     body.appendChild(tr);
   }
 }
+bindSortableHeaders('viewBills', billSort, renderBills);
 
 function fillBillForm(b) {
   editingBillId = b.id;
@@ -1239,12 +1289,36 @@ $('billForm').addEventListener('submit', async (e) => {
 
 /* ------------------------------- ad-hoc ------------------------------- */
 
+let adhocCache = [];
+const adhocSort = { key: null, dir: 1 };
+const ADHOC_COMPARE = {
+  date: (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0),
+  description: (a, b) => a.description.localeCompare(b.description),
+  amount: (a, b) => a.amount - b.amount,
+};
+
 async function loadAdhoc() {
   const { adhoc } = await api('/api/adhoc');
   adhocById = new Map(adhoc.map((a) => [a.id, a]));
+  adhocCache = adhoc;
+  renderAdhoc();
+}
+
+function renderAdhoc() {
   const body = $('adhocBody');
   body.innerHTML = '';
-  const recent = [...adhoc].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 25);
+  // Unsorted, the list is what it has always been: the 25 most
+  // recent entries. Sorted, the chosen column orders the whole
+  // list first, then the same 25-row window applies.
+  let recent;
+  if (adhocSort.key && ADHOC_COMPARE[adhocSort.key]) {
+    const cmp = ADHOC_COMPARE[adhocSort.key];
+    recent = [...adhocCache]
+      .sort((a, b) => adhocSort.dir * (cmp(a, b) || a.id - b.id))
+      .slice(0, 25);
+  } else {
+    recent = [...adhocCache].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 25);
+  }
   for (const a of recent) {
     const tr = document.createElement('tr');
     const d = document.createElement('td'); d.textContent = prettyDate(a.date);
@@ -1268,6 +1342,7 @@ async function loadAdhoc() {
     body.appendChild(tr);
   }
 }
+bindSortableHeaders('viewAdhoc', adhocSort, renderAdhoc);
 
 $('adhocForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -1315,7 +1390,7 @@ async function loadAccounts() {
   for (const a of accounts) {
     const tr = document.createElement('tr');
     const name = document.createElement('td'); name.textContent = `${a.name || 'Account'}${a.mask ? ` ••${a.mask}` : ''}`;
-    const type = document.createElement('td'); type.textContent = a.type || '';
+    const type = document.createElement('td'); type.textContent = accountTypeLabel(a);
     const av = document.createElement('td'); av.className = 'num'; av.textContent = money(a.available_balance);
     const cu = document.createElement('td'); cu.className = 'num'; cu.textContent = money(a.current_balance);
     tr.append(name, type, av, cu);
@@ -1325,6 +1400,27 @@ async function loadAccounts() {
     $('manualBalance').value = me.manualStartBalance;
   }
   if (me.manualStartDate) $('manualDate').value = me.manualStartDate;
+}
+
+/* Plain words for the account type column: Plaid calls an ordinary
+   bank account "depository", which means nothing to most people.
+   Prefer the subtype when the bank told us ("Checking", "Savings"),
+   and fall back to words anyone knows. */
+function accountTypeLabel(a) {
+  const sub = (a.subtype || '').toLowerCase();
+  if (sub) {
+    const special = { cd: 'CD', ira: 'IRA', hsa: 'HSA', '401k': '401(k)' };
+    if (special[sub]) return special[sub];
+    return sub.charAt(0).toUpperCase() + sub.slice(1);
+  }
+  switch ((a.type || '').toLowerCase()) {
+    case 'depository': return 'Bank account';
+    case 'credit': return 'Credit card';
+    case 'loan': return 'Loan';
+    case 'investment':
+    case 'brokerage': return 'Investment';
+    default: return 'Account';
+  }
 }
 
 $('connectBtn').addEventListener('click', async () => {
@@ -1483,28 +1579,24 @@ $('portalBtn').addEventListener('click', async () => {
 
 /* ------------------------------- misc ------------------------------- */
 
-$('seedBtn').addEventListener('click', async () => {
-  try {
-    const data = await api('/api/demo/seed', { method: 'POST' });
-    if (data.seeded) {
-      const meData = await api('/api/me');
-      me = meData.user;
-      await Promise.all([loadProjection(), loadBills(), loadAdhoc(), loadAccounts()]);
-      playDotIntro();
-      showToast('Sample data loaded — a paycheck, eight bills, and a few one-time extras. Change or delete any of them.', 'ok');
-    } else {
-      showToast('Sample data only loads into an empty account — you already have bills.', 'warn');
-    }
-  } catch (err) { alert(err.message); }
+/* Deleting an account is a deliberate two-step: the Settings
+   button only opens the confirmation card, which spells out that
+   it can't be undone; the red button on the card is the one that
+   deletes. One click in Settings can never delete anything. */
+$('deleteAccountBtn').addEventListener('click', () => {
+  $('deleteError').textContent = '';
+  $('deleteModal').classList.remove('hidden');
 });
-
-$('deleteAccountBtn').addEventListener('click', async () => {
-  if (!confirm('Permanently delete your account and ALL of its data? This cannot be undone.')) return;
-  if (!confirm('Are you sure? Your bank will be disconnected and any subscription canceled.')) return;
+$('deleteCancelBtn').addEventListener('click', () => {
+  $('deleteModal').classList.add('hidden');
+});
+$('deleteConfirmBtn').addEventListener('click', async () => {
   try {
     await api('/api/account', { method: 'DELETE' });
     location.href = '/';
-  } catch (err) { alert(err.message); }
+  } catch (err) {
+    $('deleteError').textContent = err.message;
+  }
 });
 
 /* ------------------------------- boot ------------------------------- */

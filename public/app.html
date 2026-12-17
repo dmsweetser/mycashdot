@@ -115,7 +115,7 @@
         </div>
         <div class="dot-empty hidden" id="dotEmpty">
           <p>Your road ahead will appear here.</p>
-          <p><button class="btn small" type="button" id="dotSeedBtn">Load sample data</button></p>
+          <p>Open the menu and add your first bill or one-time entry — or set a starting balance under Accounts — and your road will appear.</p>
         </div>
         <!-- The two headline numbers stand straight over and under
              the dot: current cash above it, the next low below it —
@@ -215,7 +215,7 @@
       <h2>Bills &amp; income</h2>
       <p class="muted">Every bill starts on its first date and repeats from there. Nothing ever shows up before that first date.</p>
       <table>
-        <thead><tr><th>Name</th><th>Type</th><th class="num">Amount</th><th>How often</th><th>First date</th><th></th></tr></thead>
+        <thead><tr><th class="sortable" data-sort="name">Name</th><th class="sortable" data-sort="kind">Type</th><th class="num sortable" data-sort="amount">Amount</th><th class="sortable" data-sort="frequency">How often</th><th class="sortable" data-sort="anchor_date">First date</th><th></th></tr></thead>
         <tbody id="billsBody"></tbody>
       </table>
       <h3 id="billFormTitle">Add a bill or income</h3>
@@ -251,7 +251,7 @@
         <div><button class="btn small" type="submit">Add entry</button></div>
       </form>
       <table>
-        <thead><tr><th>Date</th><th>Description</th><th class="num">Amount</th><th></th></tr></thead>
+        <thead><tr><th class="sortable" data-sort="date">Date</th><th class="sortable" data-sort="description">Description</th><th class="num sortable" data-sort="amount">Amount</th><th></th></tr></thead>
         <tbody id="adhocBody"></tbody>
       </table>
     </div>
@@ -291,13 +291,6 @@
           <button class="btn small" type="submit">Save</button>
           <span class="muted hidden" id="thresholdSaved">Saved ✓</span>
         </form>
-      </div>
-      <div class="settings-group">
-        <h2>Sample data</h2>
-        <div class="settings-row">
-          <button class="btn secondary small" id="seedBtn" type="button">Load sample data</button>
-          <span class="muted">Fills an empty account with a clearly labeled sample budget so you can see the timeline work.</span>
-        </div>
       </div>
       <div class="settings-group">
         <h2>Delete your account</h2>
@@ -362,6 +355,21 @@
       <button class="btn secondary" id="occCancel" type="button">Cancel</button>
     </div>
     <p class="error-text" id="occError"></p>
+  </div>
+</div>
+
+<!-- Delete your account: a deliberate two-step. The Settings button
+     only opens this card; the deletion happens only on the red
+     button here, after the consequences are spelled out. -->
+<div class="modal hidden" id="deleteModal">
+  <div class="modal-card">
+    <h3>Delete your account?</h3>
+    <p class="muted">This can't be undone. Your bank will be disconnected, any subscription will be canceled, and all of your bills, one-time entries, and account data will be permanently deleted.</p>
+    <div class="modal-actions">
+      <button class="btn danger" id="deleteConfirmBtn" type="button">Yes, delete my account</button>
+      <button class="btn secondary" id="deleteCancelBtn" type="button">Keep my account</button>
+    </div>
+    <p class="error-text" id="deleteError"></p>
   </div>
 </div>
 

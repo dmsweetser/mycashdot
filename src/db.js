@@ -47,6 +47,13 @@ function migrate(db) {
   if (!userCols.includes('is_guest')) {
     db.exec('ALTER TABLE users ADD COLUMN is_guest INTEGER NOT NULL DEFAULT 0');
   }
+  // Account subtype (Dec 2026): Plaid's subtype ('checking',
+  // 'savings') is the plain-words label for an account; the raw type
+  // ('depository') is bank jargon no user should have to read.
+  const accountCols = db.pragma('table_info(accounts)').map((c) => c.name);
+  if (accountCols.length && !accountCols.includes('subtype')) {
+    db.exec('ALTER TABLE accounts ADD COLUMN subtype TEXT');
+  }
   // Passwordless sign-in (Dec 2026): passwords are gone, so
   // users.password_hash must become nullable. SQLite cannot relax a
   // NOT NULL constraint in place, so a legacy table (password_hash
@@ -158,6 +165,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   name TEXT,
   mask TEXT,                        -- last digits only; full numbers are never stored
   type TEXT,
+  subtype TEXT,                     -- Plaid subtype ('checking', 'savings', …) — the plain-words label the Accounts list shows
   current_balance REAL,
   available_balance REAL,
   updated_at TEXT

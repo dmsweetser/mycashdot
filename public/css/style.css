@@ -118,14 +118,25 @@ main footer.col { padding-left: var(--gutter); padding-right: var(--gutter); }
 .panel h2 { margin: 0 0 12px; font-size: 1.05rem; }
 .panel h3 { margin: 16px 0 8px; font-size: 0.95rem; }
 
-/* The full timeline spans the whole screen width: the panel loses
-   its card edges and side padding, and the tools and day detail
-   below the canvas get the padding instead. */
-#viewTimeline { border-left: none; border-right: none; border-radius: 0; padding-left: 0; padding-right: 0; }
+/* The full timeline gets the Home treatment: no card edges at all,
+   and the view fills the whole screen — a flex column one viewport
+   tall (minus the header, like .home-frame), with the canvas
+   flexing to fill the space and the tools and day detail sitting
+   in a quiet strip under it, each set apart by a hairline. The
+   tools and day detail get the gutter padding instead of the panel. */
+#viewTimeline {
+  border: none; border-radius: 0; padding: 0; margin-bottom: 0;
+  display: flex; flex-direction: column;
+  min-height: calc(100vh - var(--appbar-h, 56px));
+  min-height: calc(100dvh - var(--appbar-h, 56px));
+  margin-top: -22px; /* cancel main's top padding, flush under the header */
+}
 #viewTimeline .timeline-tools, #viewTimeline .day-detail { padding-left: var(--gutter); padding-right: var(--gutter); }
+#viewTimeline .timeline-tools { border-top: 1px solid #eef2f7; padding-top: 10px; padding-bottom: 2px; margin-top: 0; }
+#viewTimeline .day-detail { padding-bottom: 18px; }
 
 #timeline {
-  width: 100%; height: 300px; display: block; border-radius: 8px;
+  width: 100%; flex: 1 1 auto; min-height: 280px; display: block; border-radius: 0;
   background: linear-gradient(#fbfdff, #eef4fb);
   cursor: grab; touch-action: none;
 }
@@ -133,10 +144,11 @@ main footer.col { padding-left: var(--gutter); padding-right: var(--gutter); }
 
 /* Narrow / portrait viewports: the timeline turns VERTICAL (past at
    the top, future at the bottom — see orientationForViewport in
-   public/js/timeline.js; keep this breakpoint in sync with it) and
-   gets a tall stage so a useful stretch of days fits on a phone. */
+   public/js/timeline.js; keep this breakpoint in sync with it). The
+   canvas height comes from the flex column now; it just keeps a
+   taller floor on a phone so a useful stretch of days fits. */
 @media (max-width: 768px), (max-width: 1024px) and (orientation: portrait) {
-  #timeline { height: 60vh; min-height: 360px; }
+  #timeline { min-height: 340px; }
   .day-detail { gap: 14px; }
 }
 
@@ -161,6 +173,12 @@ main footer.col { padding-left: var(--gutter); padding-right: var(--gutter); }
 table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #eef2f7; }
 th { color: var(--muted); font-weight: 600; }
+/* Sortable column headers (Bills & income, One-time entries): the
+   pointer is the affordance, and the sorted column picks up the
+   ink color plus a quiet ▲/▼ that app.js appends to its label. */
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { color: var(--ink); }
+th.sortable.sorted { color: var(--ink); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .pos { color: var(--good); }
 .neg { color: var(--bad); }
@@ -292,7 +310,7 @@ input, select {
 }
 .verse-block blockquote {
   margin: 0; font-style: italic; color: var(--muted);
-  font-size: 14.5px; line-height: 1.65;
+  font-size: 14.5px; line-height: 1.65; font-weight: 600;
 }
 .verse-block figcaption {
   margin-top: 8px; font-size: 12.5px; font-weight: 700;

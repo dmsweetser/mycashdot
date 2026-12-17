@@ -280,7 +280,7 @@ class CashTimeline {
       ctx.fillStyle = '#64748b';
       ctx.font = '14px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('Nothing here yet — add some bills or load the sample data.', w / 2, h / 2);
+      ctx.fillText('Nothing here yet — add some bills to get started.', w / 2, h / 2);
       return;
     }
     this._fitScale();

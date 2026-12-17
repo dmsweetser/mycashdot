@@ -93,19 +93,19 @@ const MOCK_TRANSACTIONS = [
 function upsertAccounts(db, userId, itemRowId, plaidAccounts) {
   const find = db.prepare('SELECT id FROM accounts WHERE user_id = ? AND plaid_account_id = ?');
   const update = db.prepare(
-    `UPDATE accounts SET name = ?, mask = ?, type = ?, current_balance = ?, available_balance = ?,
+    `UPDATE accounts SET name = ?, mask = ?, type = ?, subtype = ?, current_balance = ?, available_balance = ?,
      updated_at = datetime('now') WHERE id = ?`
   );
   for (const acct of plaidAccounts) {
     const existing = find.get(userId, acct.account_id);
     const balances = acct.balances || {};
     if (existing) {
-      update.run(acct.name, acct.mask, acct.type, balances.current ?? null, balances.available ?? null, existing.id);
+      update.run(acct.name, acct.mask, acct.type, acct.subtype || null, balances.current ?? null, balances.available ?? null, existing.id);
     } else {
       db.prepare(
-        `INSERT INTO accounts (user_id, plaid_item_id, plaid_account_id, name, mask, type, current_balance, available_balance, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
-      ).run(userId, itemRowId, acct.account_id, acct.name, acct.mask, acct.type, balances.current ?? null, balances.available ?? null);
+        `INSERT INTO accounts (user_id, plaid_item_id, plaid_account_id, name, mask, type, subtype, current_balance, available_balance, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+      ).run(userId, itemRowId, acct.account_id, acct.name, acct.mask, acct.type, acct.subtype || null, balances.current ?? null, balances.available ?? null);
     }
   }
 }
@@ -154,6 +154,7 @@ router.post('/mock-connect', requireMockMode, auth.requireWriteAccess, (req, res
         name: 'Mock Checking',
         mask: '1234',
         type: 'depository',
+        subtype: 'checking',
         balances: { current: 2847.16, available: 2790.42 },
       },
     ]);
