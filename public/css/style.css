@@ -291,6 +291,7 @@ body.household-shared .owner-only-group { display: none; }
 body.household-readonly #billForm,
 body.household-readonly #billFormTitle,
 body.household-readonly #billFormHelp,
+body.household-readonly .edit-hint,
 body.household-readonly #adhocForm,
 body.household-readonly #manualForm,
 body.household-readonly #manualHeading,
