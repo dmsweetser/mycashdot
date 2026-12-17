@@ -669,7 +669,7 @@ let dotGlide = false; // a dotGo glide is animating — it owns the roll meanwhi
 let dotGlideK = 0; // the running glide's eased progress, for the roll lerp
 let dotGlideRollFrom = 0; // the roll the running glide started from
 let dotGlideRollTo = 0; // the roll the running glide is headed to
-const PX_PER_DAY = 240; // stage pixels per day — the dot-drag and the canvas share this (40 → 60 in round 26, quadrupled to 240 in round 27: Daniel asked for much more air between days)
+const PX_PER_DAY = 120; // stage pixels per day — the dot-drag and the canvas share this (40 → 60 in round 26; round 27 first quadrupled it to 240, then Daniel halved the jump: 120, double the old 60)
 const ROAD_TOP_PAD = 56; // the road's highest balance rides this far below the stage's top edge
 const ROAD_BOT_PAD = 56; // and its floor (0, or the lowest dip) rides this far above the bottom edge
 let dotAnim = null;
@@ -795,7 +795,13 @@ function dotScale() {
   }
   // A nearly flat road still gets a readable span.
   if (hi - lo < 100) hi = lo + 100;
-  return { lo, hi, todayBal: rows[ti] ? rows[ti].balance : 0 };
+  // Daniel's refinement (round 27): not flush. A 5%-of-the-range
+  // buffer at both ends — 0 floats a little above the stage's
+  // bottom edge, and the road's highest point sits a little below
+  // its top — so the road lives inside the view with air around
+  // it, never painted edge to edge.
+  const pad = (hi - lo) * 0.05;
+  return { lo: lo - pad, hi: hi + pad, todayBal: rows[ti] ? rows[ti].balance : 0 };
 }
 
 /** The stage y (px from the top) where a balance sits under the

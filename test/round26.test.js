@@ -35,9 +35,10 @@ after(() => server.close());
 
 test('round26: the road runs at 60 px per day, and the roll reads the same constant', async () => {
   const js = await (await fetch(`${base}/js/app.js`)).text();
-  // Round 27 quadrupled the spacing to 240 at Daniel's ask; the
+  // Round 27 took the spacing to 120 at Daniel's ask (he first
+  // asked x4, then halved it to x2); the
   // pin moved with it. The roll still reads the same constant.
-  assert.ok(js.includes('const PX_PER_DAY = 240;'), 'day spacing is 240 px/day (60 in round 26, quadrupled in round 27)');
+  assert.ok(js.includes('const PX_PER_DAY = 120;'), 'day spacing is 120 px/day (60 in round 26, doubled in round 27)');
   assert.ok(!js.includes('const PX_PER_DAY = 40;'), 'the old 40 px/day spacing is gone');
   assert.ok(js.includes('(pos - dotRollZero) * PX_PER_DAY * 180'), 'rollFor still derives from PX_PER_DAY');
 });

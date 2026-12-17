@@ -761,6 +761,12 @@ body.household-readonly #optAdd { display: none !important; }
   pointer-events: none; transition: opacity 0.25s ease;
 }
 .dot-stage.panel-open .dot-hint, .dot-stage.panel-open .dot-note { opacity: 0; }
+/* When the dot rides high, the top figure flips BELOW the dot
+   (round 27) — right where this note sits. The note steps further
+   down, under the flipped figure, instead of covering it (found
+   by the round-27 persona audit: the note landed on the cash
+   figure on the demo road's first screen). */
+.dot-stage.dot-high .dot-note { top: calc(var(--dot-y, 50%) + 198px); }
 .dot-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* The headline numbers stand straight over and under the dot:
    plain centered stacks — a small, quiet uppercase label and a
@@ -852,7 +858,8 @@ body.household-readonly #optAdd { display: none !important; }
      the standard gutter on both sides. (The verse is the frame's
      bottom bar now, so no bottom margin — the frame's height
      already accounts for it.) */
-  .dot-note { top: calc(50% + 128px); }
+  .dot-note { top: calc(var(--dot-y, 50%) + 118px); }
+  .dot-stage.dot-high .dot-note { top: calc(var(--dot-y, 50%) + 190px); }
   /* On a phone the verse bar carries just the last two sentences —
      the secret of facing plenty and hunger, and the promise on its
      own line — set a little smaller, so the framed first screen
