@@ -683,6 +683,28 @@ function applyGlasses() {
   if (dot) dot.dataset.glasses = glassesStyle;
   const sel = $('glassesSelect');
   if (sel) sel.value = glassesStyle;
+  setFaviconForGlasses();
+}
+
+const FAVICON_GLASSES = ['round', 'square', 'sun', 'star', 'heart', 'aviator', 'readers'];
+
+/** The browser tab wears the same glasses as the dot (Daniel,
+ *  round 27): point the SVG tab icon at the pre-drawn variant for
+ *  the saved style. Runs wherever applyGlasses runs — on load and
+ *  the moment glasses change in Settings — so no reload is needed.
+ *  Signed-out (and anyone whose style is "none") keeps the plain
+ *  /favicon.svg the page shipped with. The .ico link stays the
+ *  plain face: browsers that take the SVG (all modern ones) get
+ *  the styled icon; the .ico is only the no-SVG fallback. The PWA
+ *  and apple-touch icons stay the plain face too — an installed
+ *  app's icon can't follow a per-user setting. */
+function setFaviconForGlasses() {
+  const link = document.querySelector('link#faviconSvg');
+  if (!link) return;
+  const want = FAVICON_GLASSES.includes(glassesStyle)
+    ? `/favicon-glasses-${glassesStyle}.svg`
+    : '/favicon.svg';
+  if (link.getAttribute('href') !== want) link.setAttribute('href', want);
 }
 let currentView = 'home';
 const VIEW_IDS = {

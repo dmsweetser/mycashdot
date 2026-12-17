@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- The bold favicon face (see favicon.svg) wearing the
+       "star" glasses from Settings. app.js points the tab's
+       icon at the file matching the signed-in user's saved
+       glasses style; strokes are drawn thicker than the in-app
+       art so the shape survives 16px. -->
+  <defs>
+    <radialGradient id="dotGrad" cx="38%" cy="32%" r="80%">
+      <stop offset="0%" stop-color="#dcecfc"/>
+      <stop offset="55%" stop-color="#a9cdf5"/>
+      <stop offset="100%" stop-color="#7fb0ec"/>
+    </radialGradient>
+    <radialGradient id="sheen" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle fill="url(#dotGrad)" cx="50" cy="50" r="49"/>
+  <circle fill="url(#sheen)" cx="30" cy="21" r="15"/>
+  <circle fill="#3f3659" cx="35" cy="44" r="8"/>
+  <circle fill="#3f3659" cx="65" cy="44" r="8"/>
+  <path fill="none" stroke="#3f3659" stroke-width="6.5" stroke-linecap="round" d="M33 60 Q50 74 67 60"/>
+  <g>
+    <path transform="translate(35 44) scale(1.25) translate(-38 -44)" fill="#f6b73c" stroke="#3d4657" stroke-width="3" stroke-linejoin="round" d="M38 33.5 L40.8 41.1 L48.9 41.5 L42.6 46.5 L44.8 54.3 L38 49.8 L31.2 54.3 L33.4 46.5 L27.1 41.5 L35.2 41.1 Z"/>
+    <path transform="translate(65 44) scale(1.25) translate(-62 -44)" fill="#f6b73c" stroke="#3d4657" stroke-width="3" stroke-linejoin="round" d="M62 33.5 L64.8 41.1 L72.9 41.5 L66.6 46.5 L68.8 54.3 L62 49.8 L55.2 54.3 L57.4 46.5 L51.1 41.5 L59.2 41.1 Z"/>
+    <path fill="none" stroke="#3d4657" stroke-width="5" stroke-linecap="round" d="M22 38 L5 35"/>
+    <path fill="none" stroke="#3d4657" stroke-width="5" stroke-linecap="round" d="M78 38 L95 35"/>
+  </g>
+</svg>

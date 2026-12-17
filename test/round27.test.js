@@ -81,7 +81,30 @@ test('round27: dropdowns draw their own arrow, inset from the border', async () 
   assert.ok(/select \{[^}]*margin-right: 10px/.test(css), 'round-26 room after the box kept');
 });
 
-test('round27: the shell cache moved to v20', async () => {
+test('round27: the shell cache moved (v20 for the fixes, v21 for the favicon)', async () => {
   const sw = await (await fetch(`${base}/sw.js`)).text();
-  assert.ok(sw.includes("const SHELL_VERSION = 'v20';"), 'service worker shell bumped');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v21';"), 'service worker shell bumped');
+});
+
+test('round27: the tab icon wears the user\'s glasses', async () => {
+  // One pre-drawn favicon per glasses style, each carrying its
+  // style's colour, on the bold favicon face.
+  const marks = {
+    round: '#3d4657', square: '#3d4657', sun: '#2e3644',
+    star: '#f6b73c', heart: '#f28bb4', aviator: '#3d4657', readers: '#3d4657',
+  };
+  for (const [style, mark] of Object.entries(marks)) {
+    const res = await fetch(`${base}/favicon-glasses-${style}.svg`);
+    assert.equal(res.status, 200, `${style} favicon is served`);
+    const svg = await res.text();
+    assert.ok(svg.includes(mark), `${style} favicon carries its style colour`);
+    assert.ok(svg.includes('viewBox="0 0 100 100"'), `${style} favicon is the tab art`);
+  }
+  const html = await (await fetch(`${base}/app`)).text();
+  assert.ok(html.includes('id="faviconSvg"'), 'the SVG icon link is addressable');
+  const js = await (await fetch(`${base}/js/app.js`)).text();
+  assert.ok(js.includes('function setFaviconForGlasses('), 'the swap function exists');
+  assert.ok(js.includes('favicon-glasses-${glassesStyle}.svg'), 'the swap builds the per-style URL');
+  const apply = js.slice(js.indexOf('function applyGlasses()'), js.indexOf('const FAVICON_GLASSES'));
+  assert.ok(apply.includes('setFaviconForGlasses()'), 'applyGlasses swaps the tab icon too');
 });
