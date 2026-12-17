@@ -136,10 +136,10 @@ async function runPushAlertCheck({ today = engine.todayISO(), sendPush = sendPus
 
   for (const { id: ownerId } of owners) {
     const selfPaid = db
-      .prepare("SELECT * FROM bills WHERE user_id = ? AND active = 1 AND pay_self = 1 AND kind = 'bill'")
+      .prepare("SELECT * FROM bills WHERE user_id = ? AND pay_self = 1 AND kind = 'bill'")
       .all(ownerId);
     if (!selfPaid.length) continue;
-    const allBills = db.prepare('SELECT * FROM bills WHERE user_id = ? AND active = 1').all(ownerId);
+    const allBills = db.prepare('SELECT * FROM bills WHERE user_id = ?').all(ownerId);
     const paydays = engine.paydayDates(allBills, engine.addDays(today, -800), engine.addDays(today, 800));
     const overrides = new Map(
       db.prepare('SELECT bill_id, date, skipped FROM bill_overrides WHERE user_id = ?')

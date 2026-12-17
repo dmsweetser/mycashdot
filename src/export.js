@@ -13,7 +13,8 @@
  *                    and balance-today formulas reading the Daily Flow.
  *   Bills            one row per bill/income: name, in or out, amount,
  *                    how often (words), first date, end date, category,
- *                    on/off, and the frequency key the formulas read.
+ *                    and the frequency key the formulas read. (No on/off
+ *                    column: a bill that exists counts — round 34.)
  *   One-time entries the ad-hoc rows: date, description, signed amount.
  *   One-time changes only when the household has "just this once"
  *                    changes: each change's new amount (blank = the
@@ -157,12 +158,11 @@ async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
     { width: 13 }, // F first date
     { width: 13 }, // G end date
     { width: 18 }, // H category
-    { width: 8 },  // I on
-    { width: 11 }, // J frequency key
-    { width: 13 }, // K lands on
-    { width: 15 }, // L who pays
+    { width: 11 }, // I frequency key
+    { width: 13 }, // J lands on
+    { width: 15 }, // K who pays
   ];
-  const bHead = bs.addRow(['ID', 'Bill', 'In or out', 'Amount', 'How often', 'First date', 'End date', 'Category', 'On', 'Key', 'Lands on', 'Who pays']);
+  const bHead = bs.addRow(['ID', 'Bill', 'In or out', 'Amount', 'How often', 'First date', 'End date', 'Category', 'Key', 'Lands on', 'Who pays']);
   styleHeader(bHead);
   for (const b of bills) {
     const r = bs.addRow([
@@ -174,7 +174,6 @@ async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
       noonDate(b.anchor_date),
       b.end_date ? noonDate(b.end_date) : null,
       b.category || null,
-      b.active === 0 || b.active === false ? 'No' : 'Yes',
       b.frequency,
       b.payday_timing ? 'Payday' : 'Its own date',
       b.pay_self ? 'You pay it' : 'Comes out on its own',
@@ -204,8 +203,8 @@ async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
   let nc = 1;
   if (overrides.length) {
     const cs = wb.addWorksheet('One-time changes');
-    cs.columns = [{ width: 10 }, { width: 30 }, { width: 13 }, { width: 14 }, { width: 10 }, { width: 14 }, { width: 9 }];
-    const cHead = cs.addRow(['Bill ID', 'Bill', 'Date', 'New amount', 'In or out', 'Usual amount', 'Bill on']);
+    cs.columns = [{ width: 10 }, { width: 30 }, { width: 13 }, { width: 14 }, { width: 10 }, { width: 14 }];
+    const cHead = cs.addRow(['Bill ID', 'Bill', 'Date', 'New amount', 'In or out', 'Usual amount']);
     styleHeader(cHead);
     const sorted = [...overrides].sort((x, y) => (x.date < y.date ? -1 : 1));
     sorted.forEach((o, i) => {
@@ -217,13 +216,12 @@ async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
         o.skipped === 1 || o.skipped === true ? null : o.amount,
         { formula: `IFERROR(INDEX(Bills!$C:$C,MATCH($A${rn},Bills!$A:$A,0)),"")` },
         { formula: `IFERROR(INDEX(Bills!$D:$D,MATCH($A${rn},Bills!$A:$A,0)),0)` },
-        { formula: `IFERROR(INDEX(Bills!$I:$I,MATCH($A${rn},Bills!$A:$A,0)),"No")` },
       ]);
       r.getCell(3).numFmt = DATE_FMT;
       r.getCell(4).numFmt = MONEY_FMT;
       r.getCell(6).numFmt = MONEY_FMT;
     });
-    cs.getCell(`A${sorted.length + 3}`).value = 'A blank "New amount" means that one day is skipped. "In or out", "Usual amount" and "Bill on" are formulas that look the bill up on the Bills tab — edit the bill there and these follow.';
+    cs.getCell(`A${sorted.length + 3}`).value = 'A blank "New amount" means that one day is skipped. "In or out" and "Usual amount" are formulas that look the bill up on the Bills tab — edit the bill there and these follow.';
     cs.views = [{ state: 'frozen', ySplit: 1 }];
     nc = sorted.length + 1;
   }
@@ -243,16 +241,16 @@ async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
     `DAY($A${r})=IF(DAY(Bills!$F$2:$F$${nb})>DAY(EOMONTH($A${r},0)),DAY(EOMONTH($A${r},0)),DAY(Bills!$F$2:$F$${nb}))`;
   const monthDist = (r) =>
     `(YEAR($A${r})-YEAR(Bills!$F$2:$F$${nb}))*12+MONTH($A${r})-MONTH(Bills!$F$2:$F$${nb})`;
-  const occurrence = (r) => `((Bills!$J$2:$J$${nb}="once")*($A${r}=Bills!$F$2:$F$${nb})` +
-    `+(Bills!$J$2:$J$${nb}="weekly")*(MOD($A${r}-Bills!$F$2:$F$${nb},7)=0)` +
-    `+(Bills!$J$2:$J$${nb}="biweekly")*(MOD($A${r}-Bills!$F$2:$F$${nb},14)=0)` +
-    `+(Bills!$J$2:$J$${nb}="monthly")*(${clampedDay(r)})` +
-    `+(Bills!$J$2:$J$${nb}="quarterly")*(MOD(${monthDist(r)},3)=0)*(${clampedDay(r)})` +
-    `+(Bills!$J$2:$J$${nb}="annual")*(MOD(${monthDist(r)},12)=0)*(${clampedDay(r)}))`;
+  const occurrence = (r) => `((Bills!$I$2:$I$${nb}="once")*($A${r}=Bills!$F$2:$F$${nb})` +
+    `+(Bills!$I$2:$I$${nb}="weekly")*(MOD($A${r}-Bills!$F$2:$F$${nb},7)=0)` +
+    `+(Bills!$I$2:$I$${nb}="biweekly")*(MOD($A${r}-Bills!$F$2:$F$${nb},14)=0)` +
+    `+(Bills!$I$2:$I$${nb}="monthly")*(${clampedDay(r)})` +
+    `+(Bills!$I$2:$I$${nb}="quarterly")*(MOD(${monthDist(r)},3)=0)*(${clampedDay(r)})` +
+    `+(Bills!$I$2:$I$${nb}="annual")*(MOD(${monthDist(r)},12)=0)*(${clampedDay(r)}))`;
   const seriesSum = (r, kind) => bills.length === 0 ? '0' :
-    `SUMPRODUCT((Bills!$C$2:$C$${nb}="${kind}")*(Bills!$I$2:$I$${nb}="Yes")*($A${r}>=Bills!$F$2:$F$${nb})*((Bills!$G$2:$G$${nb}="")+($A${r}<=Bills!$G$2:$G$${nb}))*${occurrence(r)}*Bills!$D$2:$D$${nb})`;
+    `SUMPRODUCT((Bills!$C$2:$C$${nb}="${kind}")*($A${r}>=Bills!$F$2:$F$${nb})*((Bills!$G$2:$G$${nb}="")+($A${r}<=Bills!$G$2:$G$${nb}))*${occurrence(r)}*Bills!$D$2:$D$${nb})`;
   const changeAdj = (r, kind) => overrides.length === 0 ? '0' :
-    `SUMPRODUCT(('One-time changes'!$C$2:$C$${nc}=$A${r})*('One-time changes'!$E$2:$E$${nc}="${kind}")*('One-time changes'!$G$2:$G$${nc}="Yes")*(IF('One-time changes'!$D$2:$D$${nc}="",0,'One-time changes'!$D$2:$D$${nc})-'One-time changes'!$F$2:$F$${nc}))`;
+    `SUMPRODUCT(('One-time changes'!$C$2:$C$${nc}=$A${r})*('One-time changes'!$E$2:$E$${nc}="${kind}")*(IF('One-time changes'!$D$2:$D$${nc}="",0,'One-time changes'!$D$2:$D$${nc})-'One-time changes'!$F$2:$F$${nc}))`;
 
   for (let i = 0; i < dayCount; i++) {
     const r = i + 2;

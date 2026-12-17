@@ -107,7 +107,7 @@ test('api: export downloads a working-sheet workbook for the owner', async () =>
   const bills = wb.getWorksheet('Bills');
   assert.equal(bills.getCell('B2').value, 'Paycheck');
   assert.equal(bills.getCell('C2').value, 'In');
-  assert.equal(bills.getCell('J2').value, 'biweekly');
+  assert.equal(bills.getCell('I2').value, 'biweekly');
   assert.equal(bills.getCell('B3').value, 'Rent');
 
   const changes = wb.getWorksheet('One-time changes');

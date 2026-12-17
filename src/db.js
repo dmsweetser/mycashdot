@@ -84,6 +84,17 @@ function migrate(db) {
     } catch { /* very old SQLite without DROP COLUMN: the dormant column harms nothing */ }
   }
   db.exec('DROP TABLE IF EXISTS reminder_sends');
+  // Round 34: the bill on/off state ("Counting this one") is gone —
+  // Daniel: "it's either there or not." A bill that exists counts;
+  // the way to stop one is to delete it. Drop the column so the
+  // state ceases to exist. (Production was checked before this
+  // shipped: 0 bills were switched off, so nothing starts counting
+  // that wasn't already.)
+  if (billCols.length && billCols.includes('active')) {
+    try {
+      db.exec('ALTER TABLE bills DROP COLUMN active');
+    } catch { /* very old SQLite without DROP COLUMN: the dormant column harms nothing */ }
+  }
   // Passwordless sign-in (Dec 2026): passwords are gone, so
   // users.password_hash must become nullable. SQLite cannot relax a
   // NOT NULL constraint in place, so a legacy table (password_hash
@@ -223,7 +234,6 @@ CREATE TABLE IF NOT EXISTS bills (
   anchor_date TEXT NOT NULL,        -- series start; occurrences generate FORWARD from here
   end_date TEXT,
   category TEXT,
-  active INTEGER NOT NULL DEFAULT 1,
   -- Round 22: when the bill lands and who pays it.
   payday_timing INTEGER NOT NULL DEFAULT 0,  -- 1 = land on the closest payday instead of its own date
   pay_self INTEGER NOT NULL DEFAULT 0        -- 1 = "I pay it myself" (0 = it comes out on its own)

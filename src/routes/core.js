@@ -296,7 +296,6 @@ function validateBill(body) {
     anchor_date: body.anchor_date,
     end_date: body.end_date || null,
     category: typeof body.category === 'string' ? body.category.trim() || null : null,
-    active: body.active === undefined ? 1 : body.active ? 1 : 0,
     // Round 22: land on the closest payday, and pay-it-myself
     // (the app alerts visually — the dot's wow face — never by email).
     payday_timing: body.payday_timing ? 1 : 0,
@@ -323,10 +322,10 @@ router.post('/bills', auth.requireAuth, household.resolveHousehold, household.re
   const b = v.bill;
   const info = getDb()
     .prepare(
-      `INSERT INTO bills (user_id, name, amount, kind, frequency, anchor_date, end_date, category, active, payday_timing, pay_self)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO bills (user_id, name, amount, kind, frequency, anchor_date, end_date, category, payday_timing, pay_self)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(req.household.ownerId, b.name, b.amount, b.kind, b.frequency, b.anchor_date, b.end_date, b.category, b.active, b.payday_timing, b.pay_self);
+    .run(req.household.ownerId, b.name, b.amount, b.kind, b.frequency, b.anchor_date, b.end_date, b.category, b.payday_timing, b.pay_self);
   res.status(201).json({ bill: getDb().prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?').get(info.lastInsertRowid, req.household.ownerId) });
 });
 
@@ -337,10 +336,10 @@ router.put('/bills/:id', auth.requireAuth, household.resolveHousehold, household
   const info = getDb()
     .prepare(
       `UPDATE bills SET name = ?, amount = ?, kind = ?, frequency = ?, anchor_date = ?,
-       end_date = ?, category = ?, active = ?, payday_timing = ?, pay_self = ?
+       end_date = ?, category = ?, payday_timing = ?, pay_self = ?
        WHERE id = ? AND user_id = ?`
     )
-    .run(b.name, b.amount, b.kind, b.frequency, b.anchor_date, b.end_date, b.category, b.active, b.payday_timing, b.pay_self, req.params.id, req.household.ownerId);
+    .run(b.name, b.amount, b.kind, b.frequency, b.anchor_date, b.end_date, b.category, b.payday_timing, b.pay_self, req.params.id, req.household.ownerId);
   if (info.changes === 0) return res.status(404).json({ error: 'not_found' });
   res.json({ bill: getDb().prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?').get(req.params.id, req.household.ownerId) });
 });
@@ -372,7 +371,7 @@ router.put('/bills/:id/override', auth.requireAuth, household.resolveHousehold, 
     return res.status(400).json({ error: 'validation', message: 'Pick the date this change is for.' });
   }
   // The date must be a real day of this series — asking the engine for
-  // that single day's occurrences answers anchor/frequency/end/active
+  // that single day's occurrences answers anchor/frequency/end
   // in one shot.
   if (!engine.generateOccurrences(bill, date, date).includes(date)) {
     return res.status(400).json({ error: 'validation', message: 'That date is not one of this bill\'s days.' });

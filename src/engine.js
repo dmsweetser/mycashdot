@@ -83,13 +83,14 @@ const FREQUENCIES = ['once', 'weekly', 'biweekly', 'monthly', 'quarterly', 'annu
  * Generate the occurrence dates of a bill/income series inside
  * [fromDate, toDate] (inclusive). Occurrences are generated FORWARD from
  * bill.anchor_date — nothing is produced before the anchor. Respects
- * bill.end_date (last allowed occurrence, inclusive) and bill.active.
+ * bill.end_date (last allowed occurrence, inclusive). A bill that
+ * exists counts — there is no on/off state (removed round 34).
  *
- * @param {{anchor_date:string, frequency:string, end_date:?string, active:?}} bill
+ * @param {{anchor_date:string, frequency:string, end_date:?string}} bill
  * @returns {string[]} ISO dates, ascending.
  */
 function generateOccurrences(bill, fromDate, toDate) {
-  if (!bill || bill.active === false || bill.active === 0) return [];
+  if (!bill) return [];
   const anchor = bill.anchor_date;
   if (!anchor || !FREQUENCIES.includes(bill.frequency)) return [];
   const end = bill.end_date && bill.end_date < toDate ? bill.end_date : toDate;
@@ -175,7 +176,7 @@ const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
  * @param {string} args.startDate ISO date of the first projected day.
  * @param {number} args.days number of days to project (>= 1).
  * @param {Array}  args.bills bill rows: {name, amount>0, kind:'bill'|'income',
- *   frequency, anchor_date, end_date, active}.
+ *   frequency, anchor_date, end_date}.
  * @param {Array}  args.adhoc ad-hoc rows: {date, description, amount} where
  *   amount is SIGNED cash flow (positive = in, negative = out).
  * @param {Map}    [args.overrides] one-time occurrence changes, keyed

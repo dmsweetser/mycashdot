@@ -679,24 +679,12 @@ body.household-readonly #optAdd { display: none !important; }
    begins. The shade follows the card's POSITION in the list — a
    re-sort may flip a card's shade, which is expected and harmless
    (the round-24 sort moves the card elements, it never rebuilds
-   them, so no edit or focus is disturbed). A paused card keeps its
-   own greyer look on either shade. */
+   them, so no edit or focus is disturbed). */
 .card-list .edit-card:nth-child(even) { background: var(--panel-alt); }
-.edit-card.paused { background: #f8fafc; }
-.card-list .edit-card.paused { background: #eceff3; }
-.edit-card.paused .ec-field input, .edit-card.paused .ec-field select { color: var(--muted); }
 .ec-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
 .ec-row + .ec-row { margin-top: 10px; }
 .ec-field { flex: 0 1 170px; min-width: 130px; }
 .ec-field.ec-grow { flex: 1 1 200px; }
-.ec-onoff {
-  display: flex; align-items: center; gap: 7px; min-height: 40px;
-  font-size: 0.95rem; color: var(--ink); font-weight: 400; margin: 0; cursor: pointer;
-}
-.ec-onoff input { width: auto; min-height: 22px; min-width: 22px; margin: 0; }
-/* The one-line helper under a card control (round 29): what the
-   plain words on the control can't say in two words. */
-.ec-help { margin: 4px 0 0; font-size: 0.8rem; color: var(--muted); }
 .ec-opts { align-items: center; }
 .ec-opts .ec-field { flex: 0 1 230px; }
 .ec-opts .bill-tag { margin-left: 0; }

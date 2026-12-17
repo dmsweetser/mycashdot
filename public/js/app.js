@@ -1748,7 +1748,7 @@ $('occSeries').addEventListener('click', async () => {
       method: 'PUT',
       body: {
         name: b.name, amount: v, kind: b.kind, frequency: b.frequency,
-        anchor_date: b.anchor_date, end_date: b.end_date, category: b.category, active: b.active,
+        anchor_date: b.anchor_date, end_date: b.end_date, category: b.category,
         payday_timing: b.payday_timing, pay_self: b.pay_self,
       },
     });
@@ -2413,7 +2413,6 @@ function buildBillCard(b) {
   const ro = householdReadOnly();
   const card = el('div', 'edit-card');
   card.dataset.billId = b.id;
-  if (!b.active) card.classList.add('paused');
   const p = `bill-${b.id}-`;
 
   const name = ecInput('text', b.name); name.id = `${p}name`;
@@ -2430,7 +2429,6 @@ function buildBillCard(b) {
   const anchor = ecInput('date', b.anchor_date); anchor.id = `${p}anchor`;
   const end = ecInput('date', b.end_date || ''); end.id = `${p}end`;
   const category = ecInput('text', b.category || ''); category.id = `${p}category`;
-  const active = ecInput('checkbox', ''); active.checked = !!b.active;
   const when = ecSelect(
     [['own', 'On its own date'], ['payday', 'On the closest payday']],
     b.payday_timing ? 'payday' : 'own');
@@ -2446,27 +2444,15 @@ function buildBillCard(b) {
     ecField('Amount ($)', amount),
     ecField('Type', kind),
   );
-  // "Counting this one" (round 29): the field used to be labelled
-  // "On or off" with the word "On" printed beside the box whatever
-  // its state — Daniel couldn't tell what it meant. Now the label
-  // says what the switch DOES, the word beside the box is the
-  // switch's own state (On when it's counting, Off when it isn't,
-  // kept live by syncDecor below), and a helper line spells out
-  // what Off does.
-  const onOff = el('div', 'ec-field');
-  onOff.appendChild(el('label', null, 'Counting this one'));
-  const onOffLabel = el('label', 'ec-onoff');
-  const onOffWord = el('span', null, active.checked ? 'On' : 'Off');
-  onOffLabel.append(active, onOffWord);
-  onOff.appendChild(onOffLabel);
-  onOff.appendChild(el('p', 'ec-help', 'Off means we leave it out of your road.'));
+  // No on/off switch (round 34): a bill either exists and counts,
+  // or it's deleted — Daniel: "it's either there or not." Row 2 is
+  // just the schedule fields now.
   const row2 = el('div', 'ec-row');
   row2.append(
     ecField('How often', freq),
     ecField('First date', anchor),
     ecField('End date (optional)', end),
     ecField('Category (optional)', category, true),
-    onOff,
   );
   const paydayTag = el('span', 'bill-tag', 'lands on payday');
   paydayTag.classList.toggle('hidden', !b.payday_timing);
@@ -2499,19 +2485,17 @@ function buildBillCard(b) {
   const note = el('p', 'ec-note error-text hidden');
   card.append(row1, row2, opts, note);
 
-  // The two markers and the paused look follow the fields live,
+  // The two markers follow the fields live,
   // as they're changed — not just after a save.
   const syncDecor = () => {
     paydayTag.classList.toggle('hidden', when.value !== 'payday');
     selfTag.classList.toggle('hidden', how.value !== 'self');
-    card.classList.toggle('paused', !active.checked);
-    onOffWord.textContent = active.checked ? 'On' : 'Off';
   };
   card.addEventListener('input', syncDecor);
   card.addEventListener('change', syncDecor);
 
   if (ro) {
-    for (const c of [name, amount, kind, freq, anchor, end, category, active, when, how]) c.disabled = true;
+    for (const c of [name, amount, kind, freq, anchor, end, category, when, how]) c.disabled = true;
   } else {
     wireCardAutoSave({
       card,
@@ -2523,7 +2507,6 @@ function buildBillCard(b) {
         anchor_date: anchor.value,
         end_date: end.value || null,
         category: category.value.trim() || null,
-        active: active.checked,
         payday_timing: when.value === 'payday',
         pay_self: how.value === 'self',
       }),
@@ -2549,7 +2532,6 @@ $('billForm').addEventListener('submit', async (e) => {
     anchor_date: $('billAnchor').value,
     end_date: $('billEnd').value || null,
     category: $('billCategory').value || null,
-    active: true,
     payday_timing: document.querySelector('input[name="billWhen"]:checked')?.value === 'payday',
     pay_self: document.querySelector('input[name="billHow"]:checked')?.value === 'self',
   };

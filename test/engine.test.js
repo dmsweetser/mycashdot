@@ -75,7 +75,7 @@ test('once fires only on the anchor', () => {
   );
 });
 
-test('end_date and active are respected', () => {
+test('end_date is respected', () => {
   assert.deepEqual(
     generateOccurrences(
       bill({ frequency: 'weekly', anchor_date: '2026-01-01', end_date: '2026-01-20' }),
@@ -84,10 +84,16 @@ test('end_date and active are respected', () => {
     ),
     ['2026-01-01', '2026-01-08', '2026-01-15']
   );
-  assert.deepEqual(
-    generateOccurrences(bill({ active: false }), '2026-01-01', '2026-12-31'),
-    []
-  );
+});
+
+test('a bill that exists counts — there is no off state (round 34)', () => {
+  // The on/off flag was removed: the engine ignores any stale
+  // `active` value a caller still carries, so a formerly-off bill
+  // generates its full series.
+  const expected = generateOccurrences(bill({}), '2026-01-01', '2026-12-31');
+  assert.equal(expected.length, 12);
+  assert.deepEqual(generateOccurrences(bill({ active: false }), '2026-01-01', '2026-12-31'), expected);
+  assert.deepEqual(generateOccurrences(bill({ active: 0 }), '2026-01-01', '2026-12-31'), expected);
 });
 
 test('projection: balances, signs, and ad-hoc application', () => {

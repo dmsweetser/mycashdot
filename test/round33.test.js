@@ -169,5 +169,5 @@ test('the toggle is in the Settings phone-alerts section, honestly worded', asyn
   const js = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   assert.ok(js.includes("body: { lowAlertDaily: box.checked }"), 'flipping the switch saves it right away');
   const sw = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(sw.includes("SHELL_VERSION = 'v28'"), 'shell bumped v27 -> v28');
+  assert.ok(sw.includes("SHELL_VERSION = 'v29'"), 'shell bumped v27 -> v28 (round 33) -> v29 (round 34)');
 });

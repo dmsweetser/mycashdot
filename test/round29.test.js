@@ -95,12 +95,18 @@ test('round29: the verse grows with distance, height locked', async () => {
   assert.ok(css.includes('line-height: 21.5px'), 'phone line-height locked in px');
 });
 
-test('round29: "Counting this one" says what the switch does', async () => {
+test('round29->34: the "Counting this one" switch is gone entirely', async () => {
+  // Round 29 renamed "On or off" to "Counting this one"; round 34
+  // removed the on/off concept altogether (Daniel: "it's either
+  // there or not"). The pins now guard the ABSENCE.
   const js = await served('/js/app.js');
-  assert.ok(js.includes("'Counting this one'"), 'the field label is plain');
-  assert.ok(js.includes('Off means we leave it out of your road.'), 'the helper line is there');
-  assert.ok(js.includes("onOffWord.textContent = active.checked ? 'On' : 'Off';"), 'the word follows the switch');
-  assert.ok(!js.includes("'On or off'"), 'the old label is gone');
+  assert.ok(!js.includes('Counting this one'), 'the switch label is gone');
+  assert.ok(!js.includes('Off means we leave it out of your road.'), 'the helper line is gone');
+  assert.ok(!js.includes('ec-onoff'), 'the switch control is gone');
+  assert.ok(!js.includes('active.checked'), 'no switch state is read or saved');
+  const css = await served('/css/style.css');
+  assert.ok(!css.includes('.edit-card.paused'), 'the paused-card look is gone');
+  assert.ok(!css.includes('.ec-onoff'), 'the switch styles are gone');
 });
 
 test('round29: the figures are bolder', async () => {
@@ -138,7 +144,7 @@ test('round29: pay_self round-trips through the bills API (the Item 4 mechanism)
     body: JSON.stringify({
       name: b.name, amount: b.amount, kind: b.kind, frequency: b.frequency,
       anchor_date: b.anchor_date, end_date: b.end_date, category: b.category,
-      active: !!b.active, payday_timing: !!b.payday_timing, pay_self: true,
+      payday_timing: !!b.payday_timing, pay_self: true,
     }),
   })).json();
   assert.equal(updated.bill.pay_self, 1, 'the full-payload PUT flips pay_self and keeps the rest');
