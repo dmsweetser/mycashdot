@@ -1227,17 +1227,21 @@ $('dotToday').addEventListener('click', () => {
    steps, and every step retargets from wherever the dot is right
    now (dotGo interrupts any glide still in flight), so there is
    never a queue or a backlog of steps waiting to run out. Letting
-   go stops it on the spot: the keyup cancels the glide mid-flight
-   and snaps the dot onto the nearest day — zero drift after
-   release. (Round 14 ignored the repeats outright, which killed
-   the hold along with the pile-up; this keeps the hold and kills
-   only the pile-up.) */
-let arrowHold = null; // { dir: -1 | 1 } while an arrow key is down
+   go of a HOLD stops it on the spot: the keyup cancels the glide
+   mid-flight and snaps the dot onto the nearest day — zero drift
+   after release. A lone TAP is different: its single step is the
+   whole ask, so the keyup leaves that step's glide alone to land
+   on its day (cancelling it would snap the dot straight back to
+   where the tap started, and the tap would do nothing). (Round 14
+   ignored the repeats outright, which killed the hold along with
+   the pile-up; this keeps the hold and kills only the pile-up.) */
+let arrowHold = null; // { dir: -1 | 1, steps: n } while an arrow key is down
 
 function stopArrowHold() {
   if (!arrowHold) return;
+  const steps = arrowHold.steps;
   arrowHold = null;
-  if (!projRows.length) return;
+  if (!projRows.length || steps <= 1) return; // a tap's one glide lands on its own
   if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; }
   dotGlide = false;
   dotGlideSlope = 0;
@@ -1255,10 +1259,12 @@ document.addEventListener('keydown', (e) => {
   if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault(); // the arrows move the dot, never the page
-    arrowHold = { dir: e.key === 'ArrowLeft' ? -1 : 1 };
+    const dir = e.key === 'ArrowLeft' ? -1 : 1;
+    if (!arrowHold || arrowHold.dir !== dir) arrowHold = { dir, steps: 0 };
+    arrowHold.steps++;
     // The first press and every auto-repeat alike: one step,
     // retargeted from the dot's current position.
-    const step = (e.shiftKey ? 7 : 1) * arrowHold.dir;
+    const step = (e.shiftKey ? 7 : 1) * dir;
     dotGo(Math.round(dotPos) + step);
   }
   if (e.key === 'Escape') closeDotPanel();
@@ -1424,17 +1430,18 @@ $('optAdd').addEventListener('click', dotOptAdd);
   let drag = null;
   stage.addEventListener('pointerdown', (e) => {
     if (e.target.closest('.dot-panel-card')) return; // panel taps are taps, not pans
+    // A press on a control is that control's business entirely:
+    // no capture, no drag tracking. (Capturing the pointer here
+    // retargets the release — and with it the click — to the
+    // stage, which silently ate the Back to today button's clicks.)
+    // The dot itself never reaches this handler at all (its own
+    // pointerdown stops propagation).
+    if (e.target.closest('button, a, input, select, textarea')) return;
     if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; dotGlide = false; }
     if (dotIntro) { dotIntro = null; $('bigDot').classList.remove('forming'); drawDotCanvas(); }
     closeDotPanel();
     dotDest = Math.round(dotPos);
-    drag = {
-      x: e.clientX, y: e.clientY, pos: dotPos, panning: false,
-      // A press on a control is that control's business, never a
-      // click-to-move — the dot itself never reaches this handler
-      // at all (its own pointerdown stops propagation).
-      clickable: !e.target.closest('button, a, input, select, textarea'),
-    };
+    drag = { x: e.clientX, y: e.clientY, pos: dotPos, panning: false, clickable: true };
     try { stage.setPointerCapture(e.pointerId); } catch { /* older engines */ }
   });
   stage.addEventListener('pointermove', (e) => {
