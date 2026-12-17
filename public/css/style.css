@@ -435,7 +435,14 @@ body.household-readonly #optAdd { display: none !important; }
   background: rgba(255, 255, 255, 0.65);
   padding: 14px 20px 16px;
 }
-.verse-bar blockquote { max-width: 720px; margin: 0 auto; }
+/* Wide enough on a desktop that every sentence of the passage
+   sits on its own single line: the longest sentence measures
+   738px at the bar's 14.5px (it wrapped at the old 720px), so the
+   width is set from that measurement with headroom for other
+   machines' font rendering. The bar's own padding plus this
+   padding keep it off the screen edges, and on narrower windows
+   the width simply caps at the bar and the lines wrap as before. */
+.verse-bar blockquote { max-width: 840px; margin: 0 auto; padding: 0 8px; }
 /* Each sentence of the passage stands on its own line; Philippians
    4:13 closes it with a touch more air above — the promise gets its
    own breath. */
@@ -552,7 +559,10 @@ body.household-readonly #optAdd { display: none !important; }
 .occ-amount input { display: block; width: 100%; margin-top: 4px; }
 .modal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 /* The one-day editor's choices stack, each with one plain line
-   under it saying what it does — nobody has to guess. */
+   under it saying what it does — nobody has to guess. The choices
+   are introduced by one plain question, so the card reads as
+   asking, not just listing. */
+.edit-question { font-weight: 600; font-size: 15px; margin: 14px 0 0; }
 .occ-choices { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 .occ-choice .btn { min-width: 170px; }
 .choice-help { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); }
@@ -659,11 +669,10 @@ body.household-readonly #optAdd { display: none !important; }
 .dot-detail p { margin: 8px 0 0; }
 .dot-date { font-size: 1.05rem; font-weight: 600; }
 
-/* The next-7 list sits on the page, no panel box around it. */
-.next7 { max-width: 560px; margin: 0 auto 18px; }
-.next7 h2 { font-size: 1.05rem; margin: 0 0 6px; }
-.next7 .n7-row { display: flex; gap: 10px; align-items: baseline; padding: 7px 2px; border-bottom: 1px solid #eef2f7; }
-.next7 .n7-row:last-child { border-bottom: none; }
+/* The next-7 list lives in its own panel view behind the menu
+   (it used to sit under the Home verse bar). */
+#viewNext7 .n7-row { display: flex; gap: 10px; align-items: baseline; padding: 7px 2px; border-bottom: 1px solid #eef2f7; }
+#viewNext7 .n7-row:last-child { border-bottom: none; }
 .n7-day { color: var(--muted); font-size: 0.88rem; width: 96px; flex: none; }
 .n7-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .n7-amt { margin-left: auto; font-weight: 600; }
@@ -686,13 +695,10 @@ body.household-readonly #optAdd { display: none !important; }
   .dot-fig-amount { font-size: 1.55rem; }
   .dot-fig-bottom .dot-fig-amount { font-size: 1.25rem; }
   /* Phone widths: the stage canvas stays edge to edge, but the
-     TEXT under it must not — the home readouts, the next-7 list,
-     and the verse get the standard gutter on both sides. (The
-     verse is the frame's bottom bar now, so no bottom margin —
-     the frame's height already accounts for it.) */
-  .next7 {
-    padding-left: var(--gutter); padding-right: var(--gutter);
-  }
+     TEXT under it must not — the home readouts and the verse get
+     the standard gutter on both sides. (The verse is the frame's
+     bottom bar now, so no bottom margin — the frame's height
+     already accounts for it.) */
   .dot-note { top: calc(50% + 128px); }
   /* On a phone the verse bar carries just the last two sentences —
      the secret of facing plenty and hunger, and the promise on its

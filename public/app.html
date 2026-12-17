@@ -33,6 +33,7 @@
     <button class="drawer-guest hidden" id="drawerGetStarted" type="button">Get started</button>
     <button class="drawer-guest hidden" id="drawerLogin" type="button">Log in</button>
     <button class="drawer-item active" data-view="home">Home</button>
+    <button class="drawer-item" data-view="next7">Next 7 days</button>
     <button class="drawer-item" data-view="bills">Bills &amp; income</button>
     <button class="drawer-item" data-view="adhoc">One-time entries</button>
     <button class="drawer-item" data-view="accounts">Accounts</button>
@@ -109,8 +110,9 @@
          left of the viewport, with the two headline numbers (current
          cash above the dot, and the next low still ahead below it)
          standing straight over and under the dot, always visible.
-         The next 7 days live below the frame. Everything else is
-         behind the hamburger menu. -->
+         The frame is the whole Home screen — it ends at the verse
+         bar. Everything else, the next 7 days included, is behind
+         the hamburger menu. -->
     <div class="view" id="viewHome">
       <div class="home-frame">
       <div class="dot-stage" id="dotStage" tabindex="0" aria-label="Money road. Use the left and right arrow keys to move through days.">
@@ -240,11 +242,16 @@
         <figcaption>Philippians 4:11–13 (ESV)</figcaption>
       </figure>
       </div>
-      <div class="next7">
-        <h2>Next 7 days</h2>
-        <div id="next7List"></div>
-        <p class="muted hidden" id="next7Empty">Nothing due in the next 7 days.</p>
-      </div>
+    </div>
+
+    <!-- The next 7 days, in their own room behind the menu — the
+         same tappable rows the Home screen used to carry under the
+         verse bar. renderNext7 fills the list from the day the dot
+         is standing on, wherever this view is opened from. -->
+    <div class="panel view hidden col" id="viewNext7">
+      <h2>Next 7 days</h2>
+      <div id="next7List"></div>
+      <p class="muted hidden" id="next7Empty">Nothing due in the next 7 days.</p>
     </div>
 
     <div class="panel view hidden col" id="accountsPanel">
@@ -427,6 +434,7 @@
 <div class="modal hidden" id="adhocModal">
   <div class="modal-card">
     <h3 id="adhocEditTitle">Change this one-time entry</h3>
+    <p class="edit-question">Do you want to change it?</p>
     <label class="occ-amount" for="adhocEditDesc">What is it?
       <input id="adhocEditDesc" type="text">
     </label>
@@ -460,6 +468,7 @@
     <label class="occ-amount" for="occAmount">Amount ($)
       <input id="occAmount" type="number" step="0.01" min="0">
     </label>
+    <p class="edit-question">Do you want to change it?</p>
     <div class="occ-choices">
       <div class="occ-choice">
         <button class="btn" id="occOnce" type="button">Just this once</button>

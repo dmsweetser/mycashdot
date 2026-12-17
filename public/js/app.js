@@ -349,8 +349,9 @@ async function loadProjection() {
 /* The home view is the dot — and the dot never moves. It sits pinned
    to the center of the stage while the background (one thick line:
    the trending cash) pans beneath it; the line's height where it
-   passes under the dot is the selected day's balance. The next 7 days
-   sit quietly below. Every other panel lives behind the drawer. */
+   passes under the dot is the selected day's balance. Home ends at
+   the verse bar; every other panel, the next 7 days included,
+   lives behind the drawer. */
 let projRows = [];
 let projLow = null;
 let projHasData = true; // false until the account has anything in it
@@ -382,6 +383,7 @@ function applyGlasses() {
 let currentView = 'home';
 const VIEW_IDS = {
   home: 'viewHome',
+  next7: 'viewNext7',
   bills: 'viewBills',
   adhoc: 'viewAdhoc',
   accounts: 'accountsPanel',
@@ -1220,22 +1222,53 @@ $('dotToday').addEventListener('click', () => {
   const t = projRows.findIndex((r) => r.date === todayISO());
   if (t >= 0) dotGo(t);
 });
+/* Arrow keys: a tap steps one day (Shift: a week). HOLDING the key
+   keeps the dot moving — the key's own auto-repeat drives the
+   steps, and every step retargets from wherever the dot is right
+   now (dotGo interrupts any glide still in flight), so there is
+   never a queue or a backlog of steps waiting to run out. Letting
+   go stops it on the spot: the keyup cancels the glide mid-flight
+   and snaps the dot onto the nearest day — zero drift after
+   release. (Round 14 ignored the repeats outright, which killed
+   the hold along with the pile-up; this keeps the hold and kills
+   only the pile-up.) */
+let arrowHold = null; // { dir: -1 | 1 } while an arrow key is down
+
+function stopArrowHold() {
+  if (!arrowHold) return;
+  arrowHold = null;
+  if (!projRows.length) return;
+  if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; }
+  dotGlide = false;
+  dotGlideSlope = 0;
+  // Stop right here: the nearest day is home. Snap onto it, paint
+  // it, and let the roll settle upright — nothing runs out after.
+  dotPos = Math.min(projRows.length - 1, Math.max(0, Math.round(dotPos)));
+  dotDest = dotPos;
+  renderDot();
+  settleRoll();
+}
+
 document.addEventListener('keydown', (e) => {
   if (currentView !== 'home' || $('appView').classList.contains('hidden')) return;
   const tag = (e.target.tagName || '').toLowerCase();
   if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-    // Holding the key is ONE press, not a pile of steps: auto-repeat
-    // events are ignored outright, and a fresh press steps from
-    // wherever the dot is right now — dotGo interrupts any glide
-    // still in flight — so nothing queues up behind the key and the
-    // dot settles at this step's target and stops when you let go.
-    if (e.repeat) return;
-    const step = (e.shiftKey ? 7 : 1) * (e.key === 'ArrowLeft' ? -1 : 1);
+    e.preventDefault(); // the arrows move the dot, never the page
+    arrowHold = { dir: e.key === 'ArrowLeft' ? -1 : 1 };
+    // The first press and every auto-repeat alike: one step,
+    // retargeted from the dot's current position.
+    const step = (e.shiftKey ? 7 : 1) * arrowHold.dir;
     dotGo(Math.round(dotPos) + step);
   }
   if (e.key === 'Escape') closeDotPanel();
 });
+document.addEventListener('keyup', (e) => {
+  if (!arrowHold) return;
+  if ((e.key === 'ArrowLeft' && arrowHold.dir === -1) ||
+      (e.key === 'ArrowRight' && arrowHold.dir === 1)) stopArrowHold();
+});
+window.addEventListener('blur', stopArrowHold);
 
 /* ------- the dot's hover/tap panel: totals in a card above the
    dot, the upcoming bills in a card below it, and "+ Add one-time"
@@ -1374,9 +1407,20 @@ $('optAdd').addEventListener('click', dotOptAdd);
 /* Drag pans the BACKGROUND under the fixed dot (PX_PER_DAY px per
    day, the dominant axis wins — drag left or up to go forward).
    Releasing settles on the nearest day. Like the dot drag, the
-   recompute defers while the pan is moving. */
+   recompute defers while the pan is moving.
+
+   A press that never travels is a CLICK, not a drag — and a click
+   on the stage sends the dot gliding to the day under the click:
+   the dot sits at the stage's center, so the click's offset from
+   center, at PX_PER_DAY px per day, is its offset in days from
+   the day currently under the dot. The pan only starts once the
+   press has moved a few pixels, so the two never fight: movement
+   means drag, stillness means click. Clicks that land on the
+   panel cards or on a control (the Back to today button, say)
+   keep their own jobs and never move the dot. */
 (function initDotDrag() {
   const stage = $('dotStage');
+  const CLICK_SLOP = 6; // px of travel under which a press is a click, not a drag
   let drag = null;
   stage.addEventListener('pointerdown', (e) => {
     if (e.target.closest('.dot-panel-card')) return; // panel taps are taps, not pans
@@ -1384,13 +1428,21 @@ $('optAdd').addEventListener('click', dotOptAdd);
     if (dotIntro) { dotIntro = null; $('bigDot').classList.remove('forming'); drawDotCanvas(); }
     closeDotPanel();
     dotDest = Math.round(dotPos);
-    drag = { x: e.clientX, y: e.clientY, pos: dotPos };
+    drag = {
+      x: e.clientX, y: e.clientY, pos: dotPos, panning: false,
+      // A press on a control is that control's business, never a
+      // click-to-move — the dot itself never reaches this handler
+      // at all (its own pointerdown stops propagation).
+      clickable: !e.target.closest('button, a, input, select, textarea'),
+    };
     try { stage.setPointerCapture(e.pointerId); } catch { /* older engines */ }
   });
   stage.addEventListener('pointermove', (e) => {
     if (!drag || !projRows.length) return;
     const dx = e.clientX - drag.x;
     const dy = e.clientY - drag.y;
+    if (!drag.panning && Math.max(Math.abs(dx), Math.abs(dy)) <= CLICK_SLOP) return;
+    drag.panning = true;
     const main = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
     if (!dotMoving) {
       dotMoving = true;
@@ -1401,15 +1453,24 @@ $('optAdd').addEventListener('click', dotOptAdd);
     armSettleTimer();
     renderDot();
   });
-  const end = () => {
+  const end = (e, cancelled) => {
     if (!drag) return;
+    const wasPanning = drag.panning;
+    const startPos = drag.pos;
+    const clickable = drag.clickable;
     drag = null;
     if (dotSettleTimer) { clearTimeout(dotSettleTimer); dotSettleTimer = null; }
     dotMoving = false;
+    if (!wasPanning && !cancelled && clickable && projRows.length && e) {
+      const rect = stage.getBoundingClientRect();
+      const target = Math.round(startPos + (e.clientX - rect.left - rect.width / 2) / PX_PER_DAY);
+      dotGo(target); // glide there, hill physics and roll included
+      return;
+    }
     dotGo(Math.round(dotPos));
   };
-  stage.addEventListener('pointerup', end);
-  stage.addEventListener('pointercancel', end);
+  stage.addEventListener('pointerup', (e) => end(e, false));
+  stage.addEventListener('pointercancel', (e) => end(e, true));
 })();
 
 /* ------------------------------- bills ------------------------------- */
