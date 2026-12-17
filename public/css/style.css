@@ -334,6 +334,10 @@ input, select {
 .dp-title { font-size: 0.82rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
 .dot-panel-bottom .n7-row { display: flex; gap: 10px; align-items: baseline; padding: 6px 2px; border-bottom: 1px solid #eef2f7; font-size: 0.92rem; }
 .dot-panel-bottom .n7-row:last-of-type { border-bottom: none; }
+/* The card is narrower than the Next 7 list: slimmer day column,
+   and amounts never wrap — the name takes the ellipsis instead. */
+.dot-panel-bottom .n7-day { width: 84px; }
+.dot-panel-bottom .n7-amt { flex: none; white-space: nowrap; }
 /* "+ Add one-time", folded into the bottom card as its footer. */
 .dp-add {
   display: flex; flex-direction: column; align-items: center; gap: 0;
