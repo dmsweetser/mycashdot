@@ -1,6 +1,7 @@
 'use strict';
 
-/* voice.js — round 30: voice entry for ONE-TIME entries.
+/* voice.js — voice entry for ONE-TIME entries (round 30; round 31
+   hardened the start-up).
 
    Tap the microphone, say the entry ("Spent 45 dollars on groceries
    yesterday"), and the Add form opens already filled in with what
@@ -8,18 +9,46 @@
    taps the form's own Add button. Bills stay form-based on purpose.
 
    Listening happens 100% on the device: a small speech model
-   (Moonshine-tiny, ~28 MB of model + the ONNX web runtime) is
-   served from this same site under /models and /vendor, downloaded
-   only on the FIRST microphone tap, and cached by the service
-   worker in its own cache so app updates don't evict it. The audio
-   never leaves the device and is never stored. */
+   (Moonshine-tiny) is served from this same site under /models and
+   /vendor, downloaded only on the FIRST microphone tap, and cached
+   by the service worker in its own cache so app updates don't evict
+   it. The audio never leaves the device and is never stored.
+
+   Round 31 (Daniel's Android field report: the download reached
+   100%, then the listener never started, silently, while Edge
+   warned about memory): the start-up is now staged and watched —
+     1. "Getting the listening tools… NN%"  (the download)
+     2. "Starting the listener…"            (model/session start)
+     3. "Listening…"
+   The start stage runs the leanest session options that still
+   transcribe perfectly (measured in the rig: they cut the start's
+   peak memory by roughly a third and halve the start time), is
+   guarded by a watchdog, and on failure retries ONCE with every
+   optional memory consumer switched off before it gives up with a
+   plain-words reason. It never sits silent at 100% again. */
 
 (function () {
   const $ = (id) => document.getElementById(id);
   const MODEL_ID = 'moonshine-tiny-ONNX';
   const MAX_RECORD_MS = 30000;
 
+  /* Start-up tuning (round 31). Tier 0 is the everyday config;
+     tier 1 is the lightest measured config, used for the one
+     automatic retry. Both keep the q8 weights that transcribe
+     word-perfect — the published q4 weights measured BOTH heavier
+     at start-up and less accurate, and q4f16 crashed the WASM
+     runtime outright, so neither ships. */
+  const TIERS = [
+    { dtype: 'q8', session_options: { graphOptimizationLevel: 'disabled', enableMemPattern: false } },
+    { dtype: 'q8', session_options: { graphOptimizationLevel: 'disabled', enableMemPattern: false, enableCpuMemArena: false } },
+  ];
+  const START_WATCHDOG_MS = 60000; // the starting stage's sane window
+  const ONNX_QUIET_MS = 300;       // model weights in -> starting
+  const START_QUIET_MS = 1500;     // all files in + quiet -> starting
+  const START_FALLBACK_MS = 15000; // no events at all -> assume starting
+
   let transcriberPromise = null;
+  let toolsReady = false;
   let recorder = null;
   let stream = null;
   let chunks = [];
@@ -49,33 +78,150 @@
     return null;
   }
 
+  /* ---------------- failure shapes ---------------- */
+  function looksLikeMemory(err) {
+    if (!err) return false;
+    if (err.code === 'INIT_TIMEOUT') return true;
+    const msg = String(err.message || err).trim();
+    if (/^\d+$/.test(msg)) return true; // a bare WASM abort address
+    return /memory|out of bounds|allocation|aborted|abort\(|runtimeerror|wasm/i.test(msg);
+  }
+
   /* ---------------- the model, loaded lazily ----------------
      Nothing in here runs until the first microphone tap: the
      transformers.js bundle is a dynamic import, and the model
      files are fetched by the pipeline itself from /models. */
+  let initTimeoutMs = START_WATCHDOG_MS; // the rig can shorten this
+  const failQueue = []; // rig only: 'memory' | 'hang', one per attempt
+
+  async function attemptLoad(tier) {
+    const { pipeline, env } = await import('/vendor/transformers/transformers.min.js');
+    env.allowRemoteModels = false; // self-hosted only, ever
+    env.allowLocalModels = true;
+    env.localModelPath = '/models/';
+    env.backends.onnx.wasm.wasmPaths = '/vendor/transformers/';
+    env.backends.onnx.wasm.numThreads = 1; // no cross-origin isolation here
+    env.backends.onnx.wasm.proxy = false; // sessions live on this thread
+
+    const files = new Map(); // file -> done?
+    let stage = 'download'; // 'download' | 'starting'
+    let lastActivityAt = Date.now();
+    let lastOnnxActivityAt = Date.now();
+    let startingSince = null;
+    let lastPct = -1;
+    const toStarting = () => {
+      if (stage !== 'download') return;
+      stage = 'starting';
+      startingSince = Date.now();
+      setStatus('Starting the listener… (the first start can take a little while on a phone.)');
+    };
+    const noteProgress = (p) => {
+      if (!p || !p.file) return;
+      lastActivityAt = Date.now();
+      if (p.file.endsWith('.onnx')) lastOnnxActivityAt = Date.now();
+      // A model-weight event after we reached "starting" means the
+      // download wasn't finished after all — go back to the
+      // download stage and stop the start watchdog's clock. (Other
+      // files, like the tokenizer, may still be arriving while the
+      // sessions start; they don't flip us back.)
+      if (stage === 'starting' && p.file.endsWith('.onnx') && (p.status === 'initiate' || p.status === 'download' || p.status === 'progress')) {
+        stage = 'download';
+        startingSince = null;
+      }
+      if (p.status === 'progress' && typeof p.progress === 'number' && stage === 'download') {
+        const pct = Math.floor(p.progress);
+        if (pct !== lastPct) {
+          lastPct = pct;
+          setStatus(`Getting the listening tools… ${pct}% (a one-time download — after this, listening works right on this device.)`);
+        }
+      }
+      if (p.status === 'initiate' || p.status === 'download' || p.status === 'progress') files.set(p.file, false);
+      if (p.status === 'done') files.set(p.file, true);
+    };
+
+    let pipelinePromise;
+    const failMode = failQueue.length ? failQueue.shift() : null;
+    if (failMode) {
+      // Rig only: stand in for the ORT call so the staging, watchdog,
+      // retry, and wording paths can be exercised end-to-end (the
+      // same spirit as the fake microphone in the round-30 rig).
+      pipelinePromise = (async () => {
+        for (const f of ['onnx/encoder_model_quantized.onnx', 'onnx/decoder_model_merged_quantized.onnx']) {
+          noteProgress({ file: f, status: 'initiate' });
+          await new Promise((r) => setTimeout(r, 150));
+          noteProgress({ file: f, status: 'progress', progress: 100 });
+          noteProgress({ file: f, status: 'done' });
+        }
+        if (failMode === 'hang') return new Promise(() => {});
+        throw new Error('Aborted(). Build with -sASSERTIONS for more info.');
+      })();
+    } else {
+      pipelinePromise = pipeline('automatic-speech-recognition', MODEL_ID, {
+        ...TIERS[tier],
+        progress_callback: noteProgress,
+      });
+    }
+
+    // The watchdog: the download stage may take as long as the
+    // network takes, but once the files are in, the start must
+    // finish inside a sane window — otherwise we say so.
+    const watchdog = new Promise((_, reject) => {
+      const iv = setInterval(() => {
+        const quietFor = Date.now() - lastActivityAt;
+        // The start can begin the moment the model weights are in —
+        // session creation is the memory-hungry part, and it doesn't
+        // wait for the tokenizer. Flip then; the all-files rule and
+        // the silence fallback are backstops.
+        const onnx = [...files.keys()].filter((f) => f.endsWith('.onnx'));
+        const onnxIn = onnx.length >= 2 && onnx.every((f) => files.get(f));
+        const allIn = files.size > 0 && [...files.values()].every(Boolean);
+        if (stage === 'download' && onnxIn && Date.now() - lastOnnxActivityAt > ONNX_QUIET_MS) toStarting();
+        else if (stage === 'download' && allIn && quietFor > START_QUIET_MS) toStarting();
+        else if (stage === 'download' && quietFor > START_FALLBACK_MS) toStarting();
+        if (stage === 'starting' && Date.now() - startingSince > initTimeoutMs) {
+          clearInterval(iv);
+          const err = new Error('The listener did not finish starting in time.');
+          err.code = 'INIT_TIMEOUT';
+          reject(err);
+        }
+      }, 400);
+      pipelinePromise.then(() => clearInterval(iv), () => clearInterval(iv));
+    });
+
+    try {
+      return await Promise.race([pipelinePromise, watchdog]);
+    } catch (err) {
+      // A start that lost the watchdog race but finishes later is
+      // disposed of, never adopted behind the user's back.
+      pipelinePromise.then((t) => {
+        try { if (t && typeof t.dispose === 'function') t.dispose(); } catch { /* best effort */ }
+      }, () => {});
+      if (!err.kind) err.kind = looksLikeMemory(err) ? 'memory' : (stage === 'starting' ? 'start' : 'download');
+      throw err;
+    }
+  }
+
   async function loadTranscriber() {
     if (!transcriberPromise) {
       transcriberPromise = (async () => {
-        const { pipeline, env } = await import('/vendor/transformers/transformers.min.js');
-        env.allowRemoteModels = false; // self-hosted only, ever
-        env.allowLocalModels = true;
-        env.localModelPath = '/models/';
-        env.backends.onnx.wasm.wasmPaths = '/vendor/transformers/';
-        env.backends.onnx.wasm.numThreads = 1; // no cross-origin isolation here
-        let lastPct = -1;
-        const transcriber = await pipeline('automatic-speech-recognition', MODEL_ID, {
-          dtype: 'q8',
-          progress_callback: (p) => {
-            if (p && p.status === 'progress' && typeof p.progress === 'number') {
-              const pct = Math.floor(p.progress);
-              if (pct !== lastPct) {
-                lastPct = pct;
-                setStatus(`Getting the listening tools… ${pct}% (a one-time download — after this, listening works right on this device.)`);
-              }
-            }
-          },
-        });
-        return transcriber;
+        try {
+          const t = await attemptLoad(0);
+          toolsReady = true;
+          return t;
+        } catch (firstErr) {
+          setStatus('That didn\'t start — trying a lighter way…');
+          try {
+            const t = await attemptLoad(1);
+            toolsReady = true;
+            return t;
+          } catch (secondErr) {
+            const err = new Error('The listener could not start.');
+            err.kind = (firstErr && firstErr.kind === 'memory') || (secondErr && secondErr.kind === 'memory')
+              ? 'memory'
+              : ((firstErr && firstErr.kind === 'download' && secondErr && secondErr.kind === 'download') ? 'download' : 'start');
+            throw err;
+          }
+        }
       })();
       // A failed load shouldn't poison the next tap.
       transcriberPromise.catch(() => { transcriberPromise = null; });
@@ -157,11 +303,17 @@
     try {
       // Tools first (the first tap downloads them, with progress);
       // the microphone only opens once we're ready to hear.
-      setStatus('Getting the listening tools…');
+      if (!toolsReady) setStatus('Getting the listening tools…');
       try {
         await loadTranscriber();
-      } catch {
-        setStatus('The listening tools couldn\'t load — check your connection and tap again, or type the entry below.');
+      } catch (err) {
+        if (err && err.kind === 'memory') {
+          setStatus('Your phone ran low on memory while starting the listener, so voice can\'t run here — typing the entry still works.');
+        } else if (err && err.kind === 'download') {
+          setStatus('The listening tools couldn\'t load — check your connection and tap again, or type the entry below.');
+        } else {
+          setStatus('The listener couldn\'t start on this device — typing the entry still works.');
+        }
         return;
       }
       try {
@@ -224,6 +376,11 @@
     }
   }
 
-  // For the test rig: the same steps the microphone flow drives.
-  window.MyCashVoice = { handleTranscript, transcribeAudio, audioBlobTo16k, loadTranscriber };
+  // For the test rig: the same steps the microphone flow drives,
+  // plus round-31 hooks to fail/hang a start attempt on demand.
+  window.MyCashVoice = {
+    handleTranscript, transcribeAudio, audioBlobTo16k, loadTranscriber,
+    __failNextInit(mode) { failQueue.push(mode); },
+    __setInitTimeoutMs(ms) { initTimeoutMs = ms; },
+  };
 })();

@@ -138,7 +138,9 @@ test('round30: listening is self-hosted and lazy', async () => {
 
 test('round30: PWA shell is v25 and the model cache survives it', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("SHELL_VERSION = 'v25'"), 'shell bumped v24 -> v25');
+  // Round 31 bumped the shell to v26 (voice start-up hardening);
+  // the pin follows the standing every-patch-bump rule.
+  assert.ok(sw.includes("SHELL_VERSION = 'v26'"), 'shell bumped v24 -> v25 (round 30), now v26 (round 31)');
   assert.ok(sw.includes("MODEL_CACHE = 'mycashdot-models-v1'"), 'the model cache has its own name');
   assert.ok(sw.includes('k !== SHELL_CACHE && k !== MODEL_CACHE'), 'activation never evicts the model cache');
   assert.ok(sw.includes("'/models/'") && sw.includes("'/vendor/transformers/'"), 'model paths are cache-first');
