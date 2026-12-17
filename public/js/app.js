@@ -53,6 +53,9 @@ function applyEdition() {
   if (plaidArea) plaidArea.classList.toggle('hidden', free);
   const billingView = $('viewBilling');
   if (billingView && free) billingView.classList.add('hidden');
+  // The "I would pay for this" vote slots exist only on the free
+  // side — on the full side those features are purchasable instead.
+  document.querySelectorAll('.vote-slot').forEach((el) => el.classList.toggle('hidden', !free));
   if (free) {
     const note = $('authPlanNote');
     if (note) note.textContent = 'MyCashDot is free — no card, nothing to pay for. You run it by hand, with your own numbers.';
@@ -66,6 +69,52 @@ function applyEdition() {
     if (mh) mh.textContent = 'Start by hand';
   }
 }
+
+/* ----------------- "I would pay for this" votes ----------------- */
+/* Free edition only (applyEdition keeps the slots hidden on the
+   full side, and the server 404s the routes there). One tap votes,
+   another tap takes it back; the button itself carries the state —
+   "You voted for this ✓" — and no counts are ever shown. Guests
+   can't vote: a tap just shows the quiet sign-in note in the slot.
+   Votes belong to the signed-in user, never to a shared household
+   being viewed. A failure here must never disturb the app, so
+   loadVotes swallows its errors. */
+
+function setVoteState(btn, voted) {
+  if (!btn.dataset.copy) btn.dataset.copy = btn.textContent.trim();
+  btn.classList.toggle('voted', voted);
+  btn.textContent = voted ? 'You voted for this ✓' : btn.dataset.copy;
+}
+
+async function loadVotes() {
+  if (!freeEdition() || !me) return;
+  try {
+    const data = await api('/api/votes');
+    const mine = new Set(data.votes || []);
+    document.querySelectorAll('[data-vote]').forEach((btn) => setVoteState(btn, mine.has(btn.dataset.vote)));
+  } catch { /* decoration, never a blocker */ }
+}
+
+document.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-vote]');
+  if (!btn || !freeEdition() || !me) return;
+  const slot = btn.closest('.vote-slot');
+  const note = slot ? slot.querySelector('.vote-note') : null;
+  if (me.isGuest) {
+    if (note) { note.textContent = 'Sign in first — then your tap counts.'; note.classList.remove('hidden'); }
+    return;
+  }
+  btn.disabled = true;
+  try {
+    const r = await api(`/api/votes/${btn.dataset.vote}`, { method: 'POST' });
+    setVoteState(btn, r.voted);
+    if (note) {
+      note.textContent = r.voted ? 'Thanks — noted.' : '';
+      note.classList.toggle('hidden', !r.voted);
+    }
+  } catch (err) { showToast(err.message, 'warn'); }
+  finally { btn.disabled = false; }
+});
 
 /* ------------------------- analytics ------------------------- */
 /* GoatCounter pageviews, only when the server says a site code is
@@ -310,7 +359,7 @@ async function enterApp() {
   applyGlasses();
   showSubscriptionNotice();
   await refreshHouseholds();
-  await Promise.all([loadProjection(), loadBills(), loadAdhoc(), loadAccounts(), loadBilling()]);
+  await Promise.all([loadProjection(), loadBills(), loadAdhoc(), loadAccounts(), loadBilling(), loadVotes()]);
   showEntryNotices();
   playDotIntro();
 }

@@ -55,6 +55,20 @@
     <select id="householdSelect"></select>
     <p id="householdNote" class="muted"></p>
   </div>
+  <!-- Two of the "I would pay for this" votes live in the drawer:
+       the morning note (a briefing has no screen of its own) and
+       the debt payoff planner (a plan, not a place). Free edition
+       only; app.js unhides the slots there. -->
+  <div class="drawer-votes">
+    <div class="vote-slot hidden">
+      <button type="button" class="vote-btn" data-vote="morning-note">I would pay for a short morning note about my money — what's coming and whether I'm ahead.</button>
+      <span class="vote-note muted hidden"></span>
+    </div>
+    <div class="vote-slot hidden">
+      <button type="button" class="vote-btn" data-vote="debt-planner">I would pay for a plan that tells me which debt to pay next and when I'd be debt-free.</button>
+      <span class="vote-note muted hidden"></span>
+    </div>
+  </div>
   <!-- The app page's old bottom footer, moved here: the legal
        links and the not-advice line sit at the drawer's foot,
        under everything else, instead of in a strip under the
@@ -310,6 +324,10 @@
         <div><button class="btn secondary small" type="submit">Save starting balance</button></div>
       </form>
       <p class="muted" id="manualNote">No bank needed — bills, one-time entries, and the whole money picture work with just a starting balance you type in.</p>
+      <div class="vote-slot hidden">
+        <button type="button" class="vote-btn" data-vote="bank-sync">I would pay to sync my bank accounts automatically.</button>
+        <span class="vote-note muted hidden"></span>
+      </div>
     </div>
 
     <div class="panel view hidden col" id="viewBills">
@@ -340,6 +358,14 @@
           <button class="btn secondary small hidden" type="button" id="billCancel">Cancel edit</button>
         </div>
       </form>
+      <div class="vote-slot hidden">
+        <button type="button" class="vote-btn" data-vote="auto-sort">I would pay to have my bank transactions sorted into my budget for me.</button>
+        <span class="vote-note muted hidden"></span>
+      </div>
+      <div class="vote-slot hidden">
+        <button type="button" class="vote-btn" data-vote="spending-buckets">I would pay for spending buckets that tell me if I'm ahead or behind for the pay period.</button>
+        <span class="vote-note muted hidden"></span>
+      </div>
     </div>
 
     <div class="panel view hidden col" id="viewAdhoc">
@@ -405,6 +431,10 @@
       <p class="muted" id="buddySafetyNote">Buddies can never touch your billing, your bank connection, or this list — those stay yours alone. Taking a buddy off the list cuts their access right away.</p>
       <h3>Shared with you</h3>
       <div id="sharedWithMe"><p class="muted">Nobody has shared their money with you yet.</p></div>
+      <div class="vote-slot hidden">
+        <button type="button" class="vote-btn" data-vote="more-roads">I would pay to keep separate money roads — like one for home and one for a side business.</button>
+        <span class="vote-note muted hidden"></span>
+      </div>
     </div>
 
     <div class="panel view hidden col" id="viewExport">
@@ -426,6 +456,10 @@
           <span class="muted hidden" id="thresholdSaved">Saved ✓</span>
         </form>
         <p class="error-text hidden" id="thresholdError"></p>
+        <div class="vote-slot hidden">
+          <button type="button" class="vote-btn" data-vote="low-alerts">I would pay to get a text or email when my money is about to run low.</button>
+          <span class="vote-note muted hidden"></span>
+        </div>
       </div>
       <div class="settings-group">
         <h2>The dot's glasses</h2>

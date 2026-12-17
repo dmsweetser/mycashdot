@@ -726,4 +726,59 @@ router.delete('/account', auth.requireAuth, household.refuseForeignHousehold, as
   }
 });
 
+/* ------------------------------------------------------------------ */
+/* "I would pay for this" votes (round 20) — the FREE edition's quiet  */
+/* feedback layer. Seven candidate features carry a small button in   */
+/* the place the feature would live; one tap votes, another un-votes. */
+/* Votes are personal (the signed-in user, never the household being  */
+/* viewed), guests can't vote, and no counts are ever shown to users  */
+/* — the only tally is Daniel's, behind ADMIN_EMAIL. In the full      */
+/* edition the whole layer 404s: there the features are purchasable   */
+/* instead of votable. The tally route stays readable in both         */
+/* editions (admin-only, read-only) so the counts survive a flip.     */
+/* ------------------------------------------------------------------ */
+
+const VOTE_FEATURES = [
+  'bank-sync', 'auto-sort', 'low-alerts', 'morning-note',
+  'debt-planner', 'spending-buckets', 'more-roads',
+];
+
+function votesGate(req, res, next) {
+  if (require('../edition').freeEdition()) return next();
+  return res.status(404).json({ error: 'not_found' });
+}
+
+router.get('/votes', votesGate, auth.requireAuth, (req, res) => {
+  const rows = getDb().prepare('SELECT feature_key FROM votes WHERE user_id = ?').all(req.user.id);
+  res.json({ votes: rows.map((r) => r.feature_key) });
+});
+
+router.post('/votes/:feature', votesGate, auth.requireAuth, (req, res) => {
+  const feature = req.params.feature;
+  if (!VOTE_FEATURES.includes(feature)) return res.status(404).json({ error: 'not_found' });
+  if (req.user.is_guest) return res.status(403).json({ error: 'sign_in_required' });
+  const db = getDb();
+  const existing = db.prepare('SELECT 1 AS x FROM votes WHERE user_id = ? AND feature_key = ?')
+    .get(req.user.id, feature);
+  if (existing) {
+    db.prepare('DELETE FROM votes WHERE user_id = ? AND feature_key = ?').run(req.user.id, feature);
+    return res.json({ feature, voted: false });
+  }
+  db.prepare('INSERT INTO votes (user_id, feature_key) VALUES (?, ?)').run(req.user.id, feature);
+  return res.status(201).json({ feature, voted: true });
+});
+
+router.get('/admin/vote-tally', auth.requireAuth, (req, res) => {
+  const admin = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  if (!admin || String(req.user.email).toLowerCase() !== admin) {
+    return res.status(404).json({ error: 'not_found' });
+  }
+  const tally = {};
+  for (const f of VOTE_FEATURES) tally[f] = 0;
+  const rows = getDb().prepare('SELECT feature_key, COUNT(*) AS n FROM votes GROUP BY feature_key').all();
+  for (const r of rows) if (r.feature_key in tally) tally[r.feature_key] = r.n;
+  const voters = getDb().prepare('SELECT COUNT(DISTINCT user_id) AS n FROM votes').get().n;
+  res.json({ tally, voters });
+});
+
 module.exports = router;

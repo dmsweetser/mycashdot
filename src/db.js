@@ -250,6 +250,16 @@ CREATE TABLE IF NOT EXISTS mock_outbox (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- "I would pay for this" votes (round 20, free edition only): one
+-- row per user per feature — the primary key IS the one-vote rule,
+-- so a duplicate vote cannot exist no matter how the client behaves.
+CREATE TABLE IF NOT EXISTS votes (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  feature_key TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, feature_key)
+);
+
 CREATE TABLE IF NOT EXISTS plaid_transactions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -725,3 +725,20 @@ body.household-readonly #optAdd { display: none !important; }
   .verse-bar .v-first { display: none; }
   .verse-bar blockquote { font-size: 13px; }
 }
+
+/* ---------- "I would pay for this" votes (free edition only) ----------
+   Small, quiet, dashed-outline pills that sit where the feature
+   would live. Nothing about them shouts; the voted state is a soft
+   solid outline in the accent color. app.js unhides the slots only
+   in the free edition. */
+.vote-slot { margin-top: 16px; }
+.vote-btn {
+  background: none; border: 1px dashed var(--line); border-radius: 999px;
+  color: var(--muted); font: inherit; font-size: 0.85rem; text-align: left;
+  padding: 7px 12px; cursor: pointer; max-width: 100%;
+}
+.vote-btn:hover { border-color: var(--accent); color: var(--accent); }
+.vote-btn.voted { border: 1px solid var(--accent); color: var(--accent); background: #eff6ff; }
+.vote-note { margin-left: 8px; font-size: 0.85rem; }
+.drawer-votes .vote-slot { margin-top: 8px; }
+.drawer-votes .vote-btn { display: block; }
