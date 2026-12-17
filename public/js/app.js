@@ -2563,11 +2563,11 @@ function urlBase64ToUint8Array(base64String) {
 }
 
 async function initPushUI() {
-  const note = $('#pushNote');
-  const enableBtn = $('#pushEnableBtn');
-  const disableBtn = $('#pushDisableBtn');
-  const iosHint = $('#pushIosHint');
-  const onNote = $('#pushOnNote');
+  const note = $('pushNote');
+  const enableBtn = $('pushEnableBtn');
+  const disableBtn = $('pushDisableBtn');
+  const iosHint = $('pushIosHint');
+  const onNote = $('pushOnNote');
   if (!note || !enableBtn) return;
   [enableBtn, disableBtn, iosHint, onNote].forEach((el) => el && el.classList.add('hidden'));
   if (!appConfig.vapidPublicKey) {
@@ -2601,7 +2601,7 @@ async function initPushUI() {
   }
 }
 
-const pushEnableBtn = $('#pushEnableBtn');
+const pushEnableBtn = $('pushEnableBtn');
 if (pushEnableBtn) {
   pushEnableBtn.addEventListener('click', async () => {
     pushEnableBtn.disabled = true;
@@ -2626,7 +2626,7 @@ if (pushEnableBtn) {
     }
   });
 }
-const pushDisableBtn = $('#pushDisableBtn');
+const pushDisableBtn = $('pushDisableBtn');
 if (pushDisableBtn) {
   pushDisableBtn.addEventListener('click', async () => {
     pushDisableBtn.disabled = true;
