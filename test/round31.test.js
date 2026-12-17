@@ -91,8 +91,8 @@ test('round31: only the q8 model files ship', () => {
     'the measured-loser variants (q4, q4f16) are not in the tree');
 });
 
-test('round31: shell is v26, model cache untouched', async () => {
+test('round31: shell bumped past v26, model cache untouched', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("SHELL_VERSION = 'v26'"), 'shell bumped v25 -> v26');
+  assert.ok(/SHELL_VERSION = 'v2[7-9]'/.test(sw), 'shell bumped v25 -> v26 (round 31), and on since');
   assert.ok(sw.includes("MODEL_CACHE = 'mycashdot-models-v1'"), 'the model download is not thrown away by the bump');
 });

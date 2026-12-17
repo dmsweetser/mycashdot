@@ -947,3 +947,62 @@ body.household-readonly #optAdd { display: none !important; }
 }
 .voice-heard-line { margin: 0; font-weight: 600; }
 .voice-heard-raw { margin: 4px 0 0; }
+
+/* ---------- Button rows, made consistent (round 32 sweep) ----------
+   Daniel, Dec 17: "some buttons are oddly stacked." A full walk of
+   every view at desktop and phone widths found the same few shapes
+   repeating. The rules below are the one system they now all follow:
+   a form's buttons get their OWN row under the fields (never squeezed
+   into a field column); a pair of buttons shares its row evenly, or
+   stacks full-width when the two can't fit; a stacked set is always
+   matched in width, so a stack reads as deliberate. */
+
+/* Form actions: their own full-width row, side by side, matched
+   height. Before this, the Add / Back buttons lived in one narrow
+   grid cell at the row's end and wrapped into a squeezed column. */
+form.grid .form-actions {
+  grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap;
+  align-items: center; margin-top: 2px;
+}
+form.grid .form-actions .btn { flex: none; }
+
+/* Radio choices: the dot sits BESIDE its words. The global
+   input{width:100%} rule used to stretch each radio across its
+   cell, parking the dot alone on a line above the label. */
+.radio-row { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
+.radio-row input { width: auto; flex: none; margin: 0; }
+
+/* Vote buttons: a tidy rounded-corner row, not a dashed oval —
+   the long labels used to wrap inside a pill and read as blobs,
+   worst in the narrow drawer (three-four lines). Same words,
+   same dashed quiet look; the text now wraps like a paragraph
+   in a box built for it. */
+.vote-btn { border-radius: 14px; padding: 9px 13px; line-height: 1.4; }
+
+/* Dot panel, Coming up: a pay-it-myself row's tag and button move
+   to their own line together (tag left, button right) instead of
+   squeezing onto the day/name/amount line and pushing the amount
+   off it on phones; the list also keeps a breath of room above
+   the "+ Add one-time" pill. */
+.dot-panel-bottom .n7-row { row-gap: 4px; }
+.dot-panel-bottom .n7-tag { order: 4; }
+.dot-panel-bottom .n7-paid-btn { order: 5; }
+.dot-panel-bottom #dpBills { padding-bottom: 4px; }
+
+/* The occurrence editor's three choices: one matched width, so
+   the stack of choices reads as a set instead of three buttons
+   sized by their labels. */
+.occ-choice .btn { width: 100%; }
+
+/* Modal button pairs share their row evenly; when the two can't
+   fit side by side they stack at the same full width (the
+   delete-account pair used to stack at two different widths). */
+.modal-actions .btn { flex: 1 1 150px; }
+
+/* Paired actions above a list (Add / Say a one-time entry):
+   a row on wide screens; on a phone the two can't fit side by
+   side, so they stack at one matched full width. */
+.action-pair { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+@media (max-width: 700px) {
+  .action-pair { flex-direction: column; align-items: stretch; }
+}

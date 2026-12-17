@@ -364,7 +364,7 @@
           <label for="manualDate">As of date</label>
           <input id="manualDate" type="date">
         </div>
-        <div><button class="btn secondary small" type="submit">Save starting balance</button></div>
+        <div class="form-actions"><button class="btn secondary small" type="submit">Save starting balance</button></div>
       </form>
       <p class="muted" id="manualNote">No bank needed — bills, one-time entries, and the whole money picture work with just a starting balance you type in.</p>
       <div class="vote-slot hidden">
@@ -434,7 +434,7 @@
           <label class="radio-row"><input type="radio" name="billHow" value="auto" checked> It comes out on its own</label>
           <label class="radio-row"><input type="radio" name="billHow" value="self"> I pay it myself</label>
         </div>
-        <div>
+        <div class="form-actions">
           <button class="btn small" type="submit" id="billSubmit">Add</button>
           <button class="btn secondary small" type="button" id="billAddBack">Back to the list</button>
         </div>
@@ -444,7 +444,7 @@
     <div class="panel view hidden col" id="viewAdhoc">
       <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
       <h2>One-time entries</h2>
-      <p><button class="btn" id="addAdhocBtn" type="button">+ Add a one-time entry</button>
+      <p class="action-pair"><button class="btn" id="addAdhocBtn" type="button">+ Add a one-time entry</button>
       <button class="btn secondary" id="voiceBtnList" type="button">🎙 Say a one-time entry</button></p>
       <p class="muted edit-hint">Each entry below is ready to change — fix anything right on its card and it saves as you type.</p>
       <p class="muted hidden" id="adhocReadonlyNote"></p>
@@ -477,7 +477,7 @@
         <div><label for="adhocAmount">Amount ($)</label><input id="adhocAmount" type="number" step="0.01" min="0.01" required></div>
         <div><label for="adhocDir">Which way?</label>
           <select id="adhocDir"><option value="out">Money out</option><option value="in">Money in</option></select></div>
-        <div><button class="btn small" type="submit">Add entry</button>
+        <div class="form-actions"><button class="btn small" type="submit">Add entry</button>
         <button class="btn secondary small" type="button" id="adhocAddBack">Back to the list</button></div>
       </form>
     </div>
