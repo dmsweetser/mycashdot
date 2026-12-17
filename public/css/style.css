@@ -972,6 +972,12 @@ form.grid .form-actions .btn { flex: none; }
 .radio-row { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
 .radio-row input { width: auto; flex: none; margin: 0; }
 
+/* Checkbox rows (round 33): the box sits beside its words, the
+   same way — the global width rule would otherwise stretch the
+   checkbox across the whole settings card. */
+.check-row { display: flex; align-items: center; gap: 8px; font-size: 0.95rem; color: var(--ink); font-weight: 600; margin: 14px 0 6px; cursor: pointer; }
+.check-row input { width: auto; flex: none; min-width: 22px; min-height: 22px; margin: 0; }
+
 /* Vote buttons: a tidy rounded-corner row, not a dashed oval —
    the long labels used to wrap inside a pill and read as blobs,
    worst in the narrow drawer (three-four lines). Same words,

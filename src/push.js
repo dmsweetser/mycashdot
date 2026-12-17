@@ -24,6 +24,7 @@ const webpush = require('web-push');
 const { getDb } = require('./db');
 const engine = require('./engine');
 const { mockMode } = require('./mock');
+const { todayBalance } = require('./projection');
 
 const WINDOW_DAYS = 7;
 
@@ -180,6 +181,53 @@ async function runPushAlertCheck({ today = engine.todayISO(), sendPush = sendPus
   return { sent };
 }
 
+/* --------------------- daily low-cash reminder -------------------- */
+
+/**
+ * The daily reminder (round 33, Daniel: "a daily reminder by default
+ * when you are under your warning number"). Rides the same hourly
+ * pass as the bill alerts (server.js calls both). For every
+ * non-guest owner who has the reminder on (low_alert_daily, default
+ * on): if TODAY's balance — the same number the home screen shows,
+ * from src/projection.js — is under their warning amount, send one
+ * push to their devices:
+ *   "Low cash: you're at $53.18 today — under your $500 warning amount."
+ * Exactly at the warning amount is NOT under it. One per day,
+ * recorded in low_alert_sends, so restarts and hourly passes never
+ * double-send. Like the bill alerts, reminders go to the OWNER's
+ * devices only, for the owner's own household.
+ * Two honest limits, by design:
+ *   - an owner with nothing entered yet (no bills, no entries, no
+ *     starting balance, no bank) gets nothing — there is no road
+ *     to be low on;
+ *   - outside mock mode, an owner with no subscribed device gets
+ *     nothing AND the day is not burned: if they switch alerts on
+ *     later that day, the next pass still sends it.
+ * @returns {{sent: number}}
+ */
+async function runLowCashCheck({ today = engine.todayISO(), sendPush = sendPushToUser } = {}) {
+  const db = getDb();
+  let sent = 0;
+  const owners = db.prepare('SELECT * FROM users WHERE is_guest = 0').all();
+  for (const owner of owners) {
+    if ((owner.low_alert_daily ?? 1) === 0) continue;
+    const threshold = owner.cash_threshold ?? 500;
+    const { balance, hasData } = todayBalance(owner, today);
+    if (!hasData) continue;
+    if (!(balance < threshold)) continue;
+    const already = db
+      .prepare('SELECT 1 FROM low_alert_sends WHERE user_id = ? AND date = ?')
+      .get(owner.id, today);
+    if (already) continue;
+    if (!mockMode() && subscriptionsFor(owner.id).length === 0) continue;
+    const body = `Low cash: you're at ${money(balance)} today — under your ${money(threshold)} warning amount.`;
+    await sendPush(owner.id, { title: 'MyCashDot', body });
+    db.prepare('INSERT INTO low_alert_sends (user_id, date) VALUES (?, ?)').run(owner.id, today);
+    sent++;
+  }
+  return { sent };
+}
+
 module.exports = {
   vapidPublicKey,
   pushConfigured,
@@ -188,6 +236,7 @@ module.exports = {
   subscriptionsFor,
   sendPushToUser,
   runPushAlertCheck,
+  runLowCashCheck,
   money,
   shortDate,
 };

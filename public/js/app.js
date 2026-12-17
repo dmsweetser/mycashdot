@@ -381,6 +381,7 @@ async function enterApp() {
   $('thresholdAmount').value = cashThreshold;
   glassesStyle = me.glassesStyle || 'none';
   applyGlasses();
+  if (typeof me.lowAlertDaily === 'boolean') $('lowAlertDaily').checked = me.lowAlertDaily;
   showSubscriptionNotice();
   await refreshHouseholds();
   await Promise.all([loadProjection(), loadBills(), loadAdhoc(), loadAccounts(), loadBilling(), loadVotes()]);
@@ -497,6 +498,11 @@ function takeProjectionMeta(data) {
     cashThreshold = data.cashThreshold;
     thresholdSavedValue = cashThreshold;
     $('thresholdAmount').value = cashThreshold;
+  }
+  /* The reminder toggle answers for the household on screen (the
+     owner's row), the same way the warning amount does. */
+  if (typeof data.lowAlertDaily === 'boolean') {
+    $('lowAlertDaily').checked = data.lowAlertDaily;
   }
   // The home readouts (current cash, next low) are renderDot's
   // job — it derives both from the rows themselves.
@@ -2930,6 +2936,22 @@ $('glassesSelect').addEventListener('change', async () => {
   }
 });
 $('glassesForm').addEventListener('submit', (e) => e.preventDefault());
+
+/* The daily low-cash reminder (round 33): a plain on/off switch,
+   on by default, saved the moment it flips — like everything else
+   in Settings, there is no Save button. It lives on the household
+   owner's row, next to the warning amount it reads. */
+$('lowAlertDaily').addEventListener('change', async () => {
+  const box = $('lowAlertDaily');
+  try {
+    const data = await api('/api/settings', { method: 'PUT', body: { lowAlertDaily: box.checked } });
+    if (data.owner && typeof data.owner.lowAlertDaily === 'boolean') box.checked = data.owner.lowAlertDaily;
+    settingNote('lowAlertError', '');
+    flashSaved('lowAlertSaved');
+  } catch (err) {
+    settingNote('lowAlertError', `Couldn't save that: ${err.message}`);
+  }
+});
 
 /* One-click Excel export: the workbook is built by the server from
    the household on screen, so the fetch carries the same household

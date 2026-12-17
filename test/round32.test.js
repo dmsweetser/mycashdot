@@ -61,7 +61,7 @@ test('round32: paired list actions stack matched on phones', async () => {
   assert.ok(/@media \(max-width: 700px\) \{\s*\.action-pair \{ flex-direction: column; align-items: stretch; \}/.test(css), 'on phones the pair stacks at one full width');
 });
 
-test('round32: shell is v27', async () => {
+test('round32: shell bumped past v27', async () => {
   const sw = read('public/sw.js');
-  assert.ok(sw.includes("SHELL_VERSION = 'v27'"), 'shell bumped v26 -> v27');
+  assert.ok(/SHELL_VERSION = 'v2[7-9]'/.test(sw), 'shell bumped v26 -> v27 (round 32), and on since');
 });

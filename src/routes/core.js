@@ -7,6 +7,7 @@ const household = require('../household');
 const engine = require('../engine');
 const mailer = require('../mailer');
 const { mockMode } = require('../mock');
+const { projectionStart } = require('../projection');
 
 const router = express.Router();
 
@@ -246,6 +247,12 @@ router.put('/settings', auth.requireAuth, household.resolveHousehold, household.
     }
     sets.push('cash_threshold = ?');
     vals.push(body.cashThreshold);
+  }
+  /* The daily low-cash reminder (round 33): on by default, saved on
+     the household owner's row next to the warning amount it reads. */
+  if ('lowAlertDaily' in body) {
+    sets.push('low_alert_daily = ?');
+    vals.push(body.lowAlertDaily ? 1 : 0);
   }
   /* The dot's glasses are the one setting that is NOT the household's:
      they're how the signed-in user's own dot looks, so they save on
@@ -493,32 +500,8 @@ router.get('/accounts', auth.requireAuth, household.resolveHousehold, (req, res)
   res.json({ accounts: rows });
 });
 
-/**
- * Starting point for the projection: a connected Plaid depository account
- * if the user has one (its available balance, from today); otherwise the
- * user's manual starting balance and date.
- */
-function projectionStart(user) {
-  const account = getDb()
-    .prepare(
-      `SELECT * FROM accounts WHERE user_id = ? AND type = 'depository'
-       ORDER BY (available_balance IS NULL), id LIMIT 1`
-    )
-    .get(user.id);
-  const today = engine.todayISO();
-  if (account) {
-    return {
-      source: 'plaid',
-      startingBalance: account.available_balance ?? account.current_balance ?? 0,
-      startDate: today,
-    };
-  }
-  return {
-    source: 'manual',
-    startingBalance: user.manual_start_balance ?? 0,
-    startDate: user.manual_start_date && user.manual_start_date <= today ? user.manual_start_date : today,
-  };
-}
+/* The projection's starting point is shared with the daily
+   low-cash reminder — see src/projection.js. */
 
 router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, res) => {
   const requested = Number.parseInt(req.query.days, 10);
@@ -648,6 +631,7 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
       role: req.household.role,
     },
     cashThreshold: owner.cash_threshold ?? 500,
+    lowAlertDaily: (owner.low_alert_daily ?? 1) !== 0,
     // Round 25: which slice was shipped, and where the road itself
     // truly begins and ends (the walk's bounds) — the client grows
     // its window toward these edges and no further.

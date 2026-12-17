@@ -591,6 +591,17 @@
           <button class="btn secondary small hidden" id="pushDisableBtn" type="button">Stop alerts on this device</button>
           <span class="muted hidden" id="pushOnNote">Alerts are on for this phone ✓</span>
         </div>
+        <!-- Round 33: the daily low-cash reminder. On by default;
+             it rides the same phone alerts, so it can only reach
+             phones where alerts are switched on — the words below
+             say exactly that, no pretending otherwise. -->
+        <label class="check-row" for="lowAlertDaily">
+          <input type="checkbox" id="lowAlertDaily" checked>
+          <span>Daily reminder when I'm under my warning amount</span>
+        </label>
+        <p class="muted">If your cash today drops under your warning amount (under Low-cash warning, above), your phone gets one reminder that day. It only reaches phones where alerts are switched on — if no phone is switched on, no reminder is sent.</p>
+        <span class="muted hidden" id="lowAlertSaved">Saved ✓</span>
+        <p class="error-text hidden" id="lowAlertError"></p>
       </div>
       <div class="settings-group install-group hidden">
         <h2>Get the app</h2>

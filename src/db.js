@@ -42,6 +42,9 @@ function migrate(db) {
   if (!userCols.includes('cash_threshold')) {
     db.exec('ALTER TABLE users ADD COLUMN cash_threshold REAL DEFAULT 500');
   }
+  if (!userCols.includes('low_alert_daily')) {
+    db.exec('ALTER TABLE users ADD COLUMN low_alert_daily INTEGER DEFAULT 1');
+  }
   // The dot's glasses (Dec 2026): a purely personal, cosmetic choice
   // ('none' | 'round' | 'square' | 'sun') saved on the signed-in
   // user's own row — never the household owner's.
@@ -145,6 +148,12 @@ CREATE TABLE IF NOT EXISTS users (
   -- Low-cash warning line (dollars): when the trend dips below this,
   -- the home line turns red. Default $500; the user can change it.
   cash_threshold REAL DEFAULT 500,
+  -- Daily low-cash phone reminder (round 33): 1 = once a day, when
+  -- today's cash is under the warning line, a push goes to the
+  -- owner's devices. ON by default; the owner can turn it off in
+  -- Settings. Lives on the household owner's row, like the warning
+  -- line itself.
+  low_alert_daily INTEGER DEFAULT 1,
   -- The dot's glasses: 'none' | 'round' | 'square' | 'sun' | 'star' |
   -- 'heart' | 'aviator' | 'readers'. Personal
   -- and cosmetic — it lives on the signed-in user's own row.
@@ -324,6 +333,16 @@ CREATE TABLE IF NOT EXISTS push_sends (
   kind TEXT NOT NULL CHECK (kind IN ('window', 'due')),
   sent_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (bill_id, occurrence_date, kind)
+);
+
+-- The daily low-cash reminder's own sends record (round 33): one
+-- row per owner per day the reminder went out, so the hourly pass
+-- and restarts can never send a second one the same day.
+CREATE TABLE IF NOT EXISTS low_alert_sends (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  sent_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, date)
 );
 
 CREATE TABLE IF NOT EXISTS plaid_transactions (

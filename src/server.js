@@ -206,6 +206,11 @@ function start() {
       push.runPushAlertCheck()
         .then((s) => { if (s.sent) console.log(`[push] sent ${s.sent} phone alert(s)`); })
         .catch((err) => console.error('[push] alert check failed:', err.message));
+      /* The daily low-cash reminder rides the same pass (round 33);
+         its own sends record keeps it to one a day. */
+      push.runLowCashCheck()
+        .then((s) => { if (s.sent) console.log(`[push] sent ${s.sent} low-cash reminder(s)`); })
+        .catch((err) => console.error('[push] low-cash check failed:', err.message));
     };
     setTimeout(runCheck, 60 * 1000).unref();
     setInterval(runCheck, 60 * 60 * 1000).unref();

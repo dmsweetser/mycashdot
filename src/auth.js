@@ -341,6 +341,7 @@ function publicUser(user) {
     manualStartDate: user.manual_start_date,
     isGuest: user.is_guest === 1,
     cashThreshold: user.cash_threshold ?? 500,
+    lowAlertDaily: (user.low_alert_daily ?? 1) !== 0,
     glassesStyle: user.glasses_style || 'none',
   };
 }
