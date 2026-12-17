@@ -63,5 +63,5 @@ test('round37: compression is whitespace only', async () => {
 
 test('round37: the shell bumped to v32 (pin moved forward by round 38)', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v34';"), 'SHELL_VERSION bumped v31 -> v32 (round 37) -> v33 (round 38) -> v34 (round 39)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v35';"), 'SHELL_VERSION bumped v31 -> v32 (round 37) -> v33 (round 38) -> v34 (round 39) -> v35 (round 40)');
 });

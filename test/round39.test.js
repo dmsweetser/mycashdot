@@ -168,11 +168,11 @@ test('no-transform rides on the documents — and NOT on the heavy assets (Part 
   assert.ok(!model.includes('no-transform'), `model file must stay compressible: ${model}`);
 });
 
-test('round 39 pins: shell v34, and the mobile-pass rules are in the CSS', async () => {
+test('round 39 pins: shell (v34 at round 39; pin moved forward each round since), and the mobile-pass rules are in the CSS', async () => {
   const fs2 = require('node:fs');
   const path2 = require('node:path');
   const sw = fs2.readFileSync(path2.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v34';"), 'shell bumped v33 -> v34 (round 39)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v35';"), 'shell bumped v33 -> v34 (round 39) -> v35 (round 40)');
   const css = fs2.readFileSync(path2.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
   assert.ok(css.includes('body:not(.home-view) header.appbar'), 'A2: the reading-view header carries a backdrop');
   assert.ok(css.includes('.dot-stage.has-pay-prompt .dot-date'), 'A3: the date steps aside while the pay prompt is up (phone)');

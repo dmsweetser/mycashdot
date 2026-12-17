@@ -958,21 +958,26 @@ function syncWowBadge() {
     lived inside the hover panel: "Needs paying" there only names
     bills due today or just overdue (his was 4 days out), and the
     Coming up list's 6 slots were filled by tomorrow's payday crowd
-    before its turn. So now the prompt stands on the stage itself,
+    before its turn. So the prompt stands on the stage itself,
     under the figures, on a fresh load with no tap at all.
-    Candidates answer for TODAY: pay-it-myself bills due from 3
-    days overdue (the reach "Needs paying" used before round 36)
-    through 6 days ahead, unpaid and unskipped, soonest first.
-    The prompt keeps this wider window by design even after
-    round 36 narrowed the BADGE to due-today-or-overdue — the
-    prompt names its due date in words, so a heads-up there is
-    information, not an alarm. The prompt names the soonest and
-    counts the rest; its button pays that one. */
+    Round 29 gave it a window of its own (3 days overdue through 6
+    ahead) and round 36 narrowed only the BADGE to due-today-or-
+    overdue, leaving the prompt wider. Round 40 (Daniel's phone
+    screenshot, Dec 17: the prompt naming a TOMORROW bill —
+    "I still see alerts for tomorrow") aligns the two: the prompt
+    answers to badgeDueNow's rule exactly — pay-it-myself bills
+    due TODAY or OVERDUE (any age), unpaid and unskipped, soonest
+    first — so the prompt is up exactly when the badge is lit,
+    names the same soonest bill, and its "+ N more to pay" counts
+    only that set. Paying from it steps within that set only,
+    never to a tomorrow bill. The wow FACE keeps its wider 7-day
+    window — surprise is a heads-up, not an alert. */
 function payCandidates() {
   if (!projRows.length || !projHasData) return [];
   const t = todayIdx();
+  if (t < 0) return [];
   const out = [];
-  for (let i = Math.max(0, t - 3); i <= Math.min(projRows.length - 1, t + 6); i++) {
+  for (let i = 0; i <= t; i++) {
     for (const item of projRows[i].due || []) {
       if (item.paySelf && item.kind === 'bill' && !item.skipped && !item.paid && item.billId) {
         out.push({ item, date: projRows[i].date });

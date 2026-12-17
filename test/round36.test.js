@@ -11,7 +11,9 @@
        no badge, and that's intended;
      - Needs paying reaches any overdue age, so the badge's tap
        guidance always has a row to land on;
-     - the pay prompt keeps its own window (round 29, unchanged);
+     - the pay prompt kept its own wider window in this round —
+       round 40 later aligned it to the badge's rule (see
+       round40.test.js); the pin below now guards that alignment;
      - the badge's aria-label no longer says "coming due";
      - the shell is at v31 (bumped per the standing rule). */
 
@@ -79,10 +81,11 @@ test('round36: Needs paying reaches any overdue age', async () => {
   assert.ok(!needs.includes('t - 3'), 'the old three-days-late drop-off is gone');
 });
 
-test('round36: the pay prompt window is untouched', async () => {
+test('round36->40: the pay prompt window was aligned to the badge in round 40', async () => {
   const js = await served('/js/app.js');
   const cands = fnBody(js, 'payCandidates');
-  assert.ok(cands.includes('Math.max(0, t - 3)') && cands.includes('t + 6'), 'the prompt keeps 3 overdue through 6 ahead');
+  assert.ok(cands.includes('for (let i = 0; i <= t; i++)'), 'the prompt scans the same road stretch as the badge');
+  assert.ok(!cands.includes('t + 6') && !cands.includes('t - 3'), 'the round-29 window (3 overdue through 6 ahead) is gone');
 });
 
 test('round36: the badge label says needs paying, not coming due', async () => {
@@ -93,5 +96,5 @@ test('round36: the badge label says needs paying, not coming due', async () => {
 
 test('round36: the shell bumped to v31 (pin moved forward by round 37)', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v34';"), 'SHELL_VERSION bumped v30 -> v31 (round 36) -> v32 (round 37) -> v33 (round 38) -> v34 (round 39)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v35';"), 'SHELL_VERSION bumped v30 -> v31 (round 36) -> v32 (round 37) -> v33 (round 38) -> v34 (round 39) -> v35 (round 40)');
 });
