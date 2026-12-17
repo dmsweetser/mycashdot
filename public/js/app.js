@@ -1944,6 +1944,39 @@ $('glassesSelect').addEventListener('change', async () => {
 });
 $('glassesForm').addEventListener('submit', (e) => e.preventDefault());
 
+/* One-click Excel export: the workbook is built by the server from
+   the household on screen, so the fetch carries the same household
+   header the API wrapper adds — a plain link would silently export
+   the caller's own money instead of the shared household being
+   viewed. Refusals (read-only buddies, the demo) come back as JSON
+   and land as a plain note under the button. */
+$('exportBtn').addEventListener('click', async () => {
+  settingNote('exportError', '');
+  try {
+    const headers = {};
+    if (currentHousehold.ownerId && me && currentHousehold.ownerId !== me.id) {
+      headers['X-Household'] = String(currentHousehold.ownerId);
+    }
+    const res = await fetch('/api/export.xlsx', { headers, credentials: 'same-origin' });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.message || 'The download didn\'t work — try again in a moment.');
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'mycashdot-export.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    showToast('Your spreadsheet is downloading.');
+  } catch (err) {
+    settingNote('exportError', err.message);
+  }
+});
+
 /* ------------------------------- billing ------------------------------- */
 
 async function loadBilling() {

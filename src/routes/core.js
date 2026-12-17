@@ -555,6 +555,55 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
 });
 
 /* ------------------------------------------------------------------ */
+/* Excel export — one click, a working sheet (see src/export.js).      */
+/* The owner and their edit buddies may download; a read buddy is      */
+/* refused (looking is all their share allows), and a guest is         */
+/* refused like every other account action. The workbook is built      */
+/* from the household OWNER's rows, whoever of the two is asking.      */
+/* ------------------------------------------------------------------ */
+
+router.get('/export.xlsx', auth.requireAuth, household.resolveHousehold, async (req, res, next) => {
+  if (req.user.is_guest) {
+    return res.status(403).json({
+      error: 'guest_demo',
+      message: 'You are playing with the demo — make your free account first, then your data is yours to download.',
+    });
+  }
+  if (req.household.role === 'read') {
+    return res.status(403).json({
+      error: 'read_only',
+      message: 'You can look at this money, but downloading it is for the owner and their change-it buddies.',
+    });
+  }
+  try {
+    const ownerId = req.household.ownerId;
+    const db = getDb();
+    const bills = db.prepare('SELECT * FROM bills WHERE user_id = ? ORDER BY anchor_date, id').all(ownerId);
+    const adhoc = db.prepare('SELECT * FROM adhoc WHERE user_id = ? ORDER BY date, id').all(ownerId);
+    const overrides = db
+      .prepare(
+        `SELECT o.*, b.name AS billName, b.kind AS billKind
+         FROM bill_overrides o JOIN bills b ON b.id = o.bill_id AND b.user_id = o.user_id
+         WHERE o.user_id = ? ORDER BY o.date`
+      )
+      .all(ownerId);
+    const { buildExportWorkbook } = require('../export');
+    const buffer = await buildExportWorkbook({
+      bills,
+      adhoc,
+      overrides,
+      start: projectionStart(req.household.owner),
+    });
+    res
+      .type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .set('Content-Disposition', 'attachment; filename="mycashdot-export.xlsx"')
+      .send(buffer);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/* ------------------------------------------------------------------ */
 /* Buddies — the owner shares their household by email. 'read'        */
 /* buddies can look; 'edit' buddies can change bills, entries,         */
 /* one-time changes and the warning line. Buddy management itself is   */
