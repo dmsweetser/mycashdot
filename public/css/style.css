@@ -186,16 +186,24 @@ input, select {
   width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px;
   font-size: 0.95rem; background: #fff; color: var(--ink);
 }
-/* Dropdowns get extra room on the right (round 25): the browser's
-   arrow lives there, and in a narrow field the words used to run
-   right up against it. The padding reserves the arrow's space, so
-   even the longest choice ("On the closest payday") sits clear.
-   28px, not more: at 32 the narrowest field (the Add form's "How
-   often") clipped the last letter of "Every 2 weeks"; 28 keeps a
-   clear gap and the whole word. Round 26 adds room AFTER the box
-   too — a right margin, so a dropdown never sits flush against
-   whatever follows it (the next field, a button, the card edge). */
-select { padding-right: 28px; margin-right: 10px; }
+/* Dropdowns get extra room on the right (round 25): the arrow
+   lives there, and in a narrow field the words used to run right
+   up against it. Round 26 added room AFTER the box too — a right
+   margin, so a dropdown never sits flush against whatever follows
+   it. Round 27 (Daniel): the browser's own arrow could still ride
+   ON the box's right border — so the app now draws the arrow
+   itself, inset 12px from the border with clear space around it,
+   and the text gets 38px of room so even the longest choice ("On
+   the closest payday") sits clear of it. The arrow is the same
+   on every dropdown in the app. */
+select {
+  padding-right: 38px; margin-right: 10px;
+  -webkit-appearance: none; appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 L6 8 L9.5 4.5' fill='none' stroke='%235b6b82' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 12px 12px;
+}
 .row-actions { white-space: nowrap; }
 .link-btn {
   display: inline-flex; align-items: center; justify-content: center;
@@ -356,15 +364,19 @@ body.household-readonly #optAdd { display: none !important; }
 }
 .dot-stage:active { cursor: grabbing; }
 #dotCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-/* The dot NEVER moves — it is pinned to the center of the stage.
-   Swiping pans the canvas behind it (the thick trend line), and the
-   line's height where it passes under the dot is the day's balance.
-   The dot itself is a paint drop: a soft pastel blob with a wet
+/* The dot never moves SIDEWAYS — it is pinned to the centre of
+   the stage, and swiping pans the canvas behind it (the thick
+   trend line). Up and down it rides: since round 27 the graph is
+   drawn to the road's own bounds (0 at the bottom, the highest
+   balance at the top), so the dot sits at the height of the day
+   it's on — app.js publishes that height as --dot-y on the stage,
+   and the dot, its badge and its figures all anchor to it. The
+   dot itself is a paint drop: a soft pastel blob with a wet
    sheen that slowly, gently wobbles — and when it first appears,
    paint swirls in from every side of the stage to become it (the
    .forming state hides it while the canvas does the swirling). */
 .big-dot {
-  position: absolute; left: 50%; top: 50%; width: 96px; height: 96px;
+  position: absolute; left: 50%; top: var(--dot-y, 50%); width: 96px; height: 96px;
   margin-left: -48px; margin-top: -48px;
   border-radius: 50%;
   z-index: 2;
@@ -419,14 +431,25 @@ body.household-readonly #optAdd { display: none !important; }
 
 /* The "!" badge at the dot's shoulder (round 22): a pay-it-myself
    bill is due within the next 7 days of today. Same warning red as
-   the low-cash line — it means "you have something to do". */
+   the low-cash line — it means "you have something to do". Since
+   round 27 it's a button: tapping it opens the Needs paying list
+   and shows the next step (see guideToNeedsPaying in app.js). */
 .dot-wow-badge {
-  position: absolute; left: 50%; top: 50%; z-index: 3;
+  position: absolute; left: 50%; top: var(--dot-y, 50%); z-index: 3;
   width: 27px; height: 27px; margin-left: 26px; margin-top: -66px;
   border-radius: 50%; background: #e05252; color: #fff;
-  font-size: 17px; font-weight: 800; line-height: 27px; text-align: center;
+  font: inherit; font-size: 17px; font-weight: 800; line-height: 1; text-align: center;
   border: 2.5px solid #fff; box-shadow: 0 3px 10px rgba(224, 82, 82, 0.45);
-  pointer-events: none;
+  padding: 0; cursor: pointer; pointer-events: auto;
+}
+.dot-wow-badge:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The plain next step, written inside the Needs paying list, and
+   the flash that lands the eye on it when the "!" badge is tapped. */
+.dp-needs-hint { margin: 2px 0 6px; font-size: 0.86rem; color: var(--muted); }
+.dp-guided { animation: dpGuideFlash 1.9s ease; border-radius: 10px; }
+@keyframes dpGuideFlash {
+  0%, 55% { background: rgba(224, 82, 82, 0.13); box-shadow: 0 0 0 6px rgba(224, 82, 82, 0.13); }
+  100% { background: transparent; box-shadow: 0 0 0 6px transparent; }
 }
 .glasses { opacity: 0; transition: opacity 0.2s ease; }
 .big-dot[data-glasses="round"] .glasses-round { opacity: 1; }
@@ -545,7 +568,16 @@ body.household-readonly #optAdd { display: none !important; }
 .dp-row span { color: var(--muted); }
 .dp-row strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dp-title { font-size: 0.82rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
-.dot-panel-bottom .n7-row { display: flex; gap: 10px; align-items: baseline; padding: 6px 2px; border-bottom: 1px solid #eef2f7; font-size: 0.92rem; }
+.dot-panel-bottom .n7-row { display: flex; gap: 10px; align-items: baseline; padding: 6px 2px; border-bottom: 1px solid #eef2f7; font-size: 0.92rem; flex-wrap: wrap; }
+/* A pay-it-myself row carries a tag and a Mark-as-paid button on
+   top of the day, name and amount — one item too many for the
+   panel's narrow card on a single line: the name used to be
+   squeezed to nothing and the button clipped off the card's edge
+   (round 27 find, on the very row the "!" badge guides you to).
+   Now the name keeps a floor of room and the button wraps to its
+   own line, right-aligned, where a thumb can reach it. */
+.dot-panel-bottom .n7-name { min-width: 64px; }
+.dot-panel-bottom .n7-paid-btn { margin-left: auto; }
 .dot-panel-bottom .n7-row:last-of-type { border-bottom: none; }
 /* The card is narrow: slimmer day column, and amounts never
    wrap — the name takes the ellipsis instead. */
@@ -721,7 +753,7 @@ body.household-readonly #optAdd { display: none !important; }
 /* The first time the road runs red, this says what red means —
    right under the figures. It retires with the drag hint. */
 .dot-note {
-  position: absolute; left: 50%; top: calc(50% + 142px); transform: translateX(-50%);
+  position: absolute; left: 50%; top: calc(var(--dot-y, 50%) + 142px); transform: translateX(-50%);
   z-index: 3; margin: 0; padding: 6px 12px; text-align: center;
   width: max-content; max-width: calc(100% - 32px);
   background: rgba(253, 236, 236, 0.95); border: 1px solid #f5c6c6;
@@ -748,8 +780,15 @@ body.household-readonly #optAdd { display: none !important; }
   position: absolute; left: 50%; transform: translateX(-50%);
   width: max-content; max-width: 92vw; text-align: center;
 }
-.dot-fig-top { bottom: calc(50% + 64px); }
-.dot-fig-bottom { top: calc(50% + 64px); }
+/* The figures hug the dot wherever it rides (--dot-y, round 27):
+   the current-cash stack sits just above it, the next-low stack
+   just below. When the dot rides within 150px of an edge, the
+   stack that would fall off the stage swaps to the roomier side
+   instead (app.js sets .dot-high / .dot-low on the stage). */
+.dot-fig-top { top: calc(var(--dot-y, 50%) - 64px); transform: translate(-50%, -100%); }
+.dot-fig-bottom { top: calc(var(--dot-y, 50%) + 64px); }
+.dot-stage.dot-high .dot-fig-top { top: calc(var(--dot-y) + 132px); transform: translateX(-50%); }
+.dot-stage.dot-low .dot-fig-bottom { top: calc(var(--dot-y) - 132px); transform: translate(-50%, -100%); }
 .dot-fig-label, .dot-fig-sub {
   font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em;
   text-transform: uppercase; color: var(--muted);
@@ -804,8 +843,8 @@ body.household-readonly #optAdd { display: none !important; }
   .big-dot { width: 84px; height: 84px; margin-left: -42px; margin-top: -42px; }
   /* The dot's figures sit a touch closer and smaller on a phone,
      with the smaller dot. */
-  .dot-fig-top { bottom: calc(50% + 58px); }
-  .dot-fig-bottom { top: calc(50% + 58px); }
+  .dot-fig-top { top: calc(var(--dot-y, 50%) - 58px); }
+  .dot-fig-bottom { top: calc(var(--dot-y, 50%) + 58px); }
   .dot-fig-amount { font-size: 1.55rem; }
   .dot-fig-bottom .dot-fig-amount { font-size: 1.25rem; }
   /* Phone widths: the stage canvas stays edge to edge, but the

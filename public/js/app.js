@@ -669,7 +669,9 @@ let dotGlide = false; // a dotGo glide is animating — it owns the roll meanwhi
 let dotGlideK = 0; // the running glide's eased progress, for the roll lerp
 let dotGlideRollFrom = 0; // the roll the running glide started from
 let dotGlideRollTo = 0; // the roll the running glide is headed to
-const PX_PER_DAY = 60; // stage pixels per day — the dot-drag and the canvas share this (40 until round 26: Daniel asked for more air between days)
+const PX_PER_DAY = 240; // stage pixels per day — the dot-drag and the canvas share this (40 → 60 in round 26, quadrupled to 240 in round 27: Daniel asked for much more air between days)
+const ROAD_TOP_PAD = 56; // the road's highest balance rides this far below the stage's top edge
+const ROAD_BOT_PAD = 56; // and its floor (0, or the lowest dip) rides this far above the bottom edge
 let dotAnim = null;
 let cashThreshold = 500; // below this much cash, the line turns red (user setting)
 let thresholdSavedValue = null; // the warning amount the server last confirmed (settings auto-save)
@@ -755,23 +757,31 @@ function dotScale() {
   const rows = projRows;
   const t = rows.findIndex((r) => r.date === todayISO());
   const ti = t >= 0 ? t : 0;
-  const from = Math.max(0, ti - 7);
-  let horizon = ti + 30;
-  if (projLow && projLow.date) {
-    const li = rows.findIndex((r) => r.date === projLow.date);
-    if (li >= ti) horizon = li + 2;
+  // Round 27 (Daniel): the graph's vertical bounds are the road's
+  // own — 0 at the bottom and the highest balance anywhere on the
+  // loaded road at the top. The old scale zoomed to a window
+  // around today, so a higher stretch further along could shoot
+  // clean off the top of the stage. If the road dips below zero,
+  // the bottom follows it to the lowest point instead (and
+  // drawDotCanvas draws a zero hairline), so the line still never
+  // leaves the stage.
+  let lo = 0;
+  let hi = 0;
+  for (const r of rows) {
+    if (r.balance < lo) lo = r.balance;
+    if (r.balance > hi) hi = r.balance;
   }
-  const to = Math.min(rows.length - 1, horizon);
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (let i = from; i <= to; i++) {
-    if (rows[i].balance < lo) lo = rows[i].balance;
-    if (rows[i].balance > hi) hi = rows[i].balance;
-  }
-  if (!Number.isFinite(lo)) { lo = 0; hi = 1; }
-  if (hi - lo < 100) { hi += 50; lo -= 50; }
-  const pad = (hi - lo) * 0.18;
-  return { lo: lo - pad, hi: hi + pad, todayBal: rows[ti] ? rows[ti].balance : 0 };
+  // A nearly flat road still gets a readable span.
+  if (hi - lo < 100) hi = lo + 100;
+  return { lo, hi, todayBal: rows[ti] ? rows[ti].balance : 0 };
+}
+
+/** The stage y (px from the top) where a balance sits under the
+    round-27 bounds — shared by the canvas and the intro swirl, so
+    the drops always gather exactly where the dot will rest. */
+function roadY(bal, H) {
+  const { lo, hi } = dotScale();
+  return ROAD_TOP_PAD + (hi - bal) * ((H - ROAD_TOP_PAD - ROAD_BOT_PAD) / (hi - lo));
 }
 
 /** Index of today's row in the projection (rows can start in the past). */
@@ -889,6 +899,37 @@ function syncWowBadge() {
   const badge = $('dotWowBadge');
   if (badge) badge.classList.toggle('hidden', !wowDueFrom(todayIdx()));
 }
+
+/** The badge is a button (round 27, Daniel): tapping it must GUIDE
+    the person into what to do, not just sit there meaning
+    something. So a tap opens the dot panel on the Needs paying
+    list — where the next step is written out in plain words —
+    flashes that list so the eye lands on it, and puts keyboard
+    focus on the first "Mark as paid" still waiting, so Enter does
+    the thing. Marking it paid clears the badge (syncWowBadge runs
+    on every projection load). */
+function guideToNeedsPaying() {
+  openDotPanel();
+  // Land on the row that actually needs doing. Needs paying
+  // holds the bills due today or just overdue; a bill the badge
+  // means that's still a few days out lives in Coming up instead,
+  // wearing its "! you pay this one" tag — so look there second.
+  // Either way: scroll the row into view inside the card, flash
+  // it, and put its Mark as paid under the user's finger
+  // (keyboard focus included).
+  const panel = $('dotPanel');
+  const btn = panel.querySelector('#dpNeedsList .n7-paid-btn:not(.is-paid)')
+    || panel.querySelector('#dpBills .n7-paid-btn:not(.is-paid)');
+  if (!btn) return;
+  const row = btn.closest('.n7-row') || btn;
+  row.scrollIntoView({ block: 'nearest' });
+  row.classList.remove('dp-guided');
+  void row.offsetWidth; // restart the flash if it's tapped twice
+  row.classList.add('dp-guided');
+  setTimeout(() => row.classList.remove('dp-guided'), 1900);
+  btn.focus({ preventScroll: true });
+}
+$('dotWowBadge').addEventListener('click', guideToNeedsPaying);
 /** Tween the shown rotation to a target, easing out. */
 function animateRollTo(targetDeg, ms, onDone) {
   if (dotRollAnim) { cancelAnimationFrame(dotRollAnim); dotRollAnim = null; }
@@ -932,6 +973,17 @@ function paintDotFigures() {
   const isToday = row.date === todayISO();
   $('dotDate').textContent = prettyDate(row.date) + (isToday ? ' (today)' : '');
   $('figCurrent').textContent = money(row.balance);
+  // The label names the day you're standing on (round 27, Daniel):
+  // today's money is "Current cash"; a future day's money is the
+  // cash that will be available then, so it says "Available Cash";
+  // a past day gets its own plain words instead of borrowing
+  // today's. (The dot panel's "Current cash" row always shows
+  // today's real balance, so its label never changes.)
+  const figLabel = $('figCurrentLabel');
+  if (figLabel) {
+    const today = todayISO();
+    figLabel.textContent = row.date > today ? 'Available Cash' : row.date < today ? 'Cash that day' : 'Current cash';
+  }
   $('dotFigTop').classList.toggle('below', row.balance < cashThreshold);
   const low = nextFutureLow(dotIdx);
   const figLow = $('figLow');
@@ -998,9 +1050,11 @@ function renderDot() {
 
 /** The stage's background: one thick, smooth line — the trending
     cash — over a soft fill, with a faint hairline at today's balance
-    level. The world moves in BOTH directions under the pinned dot:
-    sideways for the days, and up/down so the dot is always exactly
-    ON the line. Wherever the cash drops below the warning amount
+    level. The world pans sideways under the dot for the days; up
+    and down, the line is drawn to the road's own bounds (0 at the
+    bottom, the highest balance at the top) and the dot rides at
+    the height of the day it's on, so the dot is always exactly ON
+    the line. Wherever the cash drops below the warning amount
     (cashThreshold, default $500), the line turns red. */
 function drawDotCanvas() {
   const cv = $('dotCanvas');
@@ -1028,11 +1082,23 @@ function drawDotCanvas() {
   const iA = Math.floor(dotPos);
   const iB = Math.min(projRows.length - 1, iA + 1);
   const selBal = projRows[iA].balance + (projRows[iB].balance - projRows[iA].balance) * (dotPos - iA);
-  const pxPer = (H - 56) / (hi - lo); // stage pixels per dollar
-  const y = (bal) => H / 2 + (selBal - bal) * pxPer;
+  // The vertical mapping is ABSOLUTE (round 27): the top of the
+  // stage is the road's highest balance and the bottom is its
+  // floor, so the world no longer pans up and down at all — the
+  // line stays put and the DOT rides at the height of the day it's
+  // on. The stage learns that height through --dot-y; the dot, its
+  // "!" badge and its figures are all anchored to it in the CSS.
+  const pxPer = (H - ROAD_TOP_PAD - ROAD_BOT_PAD) / (hi - lo); // stage pixels per dollar
+  const y = (bal) => ROAD_TOP_PAD + (hi - bal) * pxPer;
+  const yDot = y(selBal);
+  stage.style.setProperty('--dot-y', `${yDot.toFixed(1)}px`);
+  // When the dot rides high or low, the figure that would fall off
+  // the stage swaps to the dot's roomier side (see the CSS).
+  stage.classList.toggle('dot-high', yDot < 150);
+  stage.classList.toggle('dot-low', yDot > H - 150);
 
-  // Today's level: a faint hairline that rides with the world, so the
-  // line crossing above or below it reads as up or down from today.
+  // Today's level: a faint hairline across the graph, so the line
+  // crossing above or below it reads as up or down from today.
   ctx.beginPath();
   ctx.setLineDash([5, 6]);
   ctx.moveTo(0, y(todayBal));
@@ -1041,6 +1107,17 @@ function drawDotCanvas() {
   ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.setLineDash([]);
+
+  // When the road dips under water, zero gets its own solid
+  // hairline — that's the line that matters down there.
+  if (lo < 0) {
+    ctx.beginPath();
+    ctx.moveTo(0, y(0));
+    ctx.lineTo(W, y(0));
+    ctx.strokeStyle = 'rgba(100, 116, 139, 0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
 
   const cx = W / 2;
   const px = PX_PER_DAY; // stage pixels per day while panning
@@ -1157,7 +1234,13 @@ function playDotIntro() {
       color: shades[i % shades.length],
     });
   }
-  dotIntro = { start: performance.now(), drops, cx: W / 2, cy: H / 2, dotR: ($('bigDot').offsetHeight || 96) / 2 };
+  // The drops gather where the dot will rest: centre stage across,
+  // and at the height of the day it's standing on up/down (the dot
+  // rides the line's height since round 27).
+  const iA = Math.floor(dotPos);
+  const iB = Math.min(projRows.length - 1, iA + 1);
+  const restBal = projRows[iA].balance + (projRows[iB].balance - projRows[iA].balance) * (dotPos - iA);
+  dotIntro = { start: performance.now(), drops, cx: W / 2, cy: roadY(restBal, H), dotR: ($('bigDot').offsetHeight || 96) / 2 };
   $('bigDot').classList.add('forming');
   const frame = (t) => {
     if (!dotIntro) return; // cancelled (a drag grabbed the stage)
@@ -1351,14 +1434,23 @@ function buildN7Row(row, item) {
 }
 
 /** The dot panel's "Coming up" card: the next several occurrences
-    from TODAY (not from the day you're standing on), however far
-    ahead they fall. */
+    from the day you're standing on when that's ahead of today
+    (round 27, Daniel: standing in the future should show what's
+    coming from there, and the title says so — "Coming up from
+    Dec 28"). Standing on today or a past day, it starts from
+    today as it always did. "Needs paying" (built above this card)
+    is NOT moved: it always answers for real today, which is where
+    the "!" badge points. */
 function buildPanelBills() {
   buildNeedsPaying();
   const wrap = $('dpBills');
   wrap.innerHTML = '';
+  const t = todayIdx();
+  const from = dotIdx > t ? dotIdx : t;
+  const title = $('dpComingTitle');
+  if (title) title.textContent = from > t ? `Coming up from ${shortDay(projRows[from].date)}` : 'Coming up';
   let n = 0;
-  for (let i = todayIdx(); i < projRows.length && n < 6; i++) {
+  for (let i = from; i < projRows.length && n < 6; i++) {
     for (const item of projRows[i].due || []) {
       if (n >= 6) break;
       wrap.appendChild(buildN7Row(projRows[i], item));

@@ -136,6 +136,6 @@ test('round25: the shell carries back buttons, Add panels, and the windowed clie
   assert.ok(!js.includes("api('/api/projection?days=370')"), 'the old whole-road fetch is gone');
 
   const css = await (await fetch(`${base}/css/style.css`)).text();
-  assert.ok(/select \{[^}]*padding-right: 28px/.test(css), 'dropdowns keep their words clear of the arrow');
+  assert.ok(/select \{[^}]*padding-right: (28|38)px/.test(css), 'dropdowns keep their words clear of the arrow (28px in round 25; 38px since round 27 drew the arrow itself)');
   assert.ok(css.includes('.card-list .edit-card:nth-child(even)'), 'zebra shading on the cards');
 });

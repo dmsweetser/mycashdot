@@ -249,8 +249,11 @@
         <!-- The "!" badge (round 22): sits at the dot's shoulder
              whenever a pay-it-myself bill is due within the next
              7 days of TODAY — whether or not the dot is browsing
-             some other day. It means: you have something to do. -->
-        <div class="dot-wow-badge hidden" id="dotWowBadge" aria-hidden="true">!</div>
+             some other day. It means: you have something to do.
+             Since round 27 it's a real button: tapping it opens
+             the panel on the Needs paying list and shows the next
+             step, instead of leaving the person to guess. -->
+        <button type="button" class="dot-wow-badge hidden" id="dotWowBadge" aria-label="A bill you pay yourself is coming due — tap to see what to do">!</button>
         <!-- Hover (or tap, on touch) the dot and this opens: totals
              above the dot, the upcoming bills below it — and the
              "+ Add one-time" pill folded into the bottom card. -->
@@ -262,9 +265,10 @@
           <div class="dot-panel-card dot-panel-bottom" id="dotPanelBottom">
             <div id="dpNeeds" class="hidden">
               <div class="dp-title">Needs paying</div>
+              <p class="dp-needs-hint" id="dpNeedsHint">These are bills you pay yourself. When you've paid one, tap <strong>Mark as paid</strong> on it.</p>
               <div id="dpNeedsList"></div>
             </div>
-            <div class="dp-title">Coming up</div>
+            <div class="dp-title" id="dpComingTitle">Coming up</div>
             <div id="dpBills"></div>
             <button class="dp-add" id="optAdd" type="button">
               <span class="opt-label">+ Add one-time</span><span class="opt-sub" id="optAddSub"></span>
@@ -283,7 +287,7 @@
              rewrites the amounts as the selected day moves. -->
         <div class="dot-figs" id="dotFigs" aria-hidden="true">
           <div class="dot-fig dot-fig-top" id="dotFigTop">
-            <div class="dot-fig-label">Current cash</div>
+            <div class="dot-fig-label" id="figCurrentLabel">Current cash</div>
             <div class="dot-fig-amount" id="figCurrent">—</div>
           </div>
           <div class="dot-fig dot-fig-bottom" id="dotFigBottom">
