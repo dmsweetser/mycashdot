@@ -257,8 +257,8 @@ input, select {
    paint swirls in from every side of the stage to become it (the
    .forming state hides it while the canvas does the swirling). */
 .big-dot {
-  position: absolute; left: 50%; top: 50%; width: 144px; height: 144px;
-  margin-left: -72px; margin-top: -72px;
+  position: absolute; left: 50%; top: 50%; width: 96px; height: 96px;
+  margin-left: -48px; margin-top: -48px;
   border-radius: 56% 44% 55% 45% / 52% 56% 44% 48%;
   z-index: 2;
   background:
@@ -338,12 +338,12 @@ input, select {
 }
 .dot-panel.show .dot-panel-card { opacity: 1; }
 .dot-panel-top {
-  bottom: calc(50% + 94px); transform: translate(-50%, 10px);
-  max-height: calc(50% - 110px); overflow-y: auto;
+  bottom: calc(50% + 64px); transform: translate(-50%, 10px);
+  max-height: calc(50% - 80px); overflow-y: auto;
 }
 .dot-panel-bottom {
-  top: calc(50% + 94px); transform: translate(-50%, -10px);
-  max-height: calc(50% - 110px); overflow-y: auto;
+  top: calc(50% + 64px); transform: translate(-50%, -10px);
+  max-height: calc(50% - 80px); overflow-y: auto;
 }
 .dot-panel.show .dot-panel-top,
 .dot-panel.show .dot-panel-bottom { transform: translate(-50%, 0); }
@@ -380,7 +380,6 @@ input, select {
   box-shadow: 0 10px 28px rgba(224, 82, 82, 0.35), inset 0 0 0 5px rgba(224, 82, 82, 0.55);
 }
 .big-dot.warn::after { border-color: rgba(224, 82, 82, 0.55); }
-.dot-balance strong.below { color: var(--bad); }
 
 /* Next-7 rows for repeating bills can be tapped to change one day.
    They should LOOK tappable before any hover: a faint permanent
@@ -432,36 +431,42 @@ input, select {
 }
 .dot-hint { text-align: center; color: var(--muted); font-size: 0.85rem; margin: 10px 0 0; transition: opacity 0.6s; }
 .dot-hint.faded { opacity: 0; }
-/* The headline numbers ride on the stage itself, along its bottom:
-   always visible with the dot, no hover or tap needed. The overlay
-   never takes pointer events (stage drags pass straight through);
-   only the Back-to-today button is clickable. It sits below the
-   hover panel (z 4); renderDot hides it entirely when there's no
-   data (the empty-state veil owns the stage then). */
+/* The headline numbers curve around the dot itself: an SVG overlay
+   the size of the stage carries the current-cash text on a slight
+   arc over the dot's top and the next-low text on a slight arc
+   under its bottom — always visible, no hover or tap needed.
+   app.js lays the two arc paths out around the dot (which is pinned
+   to the stage's center) and rewrites the texts as the selected day
+   moves. The overlay never takes pointer events (stage drags pass
+   straight through) and sits below the hover panel (z 4);
+   renderDot hides it when there's no data (the empty-state veil
+   owns the stage then). */
+.dot-arcs {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  z-index: 3; pointer-events: none; overflow: visible;
+  transition: opacity 0.25s ease;
+}
+.arc-text { font-weight: 700; letter-spacing: 0.05em; fill: var(--ink); }
+.arc-top-text { font-size: 21px; }
+.arc-bottom-text { font-size: 16.5px; fill: #475569; }
+.arc-text.below { fill: var(--bad); }
+/* The quiet selected-day line rides along the stage's bottom edge.
+   The overlay never takes pointer events (stage drags pass straight
+   through); only the Back-to-today button is clickable. */
 .dot-detail {
   position: absolute; left: 0; right: 0; bottom: 16px; z-index: 3;
   text-align: center; margin: 0; padding: 0 16px;
   pointer-events: none;
   transition: opacity 0.25s ease;
 }
-/* While the hover/tap panel is open, its bottom card would land
-   right where these figures sit — and its top card repeats the
-   same two numbers — so the on-stage figures step aside. */
-.dot-stage.panel-open .dot-detail { opacity: 0; }
+/* While the hover/tap panel is open, its cards would land right
+   where the arc texts and the day line sit — and its top card
+   repeats the same two numbers — so the on-stage texts step aside. */
+.dot-stage.panel-open .dot-detail,
+.dot-stage.panel-open .dot-arcs { opacity: 0; }
 .dot-detail .btn { pointer-events: auto; }
 .dot-detail p { margin: 8px 0 0; }
 .dot-date { font-size: 1.05rem; font-weight: 600; }
-.dot-figures {
-  display: flex; justify-content: center; align-items: flex-start;
-  gap: 6px 52px; flex-wrap: wrap; margin-top: 4px;
-}
-.dot-cap {
-  display: block; font-size: 0.78rem; font-weight: 700;
-  letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted);
-}
-.dot-balance strong { font-size: 2.2rem; line-height: 1.2; }
-.dot-low strong { font-size: 1.8rem; line-height: 1.2; color: var(--bad); }
-.dot-low-date { display: block; color: var(--muted); font-size: 0.9rem; margin-top: 1px; }
 
 /* The next-7 list sits on the page, no panel box around it. */
 .next7 { max-width: 560px; margin: 0 auto 18px; }
@@ -482,14 +487,10 @@ input, select {
 .settings-row .muted { flex: 1; min-width: 220px; }
 
 @media (max-width: 700px) {
-  .big-dot { width: 126px; height: 126px; margin-left: -63px; margin-top: -63px; }
-  /* The panel cards clear the (smaller) phone dot by less. */
-  .dot-panel-top { bottom: calc(50% + 82px); }
-  .dot-panel-bottom { top: calc(50% + 82px); }
-  /* The two headline numbers stack a little tighter on a phone. */
-  .dot-figures { gap: 4px 30px; }
-  .dot-balance strong { font-size: 1.9rem; }
-  .dot-low strong { font-size: 1.55rem; }
+  .big-dot { width: 84px; height: 84px; margin-left: -42px; margin-top: -42px; }
+  /* The arc texts shrink a touch on a phone, with the smaller dot. */
+  .arc-top-text { font-size: 18px; }
+  .arc-bottom-text { font-size: 14.5px; }
   /* Phone widths: the stage and timeline canvases stay edge to
      edge, but the TEXT under them must not — the home readouts, the
      next-7 list, and the verse get the standard gutter on both

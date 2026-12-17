@@ -424,14 +424,16 @@ function todayIdx() {
   return t >= 0 ? t : 0;
 }
 
-/** The next future low: the lowest balance on any day AFTER today,
-    across the whole projection — not just the dip before the next
-    payday (the server's summary figure is that narrower thing).
-    The first day that reaches the minimum is the one named. */
-function nextFutureLow() {
+/** The next low after a given row (today, unless one is passed):
+    the lowest balance on any day strictly AFTER that row, across
+    the whole projection — not just the dip before the next payday
+    (the server's summary figure is that narrower thing). The first
+    day that reaches the minimum is the one named. */
+function nextFutureLow(fromIdx) {
   if (!projRows.length) return null;
+  const from = fromIdx === undefined ? todayIdx() : fromIdx;
   let best = null;
-  for (let i = todayIdx() + 1; i < projRows.length; i++) {
+  for (let i = from + 1; i < projRows.length; i++) {
     if (!best || projRows[i].balance < best.amount) {
       best = { amount: projRows[i].balance, date: projRows[i].date };
     }
@@ -439,16 +441,58 @@ function nextFutureLow() {
   return best;
 }
 
+/* The arc texts around the dot. The dot is pinned to the stage's
+   center, so both arcs are laid out around that point: the top arc
+   bows over the dot's top curve, the bottom arc under its bottom
+   curve (drawn right-to-left under the dot, which is what makes
+   its letters sit upright and read left-to-right). The radii leave
+   a small gap between the dot's edge and each baseline. Called
+   from drawDotCanvas, so the arcs follow any stage resize. */
+const ARC_GAP = 16; // px between the dot's edge and each arc's baseline
+function layoutDotArcs() {
+  const stage = $('dotStage');
+  const svg = $('dotArcs');
+  if (!stage || !svg) return;
+  const W = stage.clientWidth;
+  const H = stage.clientHeight;
+  if (!W || !H) return;
+  const dotR = ($('bigDot').offsetHeight || 96) / 2;
+  const cx = W / 2;
+  const cy = H / 2;
+  // Top-arc letters grow outward from their baseline; bottom-arc
+  // letters grow inward (their tops point at the dot). So the top
+  // baseline sits one gap off the dot's edge, and the bottom
+  // baseline sits a gap plus a cap height off it — both bands of
+  // letters then clear the dot by the same margin.
+  const rTop = dotR + ARC_GAP;
+  $('arcTopPath').setAttribute('d', `M ${cx - rTop} ${cy} A ${rTop} ${rTop} 0 0 1 ${cx + rTop} ${cy}`);
+  const rBot = dotR + ARC_GAP + 12;
+  $('arcBottomPath').setAttribute('d', `M ${cx + rBot} ${cy} A ${rBot} ${rBot} 0 0 1 ${cx - rBot} ${cy}`);
+  // A figure too wide for its arc would lose its end letters (SVG
+  // doesn't render glyphs past a path's end) — squeeze it to fit.
+  for (const [textId, r] of [['arcTopText', rTop], ['arcBottomText', rBot]]) {
+    const tp = $(textId);
+    const textEl = tp.closest('text');
+    tp.removeAttribute('textLength');
+    let w = 0;
+    try { w = textEl.getComputedTextLength(); } catch { /* not laid out yet */ }
+    if (w > Math.PI * r * 0.98) {
+      tp.setAttribute('textLength', String(Math.round(Math.PI * r * 0.98)));
+      tp.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+    }
+  }
+}
+
 function renderDot() {
   const has = projRows.length > 0 && projHasData;
   $('dotEmpty').classList.toggle('hidden', has);
   $('bigDot').classList.toggle('hidden', !has);
   $('dotDetail').classList.toggle('hidden', !has);
+  $('dotArcs').classList.toggle('hidden', !has);
   if (!has) {
     $('dotDate').textContent = '—';
-    $('statBalance').textContent = '—';
-    $('statLow').textContent = '—';
-    $('statLowDate').textContent = '';
+    $('arcTopText').textContent = '';
+    $('arcBottomText').textContent = '';
     $('next7List').innerHTML = '';
     $('next7Empty').classList.remove('hidden');
     drawDotCanvas();
@@ -458,17 +502,20 @@ function renderDot() {
   dotIdx = Math.round(dotPos);
   const row = projRows[dotIdx];
   const isToday = row.date === todayISO();
-  // The quiet line names the day you're standing on — and, when it
-  // isn't today, that day's balance too. The two headline numbers
-  // never move with the drag: current cash is always today's
-  // balance, and the next low point is the lowest day still ahead.
-  $('dotDate').textContent = prettyDate(row.date) + (isToday ? ' (today)' : ` — ${money(row.balance)}`);
-  const todayRow = projRows[todayIdx()];
-  $('statBalance').textContent = money(todayRow.balance);
-  $('statBalance').classList.toggle('below', todayRow.balance < cashThreshold);
-  const low = nextFutureLow();
-  $('statLow').textContent = low ? money(low.amount) : '—';
-  $('statLowDate').textContent = low ? `on ${prettyDate(low.date)}` : '';
+  // The quiet line names the day you're standing on. The two
+  // headline numbers curve around the dot and are figured as of
+  // THAT day: the arc over the top carries the day's balance, and
+  // the arc underneath carries the lowest balance still ahead of
+  // it. Both rewrite on every frame of a drag, so they track the
+  // day under the dot live and settle on the snapped day.
+  $('dotDate').textContent = prettyDate(row.date) + (isToday ? ' (today)' : '');
+  const topText = $('arcTopText');
+  topText.textContent = `Current cash ${money(row.balance)}`;
+  topText.closest('text').classList.toggle('below', row.balance < cashThreshold);
+  const low = nextFutureLow(dotIdx);
+  const botText = $('arcBottomText');
+  botText.textContent = low ? `Next low ${money(low.amount)} · ${shortDay(low.date)}` : 'No lower days ahead';
+  botText.closest('text').classList.toggle('below', !!low && low.amount < cashThreshold);
   $('bigDot').classList.toggle('warn', row.balance < cashThreshold);
   $('dotToday').classList.toggle('hidden', isToday);
   drawDotCanvas();
@@ -600,6 +647,9 @@ function drawDotCanvas() {
       }
     }
   }
+  // The arc texts around the dot ride on an SVG overlay, not this
+  // canvas — keep their paths fitted to the stage's current size.
+  layoutDotArcs();
 }
 
 /* ------- the paint-drop entrance: paint swirls in from every side
@@ -631,7 +681,7 @@ function playDotIntro() {
       color: shades[i % shades.length],
     });
   }
-  dotIntro = { start: performance.now(), drops, cx: W / 2, cy: H / 2, dotR: ($('bigDot').offsetHeight || 144) / 2 };
+  dotIntro = { start: performance.now(), drops, cx: W / 2, cy: H / 2, dotR: ($('bigDot').offsetHeight || 96) / 2 };
   $('bigDot').classList.add('forming');
   const frame = (t) => {
     if (!dotIntro) return; // cancelled (a drag grabbed the stage)

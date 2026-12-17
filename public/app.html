@@ -88,8 +88,8 @@
          header, which grows a hairline under it only on this view)
          and the verse bar. Between them, the dot stage fills what's
          left of the viewport, with the two headline numbers (current
-         cash, and the next low point still ahead) riding on the
-         stage itself, always visible. The next 7 days live below
+         cash, and the next low still ahead) curving around the dot
+         itself, always visible. The next 7 days live below
          the frame. Everything else is behind the hamburger menu. -->
     <div class="view" id="viewHome">
       <div class="home-frame">
@@ -117,14 +117,24 @@
           <p>Your road ahead will appear here.</p>
           <p><button class="btn small" type="button" id="dotSeedBtn">Load sample data</button></p>
         </div>
-        <!-- The two headline numbers live ON the stage, under the
-             dot — always visible, no hover or tap needed. -->
+        <!-- The two headline numbers curve around the dot itself:
+             current cash along a slight arc over its top, the next
+             low along a slight arc under its bottom — always
+             visible, no hover or tap needed, and figured as of the
+             day you're standing on. app.js writes the text onto the
+             two textPaths and lays the arc paths out around the dot. -->
+        <svg class="dot-arcs" id="dotArcs" aria-hidden="true" focusable="false">
+          <defs>
+            <path id="arcTopPath" fill="none" d=""></path>
+            <path id="arcBottomPath" fill="none" d=""></path>
+          </defs>
+          <text class="arc-text arc-top-text"><textPath id="arcTopText" href="#arcTopPath" startOffset="50%" text-anchor="middle"></textPath></text>
+          <text class="arc-text arc-bottom-text"><textPath id="arcBottomText" href="#arcBottomPath" startOffset="50%" text-anchor="middle"></textPath></text>
+        </svg>
+        <!-- The quiet selected-day line and the way back to today,
+             along the stage's bottom edge. -->
         <div class="dot-detail" id="dotDetail">
           <div class="dot-date" id="dotDate">—</div>
-          <div class="dot-figures">
-            <div class="dot-figure dot-balance" id="statBalanceWrap"><span class="dot-cap">Current cash</span><strong id="statBalance">—</strong></div>
-            <div class="dot-figure dot-low" id="statLowWrap"><span class="dot-cap">Next low point</span><strong id="statLow">—</strong><span class="dot-low-date" id="statLowDate"></span></div>
-          </div>
           <p><button class="btn secondary small hidden" id="dotToday" type="button">Back to today</button></p>
         </div>
       </div>
