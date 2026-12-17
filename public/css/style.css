@@ -431,25 +431,44 @@ input, select {
 }
 .dot-hint { text-align: center; color: var(--muted); font-size: 0.85rem; margin: 10px 0 0; transition: opacity 0.6s; }
 .dot-hint.faded { opacity: 0; }
-/* The headline numbers curve around the dot itself: an SVG overlay
-   the size of the stage carries the current-cash text on a slight
-   arc over the dot's top and the next-low text on a slight arc
-   under its bottom — always visible, no hover or tap needed.
-   app.js lays the two arc paths out around the dot (which is pinned
-   to the stage's center) and rewrites the texts as the selected day
-   moves. The overlay never takes pointer events (stage drags pass
-   straight through) and sits below the hover panel (z 4);
-   renderDot hides it when there's no data (the empty-state veil
-   owns the stage then). */
-.dot-arcs {
-  position: absolute; inset: 0; width: 100%; height: 100%;
-  z-index: 3; pointer-events: none; overflow: visible;
+/* The headline numbers stand straight over and under the dot:
+   plain centered stacks — a small, quiet uppercase label and a
+   larger amount — always visible, no hover or tap needed. app.js
+   rewrites the amounts as the selected day moves. The amounts hug
+   the dot: the current-cash label sits outside (above) its amount,
+   and the next-low label and date sit outside (below) its amount,
+   so the two stacks mirror each other. The wrapper never takes
+   pointer events (stage drags pass straight through) and sits
+   below the hover panel (z 4); renderDot hides it when there's no
+   data (the empty-state veil owns the stage then). */
+.dot-figs {
+  position: absolute; inset: 0; z-index: 3; pointer-events: none;
   transition: opacity 0.25s ease;
 }
-.arc-text { font-weight: 700; letter-spacing: 0.05em; fill: var(--ink); }
-.arc-top-text { font-size: 21px; }
-.arc-bottom-text { font-size: 16.5px; fill: #475569; }
-.arc-text.below { fill: var(--bad); }
+.dot-fig {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: 92vw; text-align: center;
+}
+.dot-fig-top { bottom: calc(50% + 64px); }
+.dot-fig-bottom { top: calc(50% + 64px); }
+.dot-fig-label, .dot-fig-sub {
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em;
+  text-transform: uppercase; color: var(--muted);
+}
+.dot-fig-label { margin-bottom: 3px; }
+.dot-fig-sub { margin-top: 4px; }
+.dot-fig-amount {
+  font-size: 1.8rem; font-weight: 700; line-height: 1.1;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+  color: var(--ink);
+}
+.dot-fig-bottom .dot-fig-amount { font-size: 1.45rem; }
+.dot-fig-amount.none-ahead {
+  font-size: 1.05rem; font-weight: 600; color: var(--muted);
+  white-space: normal;
+}
+.dot-fig.below .dot-fig-amount { color: var(--bad); }
+.dot-fig.below .dot-fig-sub { color: var(--bad); }
 /* The quiet selected-day line rides along the stage's bottom edge.
    The overlay never takes pointer events (stage drags pass straight
    through); only the Back-to-today button is clickable. */
@@ -460,10 +479,10 @@ input, select {
   transition: opacity 0.25s ease;
 }
 /* While the hover/tap panel is open, its cards would land right
-   where the arc texts and the day line sit — and its top card
+   where the dot's figures and the day line sit — and its top card
    repeats the same two numbers — so the on-stage texts step aside. */
 .dot-stage.panel-open .dot-detail,
-.dot-stage.panel-open .dot-arcs { opacity: 0; }
+.dot-stage.panel-open .dot-figs { opacity: 0; }
 .dot-detail .btn { pointer-events: auto; }
 .dot-detail p { margin: 8px 0 0; }
 .dot-date { font-size: 1.05rem; font-weight: 600; }
@@ -488,9 +507,12 @@ input, select {
 
 @media (max-width: 700px) {
   .big-dot { width: 84px; height: 84px; margin-left: -42px; margin-top: -42px; }
-  /* The arc texts shrink a touch on a phone, with the smaller dot. */
-  .arc-top-text { font-size: 18px; }
-  .arc-bottom-text { font-size: 14.5px; }
+  /* The dot's figures sit a touch closer and smaller on a phone,
+     with the smaller dot. */
+  .dot-fig-top { bottom: calc(50% + 58px); }
+  .dot-fig-bottom { top: calc(50% + 58px); }
+  .dot-fig-amount { font-size: 1.55rem; }
+  .dot-fig-bottom .dot-fig-amount { font-size: 1.25rem; }
   /* Phone widths: the stage and timeline canvases stay edge to
      edge, but the TEXT under them must not — the home readouts, the
      next-7 list, and the verse get the standard gutter on both

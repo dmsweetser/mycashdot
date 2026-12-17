@@ -88,9 +88,10 @@
          header, which grows a hairline under it only on this view)
          and the verse bar. Between them, the dot stage fills what's
          left of the viewport, with the two headline numbers (current
-         cash, and the next low still ahead) curving around the dot
-         itself, always visible. The next 7 days live below
-         the frame. Everything else is behind the hamburger menu. -->
+         cash above the dot, and the next low still ahead below it)
+         standing straight over and under the dot, always visible.
+         The next 7 days live below the frame. Everything else is
+         behind the hamburger menu. -->
     <div class="view" id="viewHome">
       <div class="home-frame">
       <div class="dot-stage" id="dotStage">
@@ -103,7 +104,6 @@
           <div class="dot-panel-card dot-panel-top" id="dotPanelTop">
             <div class="dp-row"><span>Current cash</span><strong id="dpCurrent">—</strong></div>
             <div class="dp-row"><span>Next low</span><strong id="dpLow">—</strong></div>
-            <div class="dp-row"><span>Next 30 days</span><strong id="dpFlow">—</strong></div>
           </div>
           <div class="dot-panel-card dot-panel-bottom" id="dotPanelBottom">
             <div class="dp-title">Coming up</div>
@@ -117,20 +117,22 @@
           <p>Your road ahead will appear here.</p>
           <p><button class="btn small" type="button" id="dotSeedBtn">Load sample data</button></p>
         </div>
-        <!-- The two headline numbers curve around the dot itself:
-             current cash along a slight arc over its top, the next
-             low along a slight arc under its bottom — always
-             visible, no hover or tap needed, and figured as of the
-             day you're standing on. app.js writes the text onto the
-             two textPaths and lays the arc paths out around the dot. -->
-        <svg class="dot-arcs" id="dotArcs" aria-hidden="true" focusable="false">
-          <defs>
-            <path id="arcTopPath" fill="none" d=""></path>
-            <path id="arcBottomPath" fill="none" d=""></path>
-          </defs>
-          <text class="arc-text arc-top-text"><textPath id="arcTopText" href="#arcTopPath" startOffset="50%" text-anchor="middle"></textPath></text>
-          <text class="arc-text arc-bottom-text"><textPath id="arcBottomText" href="#arcBottomPath" startOffset="50%" text-anchor="middle"></textPath></text>
-        </svg>
+        <!-- The two headline numbers stand straight over and under
+             the dot: current cash above it, the next low below it —
+             plain stacked text (a small quiet label, a larger
+             amount), always visible, no hover or tap needed, and
+             figured as of the day you're standing on. app.js
+             rewrites the amounts as the selected day moves. -->
+        <div class="dot-figs" id="dotFigs" aria-hidden="true">
+          <div class="dot-fig dot-fig-top" id="dotFigTop">
+            <div class="dot-fig-label">Current cash</div>
+            <div class="dot-fig-amount" id="figCurrent">—</div>
+          </div>
+          <div class="dot-fig dot-fig-bottom" id="dotFigBottom">
+            <div class="dot-fig-amount" id="figLow">—</div>
+            <div class="dot-fig-sub" id="figLowSub"></div>
+          </div>
+        </div>
         <!-- The quiet selected-day line and the way back to today,
              along the stage's bottom edge. -->
         <div class="dot-detail" id="dotDetail">

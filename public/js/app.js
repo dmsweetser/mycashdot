@@ -441,60 +441,17 @@ function nextFutureLow(fromIdx) {
   return best;
 }
 
-/* The arc texts around the dot. The dot is pinned to the stage's
-   center, so both arcs are laid out around that point: the top arc
-   bows over the dot's top curve, the bottom arc under its bottom
-   curve. Both paths travel left-to-right — over the top for one,
-   under the bottom for the other — which is what leaves both
-   strings' letters upright and reading left-to-right (the bottom
-   one's tops point in at the dot). The radii leave a small gap
-   between the dot's edge and each baseline. Called from
-   drawDotCanvas, so the arcs follow any stage resize. */
-const ARC_GAP = 16; // px between the dot's edge and each arc's baseline
-function layoutDotArcs() {
-  const stage = $('dotStage');
-  const svg = $('dotArcs');
-  if (!stage || !svg) return;
-  const W = stage.clientWidth;
-  const H = stage.clientHeight;
-  if (!W || !H) return;
-  const dotR = ($('bigDot').offsetHeight || 96) / 2;
-  const cx = W / 2;
-  const cy = H / 2;
-  // Top-arc letters grow outward from their baseline; bottom-arc
-  // letters grow inward (their tops point at the dot). So the top
-  // baseline sits one gap off the dot's edge, and the bottom
-  // baseline sits a gap plus a cap height off it — both bands of
-  // letters then clear the dot by the same margin.
-  const rTop = dotR + ARC_GAP;
-  $('arcTopPath').setAttribute('d', `M ${cx - rTop} ${cy} A ${rTop} ${rTop} 0 0 1 ${cx + rTop} ${cy}`);
-  const rBot = dotR + ARC_GAP + 12;
-  $('arcBottomPath').setAttribute('d', `M ${cx - rBot} ${cy} A ${rBot} ${rBot} 0 0 0 ${cx + rBot} ${cy}`);
-  // A figure too wide for its arc would lose its end letters (SVG
-  // doesn't render glyphs past a path's end) — squeeze it to fit.
-  for (const [textId, r] of [['arcTopText', rTop], ['arcBottomText', rBot]]) {
-    const tp = $(textId);
-    const textEl = tp.closest('text');
-    tp.removeAttribute('textLength');
-    let w = 0;
-    try { w = textEl.getComputedTextLength(); } catch { /* not laid out yet */ }
-    if (w > Math.PI * r * 0.98) {
-      tp.setAttribute('textLength', String(Math.round(Math.PI * r * 0.98)));
-      tp.setAttribute('lengthAdjust', 'spacingAndGlyphs');
-    }
-  }
-}
-
 function renderDot() {
   const has = projRows.length > 0 && projHasData;
   $('dotEmpty').classList.toggle('hidden', has);
   $('bigDot').classList.toggle('hidden', !has);
   $('dotDetail').classList.toggle('hidden', !has);
-  $('dotArcs').classList.toggle('hidden', !has);
+  $('dotFigs').classList.toggle('hidden', !has);
   if (!has) {
     $('dotDate').textContent = '—';
-    $('arcTopText').textContent = '';
-    $('arcBottomText').textContent = '';
+    $('figCurrent').textContent = '—';
+    $('figLow').textContent = '—';
+    $('figLowSub').textContent = '';
     $('next7List').innerHTML = '';
     $('next7Empty').classList.remove('hidden');
     drawDotCanvas();
@@ -505,19 +462,20 @@ function renderDot() {
   const row = projRows[dotIdx];
   const isToday = row.date === todayISO();
   // The quiet line names the day you're standing on. The two
-  // headline numbers curve around the dot and are figured as of
-  // THAT day: the arc over the top carries the day's balance, and
-  // the arc underneath carries the lowest balance still ahead of
-  // it. Both rewrite on every frame of a drag, so they track the
-  // day under the dot live and settle on the snapped day.
+  // headline numbers stand over and under the dot and are figured
+  // as of THAT day: the one above carries the day's balance, and
+  // the one below carries the lowest balance still ahead of it.
+  // Both rewrite on every frame of a drag, so they track the day
+  // under the dot live and settle on the snapped day.
   $('dotDate').textContent = prettyDate(row.date) + (isToday ? ' (today)' : '');
-  const topText = $('arcTopText');
-  topText.textContent = `Current cash ${money(row.balance)}`;
-  topText.closest('text').classList.toggle('below', row.balance < cashThreshold);
+  $('figCurrent').textContent = money(row.balance);
+  $('dotFigTop').classList.toggle('below', row.balance < cashThreshold);
   const low = nextFutureLow(dotIdx);
-  const botText = $('arcBottomText');
-  botText.textContent = low ? `Next low ${money(low.amount)} · ${shortDay(low.date)}` : 'No lower days ahead';
-  botText.closest('text').classList.toggle('below', !!low && low.amount < cashThreshold);
+  const figLow = $('figLow');
+  figLow.textContent = low ? money(low.amount) : 'No lower days ahead';
+  figLow.classList.toggle('none-ahead', !low);
+  $('figLowSub').textContent = low ? `Next low · ${shortDay(low.date)}` : '';
+  $('dotFigBottom').classList.toggle('below', !!low && low.amount < cashThreshold);
   $('bigDot').classList.toggle('warn', row.balance < cashThreshold);
   $('dotToday').classList.toggle('hidden', isToday);
   drawDotCanvas();
@@ -649,9 +607,6 @@ function drawDotCanvas() {
       }
     }
   }
-  // The arc texts around the dot ride on an SVG overlay, not this
-  // canvas — keep their paths fitted to the stage's current size.
-  layoutDotArcs();
 }
 
 /* ------- the paint-drop entrance: paint swirls in from every side
@@ -1045,18 +1000,6 @@ function refreshDotPanel() {
   $('dpCurrent').textContent = money(projRows[t].balance);
   const low = nextFutureLow();
   $('dpLow').textContent = low ? `${money(low.amount)} on ${shortDay(low.date)}` : '—';
-  // Money in / money out over the next 30 days, summed from the
-  // occurrences themselves (skipped ones don't move money).
-  let inSum = 0;
-  let outSum = 0;
-  for (let i = t + 1; i <= Math.min(projRows.length - 1, t + 30); i++) {
-    for (const d of projRows[i].due || []) {
-      if (d.skipped) continue;
-      if (d.kind === 'income' || (d.kind === 'adhoc' && d.amount > 0)) inSum += Math.abs(d.amount);
-      else outSum += Math.abs(d.amount);
-    }
-  }
-  $('dpFlow').textContent = `+${money(inSum)} in · −${money(outSum)} out`;
   buildPanelBills();
 }
 function openDotPanel() {
