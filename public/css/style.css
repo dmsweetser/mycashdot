@@ -348,6 +348,9 @@ input, select {
   padding: 14px 20px 16px;
 }
 .verse-bar blockquote { max-width: 720px; margin: 0 auto; }
+/* Philippians 4:13 stands on its own line under the 4:11–12 text —
+   the promise gets its own breath. */
+.verse-bar .v413 { display: block; margin-top: 3px; }
 .verse-line {
   margin: 16px 0 0; text-align: center; font-style: italic;
   color: var(--muted); font-size: 13.5px;
