@@ -57,5 +57,22 @@
       <p>MyCashDot is a planning tool, not financial advice. &copy; MyCashDot.</p>
     </footer>
   </div>
+  <script>
+    /* GoatCounter pageviews, only when the server has a site code
+       configured — with none, no analytics script loads at all.
+       Counts this page view and nothing else: no cookies, no user
+       data, ever. */
+    fetch('/api/config')
+      .then((r) => r.json())
+      .then((cfg) => {
+        if (!cfg.goatcounterCode) return;
+        const s = document.createElement('script');
+        s.async = true;
+        s.src = 'https://gc.zgo.at/count.js';
+        s.dataset.goatcounter = 'https://' + cfg.goatcounterCode + '.goatcounter.com/count';
+        document.head.appendChild(s);
+      })
+      .catch(() => {});
+  </script>
 </body>
 </html>

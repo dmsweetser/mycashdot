@@ -45,11 +45,11 @@ app.use(
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", 'https://cdn.plaid.com'],
+        scriptSrc: ["'self'", 'https://cdn.plaid.com', 'https://gc.zgo.at'],
         frameSrc: ['https://cdn.plaid.com'],
-        connectSrc: ["'self'", 'https://cdn.plaid.com', 'https://*.plaid.com'],
+        connectSrc: ["'self'", 'https://cdn.plaid.com', 'https://*.plaid.com', 'https://*.goatcounter.com'],
         styleSrc: ["'self'"],
-        imgSrc: ["'self'", 'data:'],
+        imgSrc: ["'self'", 'data:', 'https://*.goatcounter.com'],
         ...(servedOverHttps ? {} : { upgradeInsecureRequests: null }),
       },
     },

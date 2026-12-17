@@ -13,7 +13,8 @@ const router = express.Router();
 /* Public runtime config the frontend adapts to. Currently just the
    mock-mode flag (see src/mock.js) — no secrets, safe unauthenticated. */
 router.get('/config', (req, res) => {
-  res.json({ mockMode: mockMode() });
+  const { goatcounterCode } = require('../analytics');
+  res.json({ mockMode: mockMode(), goatcounterCode: goatcounterCode() || null });
 });
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;

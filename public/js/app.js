@@ -28,6 +28,42 @@ let csrfToken = null;
 let me = null;
 let isGuest = false; // true while playing in the auto-created demo account
 let appConfig = { mockMode: false };
+
+/* ------------------------- analytics ------------------------- */
+/* GoatCounter pageviews, only when the server says a site code is
+   configured (appConfig.goatcounterCode from /api/config) — with no
+   code, no script loads at all. Privacy-strict by construction: the
+   only thing ever counted is a clean view path like /app/bills —
+   never query strings, emails, amounts, or anything about the
+   money. View switches count as pageviews because the app is one
+   page; the on-load auto-count is disabled so the first counted
+   path is the first real view, not /app.html. */
+let gcScriptReady = false;
+let gcPendingPath = null;
+
+function setupAnalytics() {
+  const code = appConfig.goatcounterCode;
+  if (!code) return;
+  window.goatcounter = { no_onload: true };
+  const s = document.createElement('script');
+  s.async = true;
+  s.src = 'https://gc.zgo.at/count.js';
+  s.dataset.goatcounter = `https://${code}.goatcounter.com/count`;
+  s.addEventListener('load', () => {
+    gcScriptReady = true;
+    if (gcPendingPath) { const p = gcPendingPath; gcPendingPath = null; countViewPath(p); }
+  });
+  document.head.appendChild(s);
+}
+
+function countViewPath(path) {
+  if (!appConfig.goatcounterCode) return;
+  if (gcScriptReady && window.goatcounter && typeof window.goatcounter.count === 'function') {
+    window.goatcounter.count({ path });
+  } else {
+    gcPendingPath = path; // the script is still loading; count on arrival
+  }
+}
 let editingBillId = null;
 // Households (buddies): whose money the app is showing. 'owner' is
 // your own; a shared household carries the owner's id + email and a
@@ -405,6 +441,7 @@ function showView(name) {
   document.querySelectorAll('.drawer-item').forEach((b) =>
     b.classList.toggle('active', b.dataset.view === name));
   closeDrawer();
+  countViewPath(`/app/${name}`);
   if (name === 'home') renderDot();
   if (name === 'buddies') loadBuddies();
   window.scrollTo(0, 0);
@@ -2365,6 +2402,7 @@ updateInstallButtons();
   try {
     appConfig = await api('/api/config');
   } catch { appConfig = { mockMode: false }; }
+  setupAnalytics();
   if (appConfig.mockMode) {
     $('authMockWrap').classList.remove('hidden');
   }
