@@ -279,7 +279,12 @@
                  the pinned "+ Add one-time" pill. -->
             <div class="dp-scroll">
               <div id="dpNeeds" class="hidden">
-                <div class="dp-title" id="dpNeedsTitle">Needs paying</div>
+                <!-- Round 49: the heading is a real button — in
+                     the "All paid ✓" state it is the section's
+                     collapse toggle (chevron + aria-expanded are
+                     app.js/CSS work); in "Needs paying" it sits
+                     disabled, a plain heading as before. -->
+                <button type="button" class="dp-title dp-needs-toggle" id="dpNeedsTitle" disabled>Needs paying</button>
                 <p class="dp-needs-hint" id="dpNeedsHint">These are bills you pay yourself. When you've paid one, tap <strong>Mark as paid</strong> on it.</p>
                 <div id="dpNeedsList"></div>
               </div>

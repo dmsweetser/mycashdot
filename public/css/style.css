@@ -657,6 +657,33 @@ body.household-readonly #optAdd { display: none !important; }
 .dot-panel-bottom #dpNeeds.all-paid .n7-row {
   padding: 3px 2px; font-size: 0.86rem; opacity: 0.62;
 }
+/* Round 49 (Daniel): the Needs paying heading is a real button
+   (the all-paid collapse toggle) wearing the .dp-title look —
+   strip the UA button chrome so the heading renders exactly
+   as the div it replaces; family comes from the page, the rest
+   of the title type (size, weight, tracking, colour) already
+   rides the .dp-title class. Outside the all-paid state the
+   button sits disabled: a plain heading, no toggle. */
+.dp-needs-toggle {
+  display: block; width: 100%; text-align: left;
+  background: none; border: none; padding: 0;
+  font-family: inherit; cursor: default;
+}
+/* In the all-paid state the heading row is the toggle: a full
+   44px thumb target with a chevron at its right edge that
+   turns over when the section is unfolded. */
+#dpNeeds.all-paid .dp-needs-toggle {
+  display: flex; align-items: center; min-height: 44px; cursor: pointer;
+}
+#dpNeeds.all-paid .dp-needs-toggle::after {
+  content: '▾'; margin-left: auto; font-size: 1rem; line-height: 1;
+  transition: transform 0.15s ease;
+}
+#dpNeeds.all-paid:not(.collapsed) .dp-needs-toggle::after { transform: rotate(180deg); }
+/* Collapsed (the all-paid default): only the heading row
+   shows — the hint and the tucked rows fold away entirely. */
+#dpNeeds.collapsed .dp-needs-hint,
+#dpNeeds.collapsed #dpNeedsList { display: none; }
 /* "+ Add one-time", folded into the bottom card as its footer. */
 .dp-add {
   display: flex; flex-direction: column; align-items: center; gap: 0;

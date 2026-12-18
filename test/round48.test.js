@@ -37,7 +37,7 @@
        with an accessible label, and is wired to closeDotPanel;
      - Escape close (pre-existing) and the badge's guidance
        route through openDotPanel are untouched;
-     - the shell is at v43 (bumped per the standing rule). */
+     - the shell is at v44 (bumped per the standing rule). */
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -82,13 +82,16 @@ test('round48: buildNeedsPaying flips the heading off the paid state of its rows
   assert.ok(needs.includes('const allPaid = n > 0 && !anyUnpaid;'), 'all-paid means non-empty and nothing waiting');
   assert.ok(needs.includes("block.classList.toggle('all-paid', allPaid);"), 'the tuck class rides the same fact');
   assert.ok(needs.includes("$('dpNeedsTitle')"), 'the flip writes to the heading element');
-  assert.ok(needs.includes("allPaid ? 'All paid ✓' : 'Needs paying'"), 'the heading text flips with the state');
+  assert.ok(needs.includes("allPaid ? `All paid ✓ (${n})` : 'Needs paying'"),
+    'the heading text flips with the state (round 49 added the paid count)');
 });
 
 test('round48: the Needs paying heading carries the id the flip writes to', async () => {
   const html = await served('/app');
-  assert.ok(html.includes('<div class="dp-title" id="dpNeedsTitle">Needs paying</div>'),
-    'the heading starts as "Needs paying" and is addressable');
+  assert.ok(html.includes('id="dpNeedsTitle"'),
+    'the heading is addressable by the id the flip writes to');
+  assert.ok(html.includes('>Needs paying</button>'),
+    'the heading starts as "Needs paying" (a button since round 49 — the all-paid collapse toggle — disabled outside that state)');
 });
 
 test('round48: the tucked look is in the CSS — green heading, compact subdued rows', async () => {
@@ -155,7 +158,7 @@ test('round48: the X is wired to close, and the older close/open paths survive',
     'an open panel still refreshes to the day a drag lands on');
 });
 
-test('round48: the shell bumped to v43', async () => {
+test('round48: the shell bumped to v44', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v43';"), 'SHELL_VERSION bumped v42 -> v43 (round 48)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v44';"), 'SHELL_VERSION bumped v42 -> v43 (round 48) -> v44 (round 49)');
 });

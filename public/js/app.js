@@ -1769,7 +1769,25 @@ function buildPanelBills() {
     in place the moment the last waiting bill is marked paid —
     and flips back the moment one is un-paid or a new one comes
     due. A mixed section keeps the "Needs paying" heading and
-    the live rows, exactly as before. */
+    the live rows, exactly as before.
+    Round 49 (Daniel: "Can all paid be collapsable, and default
+    to collapsed?"): in the all-paid state the section is
+    COLLAPSIBLE and starts COLLAPSED — only the heading row
+    shows, wearing the paid count ("All paid ✓ (3)") and a
+    chevron; the heading itself is the toggle (a real button,
+    aria-expanded kept honest). Tapping it unfolds the tucked
+    rows (the undo still lives on them); tapping again folds
+    them away. Collapsed is the default whenever the all-paid
+    state is freshly entered — the flip into it, a panel
+    reopen, a change of standing day — while a manual unfolding
+    persists across rebuilds that keep the state, until the
+    state flips away or the panel closes. "Needs paying" is
+    NOT collapsible: its heading button sits disabled, a plain
+    heading as before. */
+let dpNeedsExpanded = false;
+let dpNeedsWasAllPaid = false;
+let dpNeedsDayKey = null;
+
 function buildNeedsPaying() {
   const block = $('dpNeeds');
   const list = $('dpNeedsList');
@@ -1793,8 +1811,33 @@ function buildNeedsPaying() {
   block.classList.toggle('hidden', n === 0);
   const allPaid = n > 0 && !anyUnpaid;
   block.classList.toggle('all-paid', allPaid);
+  // Round 49: entering the all-paid state (from a mixed or
+  // waiting build) starts it collapsed; staying in it across a
+  // rebuild keeps a manual unfolding. Leaving the state always
+  // resets, so the next entry starts collapsed too.
+  if (!allPaid || !dpNeedsWasAllPaid) dpNeedsExpanded = false;
+  dpNeedsWasAllPaid = allPaid;
+  block.classList.toggle('collapsed', allPaid && !dpNeedsExpanded);
   const needsTitle = $('dpNeedsTitle');
-  if (needsTitle) needsTitle.textContent = allPaid ? 'All paid ✓' : 'Needs paying';
+  if (needsTitle) {
+    needsTitle.textContent = allPaid ? `All paid ✓ (${n})` : 'Needs paying';
+    needsTitle.disabled = !allPaid;
+    if (allPaid) needsTitle.setAttribute('aria-expanded', String(dpNeedsExpanded));
+    else needsTitle.removeAttribute('aria-expanded');
+  }
+}
+
+/* Round 49: the all-paid heading is the collapse toggle. It
+   only answers in the all-paid state (the button is disabled
+   otherwise, and this guards the same fact); the flip is a
+   class + aria change, no rebuild — so the tucked rows keep
+   their exact round-48 selves for the undo. */
+function toggleNeedsAllPaid() {
+  const block = $('dpNeeds');
+  if (!block.classList.contains('all-paid')) return;
+  dpNeedsExpanded = !dpNeedsExpanded;
+  block.classList.toggle('collapsed', !dpNeedsExpanded);
+  $('dpNeedsTitle').setAttribute('aria-expanded', String(dpNeedsExpanded));
 }
 
 /* ------- changing one single bill day: "just this once" ------- */
@@ -2176,6 +2219,10 @@ let dotPanelOpen = false;
 
 function refreshDotPanel() {
   if (!projRows.length) return;
+  // Round 49: a change of standing day re-enters the panel's
+  // states fresh — the all-paid section returns to collapsed.
+  const dayKey = projRows[dotIdx] ? projRows[dotIdx].date : null;
+  if (dayKey !== dpNeedsDayKey) { dpNeedsDayKey = dayKey; dpNeedsExpanded = false; }
   $('optAddSub').textContent = `on ${shortDay(projRows[dotIdx].date)}`;
   // The panel's cash row speaks for the day you're standing on
   // (round 29, Daniel: "in the hover view, Current cash should be
@@ -2209,6 +2256,9 @@ function closeDotPanel() {
   $('dotPanel').setAttribute('aria-hidden', 'true');
   $('dotStage').classList.remove('panel-open');
   dotPanelOpen = false;
+  // Round 49: a reopened panel finds the all-paid section
+  // collapsed again, whatever state it was left in.
+  dpNeedsExpanded = false;
 }
 function dotOptAdd() {
   closeDotPanel();
@@ -2227,6 +2277,10 @@ $('optAdd').addEventListener('click', dotOptAdd);
    the one close the panel answers to, alongside Escape and
    leaving Home — no hover-out, no click-outside. */
 $('dotPanelClose').addEventListener('click', closeDotPanel);
+
+/* Round 49: the Needs paying heading doubles as the all-paid
+   section's collapse toggle (disabled outside that state). */
+$('dpNeedsTitle').addEventListener('click', toggleNeedsAllPaid);
 
 (function initDotGestures() {
   const dot = $('bigDot');
