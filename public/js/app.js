@@ -1760,7 +1760,17 @@ let needsOccKeys = new Set();
     here; the 6 slots backfill with the next items beyond that
     set. Needs paying stays anchored to real today wherever the
     dot stands, so the exclusion holds from a future standing
-    day too. */
+    day too.
+    Round 55 (Daniel: "Do the same for coming up."): the
+    Coming up heading is a collapse toggle exactly like On
+    this day's — a real button on the round-49 pattern,
+    carrying the count of rows actually shown, the capped
+    count ("Coming up (6)", "Coming up after Sun, Dec 27
+    (6)") — and it likewise starts OPEN: dpComingExpanded
+    starts true and the fresh entries (a change of standing
+    day, a panel close) return it to open. Never stored. */
+let dpComingExpanded = true;
+
 function buildPanelBills() {
   buildNeedsPaying();
   buildOnThisDay();
@@ -1768,8 +1778,6 @@ function buildPanelBills() {
   wrap.innerHTML = '';
   const t = todayIdx();
   const from = dotIdx + 1;
-  const title = $('dpComingTitle');
-  if (title) title.textContent = dotIdx === t ? 'Coming up' : `Coming up after ${shortDay(projRows[dotIdx].date)}`;
   let n = 0;
   for (let i = from; i < projRows.length && n < 6; i++) {
     for (const item of projRows[i].due || []) {
@@ -1785,6 +1793,23 @@ function buildPanelBills() {
     p.textContent = 'Nothing coming up.';
     wrap.appendChild(p);
   }
+  const title = $('dpComingTitle');
+  if (title) {
+    const base = dotIdx === t ? 'Coming up' : `Coming up after ${shortDay(projRows[dotIdx].date)}`;
+    title.textContent = `${base} (${n})`;
+    title.setAttribute('aria-expanded', String(dpComingExpanded));
+  }
+  const comingBlock = $('dpComing');
+  if (comingBlock) comingBlock.classList.toggle('collapsed', !dpComingExpanded);
+}
+
+/* Round 55: the Coming up heading is its collapse toggle,
+   the same in-place flip as On this day's — class + aria,
+   no rebuild, so the rows keep their exact selves. */
+function toggleComingUp() {
+  dpComingExpanded = !dpComingExpanded;
+  $('dpComing').classList.toggle('collapsed', !dpComingExpanded);
+  $('dpComingTitle').setAttribute('aria-expanded', String(dpComingExpanded));
 }
 
 /** "On this day" (round 54, Daniel): the standing day's own
@@ -1801,7 +1826,21 @@ function buildPanelBills() {
     title is "On this day" on today itself and names the day
     anywhere else ("On Sun, Dec 27"). Rows are the panel's
     ordinary rows — same tags, same paid markers, same tap-to-
-    change — built by buildN7Row like everywhere else. */
+    change — built by buildN7Row like everywhere else.
+    Round 55 (Daniel: "Can you make them collapsable but
+    default to open?"): the heading is a collapse toggle on
+    the round-49 pattern — a real button, a chevron, aria-
+    expanded kept honest — and it carries the day's count
+    ("On this day (5)"). The default is the opposite of the
+    all-paid section's: OPEN. dpDayExpanded starts true, a
+    manual fold persists across rebuilds of the same day,
+    and the fresh entries reset it to open — a change of
+    standing day (refreshDotPanel, on dpDayKey) and a panel
+    close (closeDotPanel). The state is never stored
+    anywhere: a collapse is an in-the-moment tidying. */
+let dpDayExpanded = true;
+let dpDayKey = null;
+
 function buildOnThisDay() {
   const block = $('dpDay');
   const list = $('dpDayList');
@@ -1816,8 +1855,23 @@ function buildOnThisDay() {
     }
   }
   block.classList.toggle('hidden', n === 0);
+  block.classList.toggle('collapsed', !dpDayExpanded);
   const title = $('dpDayTitle');
-  if (title && row) title.textContent = dotIdx === todayIdx() ? 'On this day' : `On ${shortDay(row.date)}`;
+  if (title && row) {
+    const base = dotIdx === todayIdx() ? 'On this day' : `On ${shortDay(row.date)}`;
+    title.textContent = `${base} (${n})`;
+    title.setAttribute('aria-expanded', String(dpDayExpanded));
+  }
+}
+
+/* Round 55: the On this day heading is the section's
+   collapse toggle. The flip is a class + aria change, no
+   rebuild — so the folded rows keep their exact selves
+   (editors, paid buttons) for when they unfold again. */
+function toggleOnThisDay() {
+  dpDayExpanded = !dpDayExpanded;
+  $('dpDay').classList.toggle('collapsed', !dpDayExpanded);
+  $('dpDayTitle').setAttribute('aria-expanded', String(dpDayExpanded));
 }
 
 /** "Needs paying" (round 22): the pay-it-myself bills that are due
@@ -2294,6 +2348,10 @@ function refreshDotPanel() {
   // states fresh — the all-paid section returns to collapsed.
   const dayKey = projRows[dotIdx] ? projRows[dotIdx].date : null;
   if (dayKey !== dpNeedsDayKey) { dpNeedsDayKey = dayKey; dpNeedsExpanded = false; }
+  // Round 55: On this day and Coming up share the same
+  // fresh-entry discipline, the other way up — a change of
+  // standing day returns both sections to OPEN.
+  if (dayKey !== dpDayKey) { dpDayKey = dayKey; dpDayExpanded = true; dpComingExpanded = true; }
   $('optAddSub').textContent = `on ${shortDay(projRows[dotIdx].date)}`;
   // The panel's cash row speaks for the day you're standing on
   // (round 29, Daniel: "in the hover view, Current cash should be
@@ -2330,6 +2388,10 @@ function closeDotPanel() {
   // Round 49: a reopened panel finds the all-paid section
   // collapsed again, whatever state it was left in.
   dpNeedsExpanded = false;
+  // Round 55: a reopened panel finds On this day and
+  // Coming up OPEN again, whatever they were left as.
+  dpDayExpanded = true;
+  dpComingExpanded = true;
 }
 function dotOptAdd() {
   closeDotPanel();
@@ -2352,6 +2414,11 @@ $('dotPanelClose').addEventListener('click', closeDotPanel);
 /* Round 49: the Needs paying heading doubles as the all-paid
    section's collapse toggle (disabled outside that state). */
 $('dpNeedsTitle').addEventListener('click', toggleNeedsAllPaid);
+
+/* Round 55: the On this day and Coming up headings are
+   collapse toggles too — always armed, defaulting open. */
+$('dpDayTitle').addEventListener('click', toggleOnThisDay);
+$('dpComingTitle').addEventListener('click', toggleComingUp);
 
 (function initDotGestures() {
   const dot = $('bigDot');

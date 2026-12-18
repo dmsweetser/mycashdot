@@ -218,5 +218,5 @@ test('round35: the shell carries the third choice (version pin moved to round36)
   assert.ok(html.includes('value="before"'), 'add form offers the floor rule');
   assert.ok(html.includes("On the payday before it's due"), 'add form words match the card');
   const sw = await (await fetch(`${base}/sw.js`)).text();
-  assert.ok(sw.includes("SHELL_VERSION = 'v48'"), 'shell bumped v29 -> v30 (round 35) -> v31 (round 36) -> v32 (round 37) -> v33 (round 38) -> v34 (round 39) -> v35 (round 40) -> v36 (round 41) -> v37 (round 42) -> v38 (round 43) -> v39 (round 44) -> v40 (round 45) -> v41 (round 46) -> v42 (round 47) -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53) -> v48 (round 54)');
+  assert.ok(sw.includes("SHELL_VERSION = 'v49'"), 'shell bumped v29 -> v30 (round 35) -> v31 (round 36) -> v32 (round 37) -> v33 (round 38) -> v34 (round 39) -> v35 (round 40) -> v36 (round 41) -> v37 (round 42) -> v38 (round 43) -> v39 (round 44) -> v40 (round 45) -> v41 (round 46) -> v42 (round 47) -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55)');
 });

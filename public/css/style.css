@@ -684,6 +684,31 @@ body.household-readonly #optAdd { display: none !important; }
    shows — the hint and the tucked rows fold away entirely. */
 #dpNeeds.collapsed .dp-needs-hint,
 #dpNeeds.collapsed #dpNeedsList { display: none; }
+/* Round 55 (Daniel: "make them collapsable but default to
+   open" — then "do the same for coming up"): the On this
+   day and Coming up headings are the same kind of toggle
+   as round 49's — real buttons wearing the .dp-title look,
+   a 44px row, a chevron at the right edge that turns over
+   when the section is open — but they start OPEN, the
+   opposite default, and a fold is never remembered. The
+   UA button chrome is stripped exactly as round 49's. */
+.dp-day-toggle,
+.dp-coming-toggle {
+  display: flex; align-items: center; width: 100%; min-height: 44px;
+  text-align: left; background: none; border: none; padding: 0;
+  font-family: inherit; cursor: pointer;
+}
+.dp-day-toggle::after,
+.dp-coming-toggle::after {
+  content: '▾'; margin-left: auto; font-size: 1rem; line-height: 1;
+  transition: transform 0.15s ease;
+}
+#dpDay:not(.collapsed) .dp-day-toggle::after,
+#dpComing:not(.collapsed) .dp-coming-toggle::after { transform: rotate(180deg); }
+/* Collapsed: only the heading row shows — the rows fold
+   away entirely and whatever sits below moves up. */
+#dpDay.collapsed #dpDayList { display: none; }
+#dpComing.collapsed #dpBills { display: none; }
 /* "+ Add one-time", folded into the bottom card as its footer. */
 .dp-add {
   display: flex; flex-direction: column; align-items: center; gap: 0;

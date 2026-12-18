@@ -294,13 +294,22 @@
                    used to be folded into Coming up, whose 6 slots
                    cut the day's one-time entries off. The block
                    hides entirely on a day with nothing of its own
-                   (after Needs paying takes its share). -->
+                   (after Needs paying takes its share).
+                   Round 55 (Daniel: "make them collapsable but
+                   default to open" — then "do the same for coming
+                   up"): both headings here are real toggle buttons
+                   on the round-49 pattern (44px row, chevron,
+                   aria-expanded), carrying their row counts, and
+                   both sections start OPEN — a fresh day and a
+                   reopened panel always find them unfolded. -->
               <div id="dpDay" class="hidden">
-                <div class="dp-title" id="dpDayTitle">On this day</div>
+                <button type="button" class="dp-title dp-day-toggle" id="dpDayTitle" aria-expanded="true">On this day</button>
                 <div id="dpDayList"></div>
               </div>
-              <div class="dp-title" id="dpComingTitle">Coming up</div>
-              <div id="dpBills"></div>
+              <div id="dpComing">
+                <button type="button" class="dp-title dp-coming-toggle" id="dpComingTitle" aria-expanded="true">Coming up</button>
+                <div id="dpBills"></div>
+              </div>
             </div>
             <button class="dp-add" id="optAdd" type="button">
               <span class="opt-label">+ Add one-time</span><span class="opt-sub" id="optAddSub"></span>
