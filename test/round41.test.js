@@ -71,5 +71,5 @@ test('round41: the round-39 mobile fixes survive', () => {
 });
 
 test('round41: the shell bumped to v40', () => {
-  assert.ok(sw.includes("const SHELL_VERSION = 'v40';"), 'SHELL_VERSION bumped v35 -> v36 (round 41) -> v37 (round 42) -> v38 (round 43) -> v39 (round 44) -> v40 (round 45)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v41';"), 'SHELL_VERSION bumped v35 -> v36 (round 41) -> v37 (round 42) -> v38 (round 43) -> v39 (round 44) -> v40 (round 45) -> v41 (round 46)');
 });

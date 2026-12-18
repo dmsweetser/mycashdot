@@ -522,5 +522,5 @@ test('shell: the form and the cards carry the Custom… choice', () => {
   assert.ok(js.includes('${b.id}/restore'), 'archived cards call the restore endpoint');
   assert.ok(js.includes('Filed away on'), 'archived cards say when they were filed away');
   const sw = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v40';"), 'SHELL_VERSION bumped v38 -> v39 (round 44) -> v40 (round 45)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v41';"), 'SHELL_VERSION bumped v38 -> v39 (round 44) -> v40 (round 45) -> v41 (round 46)');
 });

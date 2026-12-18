@@ -6,9 +6,9 @@
      - badgeDueNow scans the road from its first day THROUGH today
        (today + any overdue age), never past today;
      - it still requires pay-it-myself, unskipped, unpaid;
-     - the wow FACE keeps wowDueFrom's 7-day window (surprise is a
-       heads-up; the badge is a to-do) — the dot can be wowed with
-       no badge, and that's intended;
+     - the wow FACE kept wowDueFrom's 7-day window in this round —
+       round 46 later revoked it (see round46.test.js); the pin
+       below now guards the narrowed rule;
      - Needs paying reaches any overdue age, so the badge's tap
        guidance always has a row to land on;
      - the pay prompt kept its own wider window in this round —
@@ -66,12 +66,13 @@ test('round36: badgeDueNow scans through today and never past it', async () => {
   );
 });
 
-test('round36: the wow face keeps its 7-day window', async () => {
+test('round36->46: the wow face judges the standing day only', async () => {
   const js = await served('/js/app.js');
   const expr = fnBody(js, 'updateDotExpr');
-  assert.ok(expr.includes('wowDueFrom(dotIdx)'), 'the face still reads the wider window');
+  assert.ok(expr.includes('wowDueFrom(dotIdx)'), 'the face still reads the standing-day test');
   const wow = fnBody(js, 'wowDueFrom');
-  assert.ok(wow.includes('idx + 6'), 'the window is still today through six days on');
+  assert.ok(!wow.includes('idx + 6'), 'round 46 revoked the 7-day window');
+  assert.ok(wow.includes('projRows[idx].due'), 'the face reads only the day under the dot');
 });
 
 test('round36: Needs paying reaches any overdue age', async () => {
@@ -96,5 +97,5 @@ test('round36: the badge label says needs paying, not coming due', async () => {
 
 test('round36: the shell bumped to v31 (pin moved forward by round 37)', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v40';"), 'SHELL_VERSION bumped v30 -> v31 (round 36) -> v32 (round 37) -> v33 (round 38) -> v34 (round 39) -> v35 (round 40) -> v36 (round 41) -> v37 (round 42) -> v38 (round 43) -> v39 (round 44) -> v40 (round 45)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v41';"), 'SHELL_VERSION bumped v30 -> v31 (round 36) -> v32 (round 37) -> v33 (round 38) -> v34 (round 39) -> v35 (round 40) -> v36 (round 41) -> v37 (round 42) -> v38 (round 43) -> v39 (round 44) -> v40 (round 45) -> v41 (round 46)');
 });

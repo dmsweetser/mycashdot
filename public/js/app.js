@@ -895,17 +895,23 @@ let dotGlideSlope = 0; // the running glide's slope (hill physics): > 0 climbing
     grabbing the dot mid-glide resets the face to the standing
     day's rest mood at the grab, so a transient glide face never
     rides through a whole drag. */
-/** The wow test (round 22): is a pay-it-myself bill due within
-    the next 7 days FROM the day at index `idx` — that day itself
-    through six days on? Past days never count: an occurrence
-    already behind the day you're standing on can't trigger it. */
+/** The wow test (round 22, narrowed round 46): is a pay-it-myself
+    bill due ON the day at index `idx` itself — that day only?
+    Round 22 gave the face a 7-day window from the standing day,
+    so the dot stayed surprised all week over a bill due days
+    later. Daniel (Dec 18, 2026): "I want the surprise face to go
+    away if all the bills are paid that are due today" — the
+    window is revoked. The face now judges the standing day
+    exactly like the worried face does: an occurrence due on the
+    standing day, unpaid and unskipped, triggers it; an overdue
+    occurrence from an earlier day does NOT (the badge and the
+    pay prompt still cover overdue — the face is per-standing-day),
+    and neither does one due later in the week. Paying the last
+    bill due on the standing day clears the face at once. */
 function wowDueFrom(idx) {
   if (!projRows.length || idx < 0) return false;
-  const last = Math.min(idx + 6, projRows.length - 1);
-  for (let i = idx; i <= last; i++) {
-    for (const item of projRows[i].due || []) {
-      if (item.paySelf && item.kind === 'bill' && !item.skipped && !item.paid) return true;
-    }
+  for (const item of projRows[idx].due || []) {
+    if (item.paySelf && item.kind === 'bill' && !item.skipped && !item.paid) return true;
   }
   return false;
 }
@@ -947,9 +953,11 @@ function badgeDueNow() {
 
 /** The "!" badge answers for TODAY, wherever the dot is browsing:
     it shows when a pay-it-myself bill is due today or overdue
-    (badgeDueNow). The wow FACE keeps its wider 7-day window —
-    surprise is a heads-up; the badge is a to-do. So the dot can
-    look surprised with no badge, and that's intended. */
+    (badgeDueNow). The wow FACE (round 46) judges the standing
+    day the same way for dues ON that day — surprise no longer
+    runs ahead of the calendar. The one divergence left: an
+    OVERDUE bill lights the badge but not the face, because the
+    face reads only the day under the dot. */
 function syncWowBadge() {
   const badge = $('dotWowBadge');
   if (badge) badge.classList.toggle('hidden', !badgeDueNow());
@@ -973,8 +981,8 @@ function syncWowBadge() {
     first — so the prompt is up exactly when the badge is lit,
     names the same soonest bill, and its "+ N more to pay" counts
     only that set. Paying from it steps within that set only,
-    never to a tomorrow bill. The wow FACE keeps its wider 7-day
-    window — surprise is a heads-up, not an alert. */
+    never to a tomorrow bill. The wow FACE joined the same
+    standing-day rule in round 46 (see wowDueFrom). */
 function payCandidates() {
   if (!projRows.length || !projHasData) return [];
   const t = todayIdx();

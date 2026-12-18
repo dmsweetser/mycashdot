@@ -16,8 +16,8 @@
        carry one), so prompt visible <=> badge lit, same count;
      - the prompt's wording is unchanged ("You pay this one
        yourself: ... due today / was due ...", "+ N more to pay");
-     - the wow FACE keeps its 7-day window (surprise is a
-       heads-up, not an alert — Daniel has not objected to it);
+     - the wow FACE kept its 7-day window in this round — round 46
+       later revoked it at Daniel's word (see round46.test.js);
      - the shell is at v40 (bumped per the standing rule). */
 
 const fs = require('node:fs');
@@ -77,14 +77,15 @@ test('round40: the prompt wording is unchanged', async () => {
   assert.ok(js.includes('more to pay'), 'the count of the rest stays');
 });
 
-test('round40: the wow face keeps its 7-day window', async () => {
+test('round40->46: the wow face judges the standing day only', async () => {
   const js = await served('/js/app.js');
   const wow = fnBody(js, 'wowDueFrom');
-  assert.ok(wow.includes('idx + 6'), 'the face still reads today through six days on');
-  assert.ok(fnBody(js, 'updateDotExpr').includes('wowDueFrom(dotIdx)'), 'the face still syncs off the wide window');
+  assert.ok(!wow.includes('idx + 6'), 'round 46 revoked the 7-day window');
+  assert.ok(wow.includes('projRows[idx].due'), 'the face reads only the day under the dot');
+  assert.ok(fnBody(js, 'updateDotExpr').includes('wowDueFrom(dotIdx)'), 'the face still syncs off the standing-day test');
 });
 
 test('round40: the shell bumped to v40', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v40';"), 'SHELL_VERSION bumped v34 -> v35 (round 40) -> v36 (round 41) -> v37 (round 42) -> v38 (round 43) -> v39 (round 44) -> v40 (round 45)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v41';"), 'SHELL_VERSION bumped v34 -> v35 (round 40) -> v36 (round 41) -> v37 (round 42) -> v38 (round 43) -> v39 (round 44) -> v40 (round 45) -> v41 (round 46)');
 });

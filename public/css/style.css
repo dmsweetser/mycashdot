@@ -422,8 +422,9 @@ body.household-readonly #optAdd { display: none !important; }
    glide (happy, but working hard — closed smiling eyes, a
    straining grin, one sweat drop), sad rolling down one, and wow
    (round wide eyes, a small round "o" mouth, brows up) when a
-   pay-it-myself bill is due within the next 7 days — wow beats
-   both content and worried at rest. Only
+   pay-it-myself bill is due ON the day the dot is standing on
+   (round 46 narrowed round 22's 7-day window to the standing
+   day itself) — wow beats both content and worried at rest. Only
    the matching group shows;
    the cross-fade is gentle. The glasses (data-glasses on the
    wrapper, chosen in Settings) sit on top of whichever mood is
@@ -445,9 +446,9 @@ body.household-readonly #optAdd { display: none !important; }
 .big-dot[data-expr="wow"] .expr-wow { opacity: 1; }
 
 /* The "!" badge at the dot's shoulder (round 22): a pay-it-myself
-   bill is due within the next 7 days of today. Same warning red as
-   the low-cash line — it means "you have something to do". Since
-   round 27 it's a button: tapping it opens the Needs paying list
+   bill is due today or overdue (round 36's rule). Same warning
+   red as the low-cash line — it means "you have something to do".
+   Since round 27 it's a button: tapping it opens the Needs paying list
    and shows the next step (see guideToNeedsPaying in app.js). */
 .dot-wow-badge {
   position: absolute; left: 50%; top: var(--dot-y, 50%); z-index: 3;
