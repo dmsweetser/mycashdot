@@ -39,7 +39,7 @@
    S-L7  text fields have plain length caps;
    B-N1  dead code stays dead (projLow, push shortDate, the
          export's duplicate frequency table);
-   plus the standing shell-bump pin (v45) and the repo compose
+   plus the standing shell-bump pin (v46) and the repo compose
    posture pin (no published app port, audit S-M2). */
 
 const { test, before, after } = require('node:test');
@@ -600,7 +600,7 @@ test('S-L7: very long text fields are refused in plain words', async () => {
 
 /* --------------------- source pins: B-M4, B-N1, S-M2 --------------------- */
 
-test('source pins: epoch guard, dead code gone, compose posture, shell v45', () => {
+test('source pins: epoch guard, dead code gone, compose posture, shell v46', () => {
   const root = path.join(__dirname, '..');
   const js = fs.readFileSync(path.join(root, 'public', 'js', 'app.js'), 'utf8');
   assert.ok(js.includes('projEpoch'), 'B-M4: loadProjection carries the stale-response guard');
@@ -613,5 +613,5 @@ test('source pins: epoch guard, dead code gone, compose posture, shell v45', () 
   const compose = fs.readFileSync(path.join(root, 'docker-compose.yml'), 'utf8');
   assert.ok(!compose.includes('8080:8080'), 'S-M2: the repo compose publishes no app port');
   const sw = fs.readFileSync(path.join(root, 'public', 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v45';"), 'the shell bumped to v45 (round 50)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v46';"), 'the shell bumped to v46 (round 51)');
 });

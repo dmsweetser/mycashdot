@@ -10,35 +10,61 @@
 </head>
 <body>
   <div class="legal">
-    <div class="draft-banner">DRAFT — pending owner review</div>
     <h1>Privacy Policy</h1>
-    <p class="muted">This is a plain-language draft of what MyCashDot stores and why. It will be replaced by a reviewed policy before public launch.</p>
+    <p class="muted">Last updated December 18, 2026.</p>
+    <p>MyCashDot is run by Daniel Sweetser in Scottsville, New York. This page says, in plain words, what MyCashDot stores, why, and what you can do about it. If anything here ever changes in a way that matters, we will update this page and its date.</p>
+
+    <h2>Signing in — there are no passwords</h2>
+    <p>MyCashDot has no passwords at all. You sign in with a one-time 6-digit code we email you. We never store the code itself — only a scrambled fingerprint of it (a cryptographic hash). A code expires after 10 minutes, works only once, and allows only a few tries; new codes are limited per email address, and old fingerprints are cleaned out automatically.</p>
+    <p>The code email is delivered by Resend, an email delivery service. Resend sees your email address and the code message so it can deliver it — the same way a mail carrier sees the address on an envelope.</p>
 
     <h2>What we store</h2>
     <ul>
-      <li><strong>Account:</strong> your email address. MyCashDot has no passwords: you sign in with a one-time 6-digit code we email you, and we store only a cryptographic hash — a scrambled fingerprint — of each code, briefly, until it is used or expires. If you tell us you work at a nonprofit, we also store the organization name you provide (and when you told us) as part of your account, so we can keep your access free.</li>
-      <li><strong>Your cash-flow data:</strong> the bills, income, and one-off entries you create, and the starting balance you enter.</li>
-      <li><strong>If you connect a bank:</strong> a bank access token (encrypted at rest with AES-256-GCM — bank-grade scrambling), your institution's name, account names, account masks (last digits only), balances, and transactions Plaid returns. We never see or store your bank username or password — you enter those with Plaid and your bank directly. We never store full account or card numbers.</li>
-      <li><strong>If you subscribe:</strong> Stripe holds your payment details. We store your Stripe customer/subscription identifiers and subscription status only.</li>
+      <li><strong>Your email address</strong> — it is your account name and where your sign-in codes go.</li>
+      <li><strong>The money picture you build:</strong> the starting balance and starting date you enter; your bills and income (names, amounts, dates, how often they repeat, categories); one-time entries; one-time changes to a single bill (a changed amount, a skip, or a punt to a different day); the bills you mark as paid; and bills you file away in the archive.</li>
+      <li><strong>Your settings:</strong> your low-cash warning amount, whether the daily low-cash phone reminder is on, the dot's glasses style, and your time zone — which your browser tells us so that "today" in MyCashDot means your today.</li>
+      <li><strong>If you tell us you work for a nonprofit:</strong> the organization name you provide, and the date you told us. It is an honor-system declaration; we store it so your access stays free.</li>
+      <li><strong>Buddies:</strong> if you share your household, the email address of each person you share with and whether they can look or can change things. A share is stored by email address, so it can exist before the other person has an account. If someone shares their household with you, that link is stored too.</li>
+      <li><strong>Phone alerts:</strong> if you turn alerts on, we store each device's push address (a long address at your device's push service, run by Apple, Google, or Mozilla depending on your device) and the keys that let us send to it. We also keep a record of each alert sent, so a restart can never send the same alert twice; those records are cleaned out after a little over a year.</li>
+      <li><strong>Votes:</strong> if you tap an "I would pay for this" button, we store which feature you tapped for. Nobody sees your votes but you; overall counts are visible only to the person who runs MyCashDot.</li>
+      <li><strong>Your sign-in session:</strong> a scrambled fingerprint of your sign-in token — never the token itself — kept for up to 30 days so you stay signed in.</li>
     </ul>
 
-    <h2>Why</h2>
-    <p>Solely to run the service: projecting your cash flow, showing your balances, and billing your subscription. We do not sell personal data, and we do not use your financial data for advertising.</p>
+    <h2>What we do not have</h2>
+    <p>MyCashDot does not connect to your bank. There is no bank sign-in, no account number, and no transaction feed anywhere in it — everything in your picture is something you, or a buddy you shared with, typed in. And because sign-in is by emailed code, there are no passwords stored here to be lost.</p>
 
     <h2>Sessions and cookies</h2>
-    <p>One strictly-necessary session cookie keeps you signed in. No tracking or advertising cookies.</p>
+    <p>Exactly one cookie: the sign-in cookie that keeps you signed in. It is strictly necessary, it is not readable by page scripts, and there are no tracking or advertising cookies.</p>
 
     <h2>Listening on your device</h2>
     <p>If you add an entry by voice, MyCashDot works out the words right on your own device with a small listening tool it downloads once from this site. Voice entry listens on your own device — your voice is never sent to us or to anyone else, and no recording is kept after the words are worked out. All you ever send us is the entry itself, and only when you tap Add.</p>
 
     <h2>Counting visits</h2>
-    <p>We use GoatCounter to count page visits, so we can see which parts of MyCashDot get used. It sets no cookies, and we never send it your account or financial data — only which page was viewed.</p>
+    <p>We use GoatCounter to count page visits, so we can see which parts of MyCashDot get used. It sets no cookies, and we never send it your account or financial data — only which page was viewed, like /app/bills.</p>
 
-    <h2>Deletion</h2>
-    <p>You can delete your account at any time from inside the app. Deletion disconnects your bank at Plaid, cancels your Stripe subscription, and permanently deletes your account and all associated data from our database.</p>
+    <h2>Phone alerts</h2>
+    <p>If you turn on phone alerts, two kinds can arrive. When a bill you pay yourself comes due, one alert that day names the bill and its amount. And if the daily low-cash reminder is on — it starts on — one alert on days when your cash is under your warning amount names that amount. Alerts go only to the household owner's devices, and they travel through your device's push service, which is how all phone alerts get delivered. You can turn alerts off in Settings at any time; if a device's push address stops working, we delete it.</p>
+
+    <h2>Sharing with buddies</h2>
+    <p>Sharing is always your choice, and it shares the whole picture: a buddy sees the household's bills, entries, and balances. A "can look" buddy can change nothing. A "can change things" buddy can edit bills, entries, and settings — but cannot manage the buddy list or delete your account. You can remove a buddy at any time, and their access ends right away.</p>
+
+    <h2>Getting your data out</h2>
+    <p>You can download everything as an Excel workbook at any time from "Export my data" in the app. (Buddies who can only look cannot export.)</p>
+
+    <h2>Guest accounts</h2>
+    <p>If you just try the demo, we make a throwaway guest account filled with made-up example numbers — it has no email address and nothing real about you in it. Guest accounts are deleted automatically once they are a week old, and right away if you sign in for real.</p>
+
+    <h2>Deleting your account</h2>
+    <p>You can delete your account at any time in Settings. Deletion removes your account and everything tied to it — bills, entries, settings, buddy links, alert subscriptions, votes — from our database right away and permanently. Copies may remain in our backups for a short while; backups are overwritten on a rolling schedule, so deleted data is gone from them within about a month.</p>
+
+    <h2>How long we keep things</h2>
+    <p>While your account exists, we keep your entries so your cash-flow road stays whole. Sign-in sessions expire after 30 days and expired ones are cleaned out. Alert records are kept a little over a year so the same alert is never sent twice. Backups of the whole database are made every night and kept for two weeks, with a weekly copy kept about a month.</p>
+
+    <h2>We do not sell your data</h2>
+    <p>We do not sell personal data, we do not show advertising, and your financial data is used only to run MyCashDot for you. The service runs on a server we rent from DigitalOcean, which is where the database lives.</p>
 
     <h2>Contact</h2>
-    <p>Questions about your data: privacy@mycashdot.com (placeholder — to be confirmed by the owner).</p>
+    <p>Questions about your data: <a href="mailto:dmsweetser@gmail.com">dmsweetser@gmail.com</a>.</p>
 
     <p><a href="/">Back to MyCashDot</a></p>
   </div>

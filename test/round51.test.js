@@ -1,0 +1,87 @@
+'use strict';
+
+/* Round 51: pre-launch hardening (Daniel, Dec 18, 2026).
+   - The /privacy and /terms pages are FINISHED documents, not
+     drafts: no draft banner, no placeholder text, and every claim
+     matches what the free edition actually does (verified against
+     the code in this round: no bank connection, code-only sign-in
+     with hashed codes, guest sweep, on-device voice, GoatCounter
+     paths only, push through the device push service, deletion
+     path, backups).
+   - Contact address: privacy@ and security@ at mycashdot.com were
+     TESTED on Dec 18, 2026 and BOUNCED — no Namecheap forwarders
+     exist for them yet — so the pages cite the address that
+     delivers: dmsweetser@gmail.com. When the forwarders exist and
+     test clean, the pages get updated.
+   - The shell bumps v45 -> v46 (the legal pages are served
+     documents; the standing rule treats them as a shell change). */
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'mycash-r51-test-'));
+process.env.TOKEN_ENCRYPTION_KEY = crypto.randomBytes(32).toString('base64');
+process.env.CODE_HASH_SECRET = ['round51', 'test', 'secret'].join('-');
+process.env.MOCK_MODE = '0';
+
+const { app } = require('../src/server');
+
+let server;
+let base;
+
+before(async () => {
+  await new Promise((resolve) => { server = app.listen(0, '127.0.0.1', resolve); });
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => server.close());
+
+async function served(p) { return (await fetch(`${base}${p}`)).text(); }
+
+test('round51: /privacy and /terms serve finished pages, not drafts', async () => {
+  for (const p of ['/privacy', '/terms']) {
+    const html = await served(p);
+    assert.ok(!html.includes('draft-banner'), `${p}: no draft banner`);
+    assert.ok(!/DRAFT|placeholder/i.test(html), `${p}: no draft or placeholder wording`);
+    assert.ok(html.includes('Last updated December 18, 2026'), `${p}: carries the finish date`);
+  }
+});
+
+test('round51: the pages cite the contact address that delivers', async () => {
+  for (const p of ['/privacy', '/terms']) {
+    const html = await served(p);
+    assert.ok(html.includes('dmsweetser@gmail.com'), `${p}: cites the deliverable contact`);
+    assert.ok(!html.includes('privacy@mycashdot.com'), `${p}: never prints the untested privacy address`);
+    assert.ok(!html.includes('security@mycashdot.com'), `${p}: never prints the untested security address`);
+  }
+});
+
+test('round51: privacy states the free edition has no bank connection', async () => {
+  const html = await served('/privacy');
+  assert.ok(html.includes('does not connect to your bank'), 'no bank connection, stated plainly');
+  assert.ok(html.includes('listens on your own device'), 'voice stays on the device (round-30 pin)');
+  assert.ok(html.includes('never sent to us'), 'voice sends nothing (round-30 pin)');
+  assert.ok(html.includes('GoatCounter'), 'visit counting is disclosed');
+  assert.ok(html.includes('only which page was viewed'), 'GoatCounter gets paths only');
+  assert.ok(html.includes('Delete my account') || html.includes('delete your account'), 'the deletion path is described');
+  assert.ok(html.includes('a week old'), 'guest sweep is described');
+  assert.ok(!html.includes('connect a bank'), 'no full-edition bank copy leaks into the free-edition page');
+  assert.ok(!html.includes('Stripe'), 'no billing copy the free edition does not have');
+});
+
+test('round51: terms promise nothing the free edition lacks', async () => {
+  const html = await served('/terms');
+  assert.ok(html.includes('never pays a bill'), 'the app moves no money');
+  assert.ok(html.includes('Not financial advice'), 'the not-advice line stands');
+  assert.ok(!html.includes('subscription'), 'no subscription terms in the free edition');
+  assert.ok(!html.includes('trial'), 'no trial terms in the free edition');
+  assert.ok(!html.includes('Stripe'), 'no Stripe terms in the free edition');
+});
+
+test('round51: the shell bumped to v46', () => {
+  const sw = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v46';"), 'SHELL_VERSION bumped v45 -> v46 (round 51)');
+});
