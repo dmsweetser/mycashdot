@@ -522,5 +522,5 @@ test('shell: the form and the cards carry the Custom… choice', () => {
   assert.ok(js.includes('${b.id}/restore'), 'archived cards call the restore endpoint');
   assert.ok(js.includes('Filed away on'), 'archived cards say when they were filed away');
   const sw = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v47';"), 'SHELL_VERSION bumped v38 -> v39 (round 44) -> v40 (round 45) -> v41 (round 46) -> v42 (round 47) -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v48';"), 'SHELL_VERSION bumped v38 -> v39 (round 44) -> v40 (round 45) -> v41 (round 46) -> v42 (round 47) -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53) -> v48 (round 54)');
 });

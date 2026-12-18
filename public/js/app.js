@@ -1736,36 +1736,40 @@ function buildN7Row(row, item) {
   return div;
 }
 
-/** Occurrence identity shared by the panel's two lists (round
-    45): the bill and the day it lands on. Needs paying records
-    every occurrence it lists here; Coming up reads the set and
-    never repeats one — an occurrence lives in exactly ONE
-    section, and Needs paying wins. */
+/** Occurrence identity shared by the panel's lists (round 45):
+    the bill and the day it lands on. Needs paying records every
+    occurrence it lists here; On this day (round 54) and Coming
+    up read the set and never repeat one — an occurrence lives
+    in exactly ONE section, and Needs paying wins. */
 let needsOccKeys = new Set();
 
 /** The dot panel's "Coming up" card: the next several occurrences
-    from the day you're standing on when that's ahead of today
-    (round 27, Daniel: standing in the future should show what's
-    coming from there, and the title says so — "Coming up from
-    Dec 28"). Standing on today or a past day, it starts from
-    today as it always did. "Needs paying" (built above this card)
-    is NOT moved: it always answers for real today, which is where
-    the "!" badge points. Round 45 (Daniel: "coming up and needs
-    paying include the same stuff sometimes") draws the boundary
-    between them: an occurrence already listed in Needs paying —
-    a pay-it-myself bill due today or overdue, paid ones included
-    — is never repeated here; the 6 slots backfill with the next
-    items beyond that set. Needs paying stays anchored to real
-    today wherever the dot stands, so the exclusion holds from a
-    future standing day too. */
+    AFTER the day you're standing on. Round 27 first made it
+    follow the dot into the future, title and all ("Coming up
+    from Dec 28"). Round 54 (Daniel) split the standing day out
+    into its own "On this day" section (below), so Coming up now
+    starts strictly after the standing day wherever the dot is —
+    today, past or future — and the title says so: "Coming up
+    after Sun, Dec 27" on any day but today. "Needs paying"
+    (built above this card) is NOT moved: it always answers for
+    real today, which is where the "!" badge points. Round 45
+    (Daniel: "coming up and needs paying include the same stuff
+    sometimes") draws the boundary between them: an occurrence
+    already listed in Needs paying — a pay-it-myself bill due
+    today or overdue, paid ones included — is never repeated
+    here; the 6 slots backfill with the next items beyond that
+    set. Needs paying stays anchored to real today wherever the
+    dot stands, so the exclusion holds from a future standing
+    day too. */
 function buildPanelBills() {
   buildNeedsPaying();
+  buildOnThisDay();
   const wrap = $('dpBills');
   wrap.innerHTML = '';
   const t = todayIdx();
-  const from = dotIdx > t ? dotIdx : t;
+  const from = dotIdx + 1;
   const title = $('dpComingTitle');
-  if (title) title.textContent = from > t ? `Coming up from ${shortDay(projRows[from].date)}` : 'Coming up';
+  if (title) title.textContent = dotIdx === t ? 'Coming up' : `Coming up after ${shortDay(projRows[dotIdx].date)}`;
   let n = 0;
   for (let i = from; i < projRows.length && n < 6; i++) {
     for (const item of projRows[i].due || []) {
@@ -1781,6 +1785,39 @@ function buildPanelBills() {
     p.textContent = 'Nothing coming up.';
     wrap.appendChild(p);
   }
+}
+
+/** "On this day" (round 54, Daniel): the standing day's own
+    section — EVERY bill occurrence and one-time entry landing
+    on the day the dot is on, bills and one-timers together, in
+    the projection's own order, with NO cap. They used to be
+    folded into Coming up, whose 6 slots (and the scroll) cut
+    the day's one-time entries off — the very entries a person
+    standing on that day most needs to see whole. The section
+    renders only when the day has something after the round-45
+    dedup: an occurrence Needs paying lists (a pay-it-myself
+    bill due today or overdue, standing on today or on its own
+    past day) lives there alone and never repeats here. The
+    title is "On this day" on today itself and names the day
+    anywhere else ("On Sun, Dec 27"). Rows are the panel's
+    ordinary rows — same tags, same paid markers, same tap-to-
+    change — built by buildN7Row like everywhere else. */
+function buildOnThisDay() {
+  const block = $('dpDay');
+  const list = $('dpDayList');
+  list.innerHTML = '';
+  const row = projRows[dotIdx];
+  let n = 0;
+  if (row) {
+    for (const item of row.due || []) {
+      if (item.billId && needsOccKeys.has(`${item.billId}|${row.date}`)) continue;
+      list.appendChild(buildN7Row(row, item));
+      n++;
+    }
+  }
+  block.classList.toggle('hidden', n === 0);
+  const title = $('dpDayTitle');
+  if (title && row) title.textContent = dotIdx === todayIdx() ? 'On this day' : `On ${shortDay(row.date)}`;
 }
 
 /** "Needs paying" (round 22): the pay-it-myself bills that are due

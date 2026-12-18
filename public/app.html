@@ -288,6 +288,17 @@
                 <p class="dp-needs-hint" id="dpNeedsHint">These are bills you pay yourself. When you've paid one, tap <strong>Mark as paid</strong> on it.</p>
                 <div id="dpNeedsList"></div>
               </div>
+              <!-- Round 54 (Daniel): the standing day gets its own
+                   section — every bill and one-time entry landing
+                   on the day the dot is on, in full, no cap. It
+                   used to be folded into Coming up, whose 6 slots
+                   cut the day's one-time entries off. The block
+                   hides entirely on a day with nothing of its own
+                   (after Needs paying takes its share). -->
+              <div id="dpDay" class="hidden">
+                <div class="dp-title" id="dpDayTitle">On this day</div>
+                <div id="dpDayList"></div>
+              </div>
               <div class="dp-title" id="dpComingTitle">Coming up</div>
               <div id="dpBills"></div>
             </div>

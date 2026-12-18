@@ -73,8 +73,13 @@ test('round27: the cash label names the day, and Coming up follows the dot', asy
   const js = await (await fetch(`${base}/js/app.js`)).text();
   assert.ok(js.includes("'Available Cash'"), 'future days read Available Cash');
   assert.ok(js.includes("'Cash that day'"), 'past days get their own words');
-  assert.ok(js.includes('`Coming up from ${shortDay(projRows[from].date)}`'), 'Coming up titles itself from the standing day');
-  assert.ok(js.includes('const from = dotIdx > t ? dotIdx : t;'), 'Coming up starts at the future day you stand on');
+  // Round 54 superseded the two Coming up pins below: the
+  // standing day moved into its own "On this day" section, so
+  // Coming up now starts strictly AFTER the standing day and
+  // titles itself "Coming up after <day>" (round54.test.js
+  // pins the new arrangement in full).
+  assert.ok(js.includes('`Coming up after ${shortDay(projRows[dotIdx].date)}`'), 'Coming up titles itself from the standing day');
+  assert.ok(js.includes('const from = dotIdx + 1;'), 'Coming up starts after the day you stand on');
 });
 
 test('round27: dropdowns draw their own arrow, inset from the border', async () => {

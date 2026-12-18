@@ -95,5 +95,5 @@ test('round43: grabbing the dot mid-glide resets the face at the grab (audit fix
 });
 
 test('round43: shell bumped to v40', () => {
-  assert.ok(sw.includes("const SHELL_VERSION = 'v47';"), 'SHELL_VERSION bumped v37 -> v38 (round 43) -> v39 (round 44) -> v40 (round 45) -> v41 (round 46) -> v42 (round 47) -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v48';"), 'SHELL_VERSION bumped v37 -> v38 (round 43) -> v39 (round 44) -> v40 (round 45) -> v41 (round 46) -> v42 (round 47) -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53) -> v48 (round 54)');
 });

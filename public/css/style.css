@@ -739,6 +739,7 @@ body.household-readonly #optAdd { display: none !important; }
 .n7-paid-btn.is-paid { background: #e7f6ec; border-color: #bfe6cc; color: #217a3c; }
 .n7-paid-btn:disabled { opacity: 0.55; cursor: default; }
 #dpNeeds { margin-bottom: 10px; }
+#dpDay { margin-bottom: 10px; }
 #dpNeeds .n7-name { font-weight: 600; }
 
 /* Round 24: the always-editable cards (Bills & income, One-time
