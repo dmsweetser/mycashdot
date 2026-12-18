@@ -891,7 +891,10 @@ let dotGlideSlope = 0; // the running glide's slope (hill physics): > 0 climbing
     under the dot speaks: worried when it sits under the warning
     line, content when it doesn't. During a drag the recompute
     defers like everything else, so the face keeps the mood it
-    had until the settle. */
+    had until the settle — with one exception (round 43 audit):
+    grabbing the dot mid-glide resets the face to the standing
+    day's rest mood at the grab, so a transient glide face never
+    rides through a whole drag. */
 /** The wow test (round 22): is a pay-it-myself bill due within
     the next 7 days FROM the day at index `idx` — that day itself
     through six days on? Past days never count: an occurrence
@@ -2126,7 +2129,13 @@ $('optAdd').addEventListener('click', dotOptAdd);
   let g = null;
   dot.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
-    if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; dotGlide = false; }
+    // Grabbing the dot mid-glide cancels the glide — and the face
+    // must drop its glide mood (happy-effort / sad) right here
+    // (round 43 audit): a drag defers the recompute, so without
+    // this the dot would keep straining or moping through the
+    // whole drag, whatever day or direction the drag takes.
+    // Reset the slope and let the standing day's rest face speak.
+    if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; dotGlide = false; dotGlideSlope = 0; updateDotExpr(); }
     if (dotIntro) { dotIntro = null; dot.classList.remove('forming'); drawDotCanvas(); }
     dotDest = Math.round(dotPos);
     g = { x: e.clientX, startPos: dotPos, preview: dotIdx, dragging: false, t: performance.now(), type: e.pointerType };
@@ -2217,7 +2226,10 @@ $('optAdd').addEventListener('click', dotOptAdd);
     // The dot itself never reaches this handler at all (its own
     // pointerdown stops propagation).
     if (e.target.closest('button, a, input, select, textarea')) return;
-    if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; dotGlide = false; }
+    // Same round-43 fix as the dot's own press above: a press
+    // that cancels a glide resets the face to the standing day's
+    // rest mood instead of leaving a glide face on through the pan.
+    if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; dotGlide = false; dotGlideSlope = 0; updateDotExpr(); }
     if (dotIntro) { dotIntro = null; $('bigDot').classList.remove('forming'); drawDotCanvas(); }
     closeDotPanel();
     dotDest = Math.round(dotPos);

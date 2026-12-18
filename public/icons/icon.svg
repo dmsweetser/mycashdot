@@ -14,12 +14,10 @@
   <g transform="translate(56 56) scale(4)">
     <circle fill="url(#dotGrad)" cx="50" cy="50" r="49"/>
     <circle fill="url(#sheen)" cx="32" cy="24" r="22"/>
-    <ellipse fill="#f2a49a" opacity="0.5" cx="25" cy="59" rx="6.5" ry="4"/>
-    <ellipse fill="#f2a49a" opacity="0.5" cx="75" cy="59" rx="6.5" ry="4"/>
-    <circle fill="#4c4266" cx="36" cy="45" r="5.5"/>
-    <circle fill="#4c4266" cx="64" cy="45" r="5.5"/>
+    <ellipse fill="#4c4266" cx="36" cy="45" rx="5.6" ry="5.4" transform="rotate(-3 36 45)"/>
+    <ellipse fill="#4c4266" cx="64" cy="45" rx="5.4" ry="5.6" transform="rotate(3 64 45)"/>
     <circle fill="#ffffff" cx="34.3" cy="43.3" r="1.8"/>
     <circle fill="#ffffff" cx="62.3" cy="43.3" r="1.8"/>
-    <path fill="none" stroke="#4c4266" stroke-width="3.4" stroke-linecap="round" d="M38 62 Q50 71 62 62"/>
+    <path fill="none" stroke="#4c4266" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" d="M37.5 61.8 Q44.5 69.8 50.8 70.2 Q57.5 69.6 62.5 62.2"/>
   </g>
 </svg>

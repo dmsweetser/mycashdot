@@ -58,5 +58,5 @@ test('round38: placement clears the marker stack and the dot', async () => {
 
 test('round38: the shell is at v33', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v37';"), 'SHELL_VERSION bumped v32 -> v33 (round 38) -> v34 (round 39) -> v35 (round 40) -> v36 (round 41) -> v37 (round 42)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v38';"), 'SHELL_VERSION bumped v32 -> v33 (round 38) -> v34 (round 39) -> v35 (round 40) -> v36 (round 41) -> v37 (round 42) -> v38 (round 43)');
 });

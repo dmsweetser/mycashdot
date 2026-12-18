@@ -404,8 +404,11 @@ body.household-readonly #optAdd { display: none !important; }
   animation: dotmorph 7s ease-in-out infinite alternate;
 }
 /* The face: flat cartoon features in a deep plum kept soft against
-   the pastel — big friendly eyes, a simple mouth, a whisper of blush.
-   Five moods (app.js sets data-expr on the wrapper): content at
+   the pastel — big friendly eyes, a simple mouth. (Round 43: the
+   blush cheeks are gone — Daniel found them doll-like — and the
+   strokes are drawn a little more by hand: rounded joins and
+   gently uneven paths, so the face reads playful, not vector-
+   crisp.) Five moods (app.js sets data-expr on the wrapper): content at
    rest, worried under the warning line, happy-effort climbing a
    glide (happy, but working hard — closed smiling eyes, a
    straining grin, one sweat drop), sad rolling down one, and wow
@@ -420,9 +423,8 @@ body.household-readonly #optAdd { display: none !important; }
 .dot-face { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .face-eye { fill: #4c4266; }
 .face-spark { fill: #ffffff; }
-.face-blush { fill: #f2a49a; opacity: 0.5; }
-.face-brow { fill: none; stroke: #4c4266; stroke-width: 2.9; stroke-linecap: round; opacity: 0.85; }
-.face-mouth { fill: none; stroke: #4c4266; stroke-width: 3.4; stroke-linecap: round; }
+.face-brow { fill: none; stroke: #4c4266; stroke-width: 2.9; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
+.face-mouth { fill: none; stroke: #4c4266; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
 .face-open-smile { fill: #4c4266; opacity: 0.9; }
 .face-teeth { fill: none; stroke: #f6f8fb; stroke-width: 2.2; stroke-linecap: round; opacity: 0.85; }
 .face-sweat { fill: #7fb0ec; opacity: 0.9; }
