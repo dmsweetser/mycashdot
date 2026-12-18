@@ -1080,10 +1080,12 @@ function guideToNeedsPaying() {
   // Land on the row that actually needs doing. Since round 36
   // the badge means due today or overdue, and Needs paying holds
   // exactly those bills — so its first waiting "Mark as paid" is
-  // the target. (Coming up is checked second, belt and braces: a
-  // due-today row shows there too.) Either way: scroll the row
-  // into view inside the card, flash it, and put its Mark as paid
-  // under the user's finger (keyboard focus included).
+  // the target. (Coming up is checked second, belt and braces —
+  // since round 45 it never repeats a Needs paying row, so a hit
+  // there is a future self-paid bill, still a sane place to land.)
+  // Either way: scroll the row into view inside the card, flash
+  // it, and put its Mark as paid under the user's finger
+  // (keyboard focus included).
   const panel = $('dotPanel');
   const btn = panel.querySelector('#dpNeedsList .n7-paid-btn:not(.is-paid)')
     || panel.querySelector('#dpBills .n7-paid-btn:not(.is-paid)');
@@ -1617,20 +1619,29 @@ function buildN7Row(row, item) {
   // with the same "!" the dot wears when one is coming due — and
   // carries its Mark as paid button. Once paid, the "!" goes away
   // and the button becomes the way back ("Paid ✓" undoes it).
+  // Round 45 (Daniel's screenshot): a paid row once wore BOTH the
+  // "paid ✓" pill and the "Paid ✓" button stacked together — two
+  // markers for one fact. A paid row now shows exactly ONE paid
+  // indicator: the button when there is one (it is also the undo),
+  // and the pill only where no button can render (a look-only
+  // buddy's rows carry no buttons at all).
   let paidBtn = null;
   if (item.paySelf && !item.skipped) {
+    const canToggle = !householdReadOnly() && !!item.billId;
     if (item.paid) {
-      const tag = document.createElement('span');
-      tag.className = 'n7-tag n7-paid';
-      tag.textContent = 'paid ✓';
-      div.append(tag);
+      if (!canToggle) {
+        const tag = document.createElement('span');
+        tag.className = 'n7-tag n7-paid';
+        tag.textContent = 'paid ✓';
+        div.append(tag);
+      }
     } else {
       const tag = document.createElement('span');
       tag.className = 'n7-tag n7-wow';
       tag.textContent = '! you pay this one';
       div.append(tag);
     }
-    if (!householdReadOnly() && item.billId) {
+    if (canToggle) {
       paidBtn = document.createElement('button');
       paidBtn.type = 'button';
       paidBtn.className = `n7-paid-btn${item.paid ? ' is-paid' : ''}`;
@@ -1676,6 +1687,13 @@ function buildN7Row(row, item) {
   return div;
 }
 
+/** Occurrence identity shared by the panel's two lists (round
+    45): the bill and the day it lands on. Needs paying records
+    every occurrence it lists here; Coming up reads the set and
+    never repeats one — an occurrence lives in exactly ONE
+    section, and Needs paying wins. */
+let needsOccKeys = new Set();
+
 /** The dot panel's "Coming up" card: the next several occurrences
     from the day you're standing on when that's ahead of today
     (round 27, Daniel: standing in the future should show what's
@@ -1683,7 +1701,14 @@ function buildN7Row(row, item) {
     Dec 28"). Standing on today or a past day, it starts from
     today as it always did. "Needs paying" (built above this card)
     is NOT moved: it always answers for real today, which is where
-    the "!" badge points. */
+    the "!" badge points. Round 45 (Daniel: "coming up and needs
+    paying include the same stuff sometimes") draws the boundary
+    between them: an occurrence already listed in Needs paying —
+    a pay-it-myself bill due today or overdue, paid ones included
+    — is never repeated here; the 6 slots backfill with the next
+    items beyond that set. Needs paying stays anchored to real
+    today wherever the dot stands, so the exclusion holds from a
+    future standing day too. */
 function buildPanelBills() {
   buildNeedsPaying();
   const wrap = $('dpBills');
@@ -1696,6 +1721,7 @@ function buildPanelBills() {
   for (let i = from; i < projRows.length && n < 6; i++) {
     for (const item of projRows[i].due || []) {
       if (n >= 6) break;
+      if (item.billId && needsOccKeys.has(`${item.billId}|${projRows[i].date}`)) continue;
       wrap.appendChild(buildN7Row(projRows[i], item));
       n++;
     }
@@ -1719,6 +1745,7 @@ function buildNeedsPaying() {
   const block = $('dpNeeds');
   const list = $('dpNeedsList');
   list.innerHTML = '';
+  needsOccKeys = new Set();
   const t = todayIdx();
   let n = 0;
   for (let i = 0; i <= t && i < projRows.length; i++) {
@@ -1727,6 +1754,8 @@ function buildNeedsPaying() {
       // Paid ones stay listed too, wearing their "paid ✓" — that's
       // where the undo lives for a just-paid overdue bill.
       list.appendChild(buildN7Row(projRows[i], item));
+      // Round 45: Coming up must not repeat this occurrence.
+      needsOccKeys.add(`${item.billId}|${projRows[i].date}`);
       n++;
     }
   }

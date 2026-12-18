@@ -23,7 +23,7 @@
         slightly irregular ellipses instead of exact circles,
         the wow "o" as a soft oval. The favicon smile and the
         icon face carry the same softened smile.
-     4. The shell bumped to v39 (standing every-patch rule). */
+     4. The shell bumped to v40 (standing every-patch rule). */
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -94,6 +94,6 @@ test('round43: grabbing the dot mid-glide resets the face at the grab (audit fix
   assert.equal(hits, 2, 'both pointerdown glide-cancels reset slope + face');
 });
 
-test('round43: shell bumped to v39', () => {
-  assert.ok(sw.includes("const SHELL_VERSION = 'v39';"), 'SHELL_VERSION bumped v37 -> v38 (round 43) -> v39 (round 44)');
+test('round43: shell bumped to v40', () => {
+  assert.ok(sw.includes("const SHELL_VERSION = 'v40';"), 'SHELL_VERSION bumped v37 -> v38 (round 43) -> v39 (round 44) -> v40 (round 45)');
 });
