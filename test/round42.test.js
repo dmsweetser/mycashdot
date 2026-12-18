@@ -25,7 +25,7 @@
        min-height 0, overflow-y auto, overscroll contained,
        momentum touch scrolling);
      - #dpBills no longer carries its own overflow-y: auto;
-     - the shell bumped to v38 (standing every-patch rule). */
+     - the shell bumped to v39 (standing every-patch rule). */
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -62,6 +62,6 @@ test('round42: #dpBills no longer pretends to be the scroller', () => {
   assert.ok(!css.includes('.dot-panel-bottom #dpBills { overflow-y: auto'), 'the old Coming-up-only scroll rule is gone');
 });
 
-test('round42: shell bumped to v38', () => {
-  assert.ok(sw.includes("const SHELL_VERSION = 'v38';"), 'SHELL_VERSION bumped v36 -> v37 (round 42) -> v38 (round 43)');
+test('round42: shell bumped to v39', () => {
+  assert.ok(sw.includes("const SHELL_VERSION = 'v39';"), 'SHELL_VERSION bumped v36 -> v37 (round 42) -> v38 (round 43) -> v39 (round 44)');
 });

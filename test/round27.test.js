@@ -87,7 +87,7 @@ test('round27: dropdowns draw their own arrow, inset from the border', async () 
 
 test('round27: the shell cache moved (v20 fixes, v21 favicon, v22 refinements)', async () => {
   const sw = await (await fetch(`${base}/sw.js`)).text();
-  assert.ok(/const SHELL_VERSION = 'v(2[2-9]|3[0-8])';/.test(sw), 'service worker shell bumped past v22');
+  assert.ok(/const SHELL_VERSION = 'v(2[2-9]|3[0-9])';/.test(sw), 'service worker shell bumped past v22');
 });
 
 test('round27: the tab icon wears the user\'s glasses', async () => {

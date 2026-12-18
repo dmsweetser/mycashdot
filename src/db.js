@@ -63,6 +63,12 @@ function migrate(db) {
   if (accountCols.length && !accountCols.includes('subtype')) {
     db.exec('ALTER TABLE accounts ADD COLUMN subtype TEXT');
   }
+  // Round 44: a pre-custom-repeat bills table is rebuilt first
+  // (CHECK widened + interval columns), so the column checks below
+  // read the NEW table's shape.
+  if (billsTableNeedsRebuild(db)) {
+    rebuildBillsTable(db);
+  }
   // Round 22 bill settings: payday timing ("land on the closest
   // payday") and pay-it-myself. Additive, defaulted off, so existing
   // bills behave exactly as before.
@@ -72,6 +78,11 @@ function migrate(db) {
   }
   if (billCols.length && !billCols.includes('pay_self')) {
     db.exec('ALTER TABLE bills ADD COLUMN pay_self INTEGER NOT NULL DEFAULT 0');
+  }
+  // Round 44 (archive): the filed-away day. Additive and nullable —
+  // every existing bill is active (NULL), exactly as before.
+  if (billCols.length && !billCols.includes('archived_at')) {
+    db.exec('ALTER TABLE bills ADD COLUMN archived_at TEXT');
   }
   // The first round-22 build (live for a few hours on Dec 17, 2026)
   // had an email-reminder design Daniel replaced with visual-only
@@ -131,6 +142,58 @@ function rebuildUsersTable(db) {
   }
 }
 
+/**
+ * Round 44: custom repeat ("Every N months") needs 'custom' in the
+ * bills frequency CHECK plus the interval_count / interval_unit
+ * columns. SQLite cannot widen a CHECK in place, so a bills table
+ * created before round 44 is rebuilt the same documented way as
+ * users above: copy the shared columns into a fresh table with the
+ * current schema, swap names. Existing rows keep their preset
+ * frequency and mean exactly what they meant — nothing is rewritten,
+ * the new columns just arrive empty (NULL) for them.
+ */
+function billsTableNeedsRebuild(db) {
+  const row = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'bills'")
+    .get();
+  if (!row || !row.sql) return false;
+  const cols = db.pragma('table_info(bills)').map((c) => c.name);
+  return !row.sql.includes("'custom'") || !cols.includes('interval_count');
+}
+
+function rebuildBillsTable(db) {
+  const oldCols = db.pragma('table_info(bills)').map((c) => c.name);
+  db.pragma('foreign_keys = OFF');
+  db.pragma('legacy_alter_table = ON');
+  try {
+    db.transaction(() => {
+      db.exec(BILLS_TABLE.replace('CREATE TABLE IF NOT EXISTS bills', 'CREATE TABLE bills_new'));
+      const newCols = db.pragma('table_info(bills_new)').map((c) => c.name);
+      const shared = oldCols.filter((c) => newCols.includes(c));
+      const list = shared.join(', ');
+      db.exec(`INSERT INTO bills_new (${list}) SELECT ${list} FROM bills`);
+      db.exec('DROP TABLE bills');
+      db.exec('ALTER TABLE bills_new RENAME TO bills');
+      // DROP TABLE took the table's indexes with it; recreate.
+      db.exec('CREATE INDEX IF NOT EXISTS idx_bills_user ON bills(user_id)');
+    })();
+  } finally {
+    db.pragma('legacy_alter_table = OFF');
+    db.pragma('foreign_keys = ON');
+  }
+  // The references this rebuild could actually break are the ones
+  // pointing AT bills (one-time changes and paid marks). A bill
+  // whose user row is missing is a pre-existing condition of a
+  // hand-made database, not damage from the swap — the old table
+  // declared no such key at all — so only child-side violations
+  // fail the migration.
+  const bad = db.pragma('foreign_key_check')
+    .filter((v) => v.table === 'bill_overrides' || v.table === 'paid_marks');
+  if (bad.length > 0) {
+    throw new Error(`bills table rebuild left ${bad.length} foreign key violation(s)`);
+  }
+}
+
 // The users table definition lives in its own constant because the
 // migration above rebuilds the table from it (see rebuildUsersTable).
 const USERS_TABLE = `
@@ -172,6 +235,38 @@ CREATE TABLE IF NOT EXISTS users (
   -- 1 = a guest demo account (auto-created, seeded with demo data,
   -- swept after a week). Signing in for real discards the guest.
   is_guest INTEGER NOT NULL DEFAULT 0
+);`;
+
+// The bills table definition lives in its own constant because the
+// round-44 migration rebuilds the table from it (see
+// rebuildBillsTable) — the frequency CHECK had to learn 'custom'
+// when custom repeat arrived, and SQLite can't widen a CHECK.
+const BILLS_TABLE = `
+CREATE TABLE IF NOT EXISTS bills (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  amount REAL NOT NULL,             -- always positive; kind gives the direction
+  kind TEXT NOT NULL DEFAULT 'bill' CHECK (kind IN ('bill','income')),
+  frequency TEXT NOT NULL DEFAULT 'monthly'
+    CHECK (frequency IN ('once','weekly','biweekly','monthly','quarterly','annual','custom')),
+  -- Round 44: custom repeat — "Every N days/weeks/months/years".
+  -- Only meaningful when frequency = 'custom'; NULL for presets,
+  -- whose stored value keeps meaning exactly what it always meant.
+  interval_count INTEGER,
+  interval_unit TEXT CHECK (interval_unit IN ('days','weeks','months','years')),
+  anchor_date TEXT NOT NULL,        -- series start; occurrences generate FORWARD from here
+  end_date TEXT,
+  category TEXT,
+  -- Round 44 (archive): the day this bill was filed away, or NULL
+  -- while it is active. Filing away keeps the past (occurrences
+  -- before that day still count) and stops the future. The full
+  -- span history lives in bill_archive_spans so a restored bill's
+  -- filed-away gap stays uncounted.
+  archived_at TEXT,
+  -- Round 22: when the bill lands and who pays it.
+  payday_timing INTEGER NOT NULL DEFAULT 0,  -- 0 = its own date; 1 = closest payday; 2 = payday before it's due (round 35)
+  pay_self INTEGER NOT NULL DEFAULT 0        -- 1 = "I pay it myself" (0 = it comes out on its own)
 );`;
 
 const SCHEMA = `
@@ -223,22 +318,22 @@ CREATE TABLE IF NOT EXISTS accounts (
 );
 CREATE INDEX IF NOT EXISTS idx_accounts_user ON accounts(user_id);
 
-CREATE TABLE IF NOT EXISTS bills (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  name TEXT NOT NULL,
-  amount REAL NOT NULL,             -- always positive; kind gives the direction
-  kind TEXT NOT NULL DEFAULT 'bill' CHECK (kind IN ('bill','income')),
-  frequency TEXT NOT NULL DEFAULT 'monthly'
-    CHECK (frequency IN ('once','weekly','biweekly','monthly','quarterly','annual')),
-  anchor_date TEXT NOT NULL,        -- series start; occurrences generate FORWARD from here
-  end_date TEXT,
-  category TEXT,
-  -- Round 22: when the bill lands and who pays it.
-  payday_timing INTEGER NOT NULL DEFAULT 0,  -- 0 = its own date; 1 = closest payday; 2 = payday before it's due (round 35)
-  pay_self INTEGER NOT NULL DEFAULT 0        -- 1 = "I pay it myself" (0 = it comes out on its own)
-);
+${BILLS_TABLE}
 CREATE INDEX IF NOT EXISTS idx_bills_user ON bills(user_id);
+
+-- Round 44 (archive): every filed-away span of every bill. A span
+-- opens on the archive day and closes on the restore day (NULL
+-- while still filed away). The engine excludes occurrences inside
+-- a span — see attachArchiveSpans below.
+CREATE TABLE IF NOT EXISTS bill_archive_spans (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  bill_id INTEGER NOT NULL REFERENCES bills(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  archived_on TEXT NOT NULL,        -- first day that no longer counts
+  restored_on TEXT,                 -- first day that counts again (NULL = still filed away)
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_bill_archive_spans_bill ON bill_archive_spans(bill_id);
 
 CREATE TABLE IF NOT EXISTS adhoc (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -368,4 +463,31 @@ CREATE TABLE IF NOT EXISTS plaid_transactions (
 CREATE INDEX IF NOT EXISTS idx_plaid_tx_user ON plaid_transactions(user_id);
 `;
 
-module.exports = { getDb, dataDir };
+/**
+ * Round 44 (archive): load each bill's filed-away spans and set
+ * bill.archivedRanges = [{from, to}] (to = null while still filed
+ * away) — the shape the engine's generateOccurrences reads. Every
+ * code path that hands bills to the engine (projection, push,
+ * export, override checks) attaches spans first, so a filed-away
+ * bill behaves identically everywhere: past intact, future silent.
+ */
+function attachArchiveSpans(db, bills) {
+  if (!Array.isArray(bills) || bills.length === 0) return bills;
+  const ids = bills.map((b) => b.id).filter((id) => Number.isInteger(id));
+  if (!ids.length) return bills;
+  const rows = db
+    .prepare(
+      `SELECT bill_id, archived_on, restored_on FROM bill_archive_spans
+       WHERE bill_id IN (${ids.map(() => '?').join(',')}) ORDER BY archived_on, id`
+    )
+    .all(...ids);
+  const byBill = new Map();
+  for (const r of rows) {
+    if (!byBill.has(r.bill_id)) byBill.set(r.bill_id, []);
+    byBill.get(r.bill_id).push({ from: r.archived_on, to: r.restored_on });
+  }
+  for (const b of bills) b.archivedRanges = byBill.get(b.id) || [];
+  return bills;
+}
+
+module.exports = { getDb, dataDir, attachArchiveSpans };

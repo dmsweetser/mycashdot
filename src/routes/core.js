@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const { getDb } = require('../db');
+const { getDb, attachArchiveSpans } = require('../db');
 const auth = require('../auth');
 const household = require('../household');
 const engine = require('../engine');
@@ -311,19 +311,37 @@ function validateBill(body) {
     // face — never by email). Round 35: payday_timing is 0/1/2.
     payday_timing: paydayTimingValue(body.payday_timing),
     pay_self: body.pay_self ? 1 : 0,
+    // Round 44: custom repeat. Only a 'custom' frequency carries a
+    // count/unit; every preset stores NULLs so its meaning is
+    // untouched.
+    interval_count: null,
+    interval_unit: null,
   };
   if (!b.name) return { error: 'Give it a name.' };
   if (!isFiniteNumber(b.amount) || b.amount <= 0) return { error: 'Type an amount bigger than 0.' };
   if (!engine.FREQUENCIES.includes(b.frequency)) return { error: 'That isn\'t one of the choices for how often.' };
+  if (b.frequency === 'custom') {
+    const count = Number(body.interval_count);
+    const unit = body.interval_unit;
+    if (!engine.INTERVAL_UNITS.includes(unit)) return { error: 'Pick days, weeks, months or years.' };
+    if (!Number.isInteger(count) || count < 1) return { error: 'Type a whole number for how often — 1 or more, like 8.' };
+    if (count > engine.INTERVAL_CAPS[unit]) {
+      return { error: `That's a very long time between repeats — the most is ${engine.INTERVAL_CAPS[unit]} ${unit}.` };
+    }
+    b.interval_count = count;
+    b.interval_unit = unit;
+  }
   if (!isISODate(b.anchor_date)) return { error: 'Pick the first date.' };
   if (b.end_date && !isISODate(b.end_date)) return { error: 'Pick the last date — or leave it blank.' };
   return { bill: b };
 }
 
 router.get('/bills', auth.requireAuth, household.resolveHousehold, (req, res) => {
-  const rows = getDb()
+  const db = getDb();
+  const rows = db
     .prepare('SELECT * FROM bills WHERE user_id = ? ORDER BY anchor_date, id')
     .all(req.household.ownerId);
+  attachArchiveSpans(db, rows);
   res.json({ bills: rows });
 });
 
@@ -333,10 +351,10 @@ router.post('/bills', auth.requireAuth, household.resolveHousehold, household.re
   const b = v.bill;
   const info = getDb()
     .prepare(
-      `INSERT INTO bills (user_id, name, amount, kind, frequency, anchor_date, end_date, category, payday_timing, pay_self)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO bills (user_id, name, amount, kind, frequency, interval_count, interval_unit, anchor_date, end_date, category, payday_timing, pay_self)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(req.household.ownerId, b.name, b.amount, b.kind, b.frequency, b.anchor_date, b.end_date, b.category, b.payday_timing, b.pay_self);
+    .run(req.household.ownerId, b.name, b.amount, b.kind, b.frequency, b.interval_count, b.interval_unit, b.anchor_date, b.end_date, b.category, b.payday_timing, b.pay_self);
   res.status(201).json({ bill: getDb().prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?').get(info.lastInsertRowid, req.household.ownerId) });
 });
 
@@ -346,11 +364,11 @@ router.put('/bills/:id', auth.requireAuth, household.resolveHousehold, household
   const b = v.bill;
   const info = getDb()
     .prepare(
-      `UPDATE bills SET name = ?, amount = ?, kind = ?, frequency = ?, anchor_date = ?,
+      `UPDATE bills SET name = ?, amount = ?, kind = ?, frequency = ?, interval_count = ?, interval_unit = ?, anchor_date = ?,
        end_date = ?, category = ?, payday_timing = ?, pay_self = ?
        WHERE id = ? AND user_id = ?`
     )
-    .run(b.name, b.amount, b.kind, b.frequency, b.anchor_date, b.end_date, b.category, b.payday_timing, b.pay_self, req.params.id, req.household.ownerId);
+    .run(b.name, b.amount, b.kind, b.frequency, b.interval_count, b.interval_unit, b.anchor_date, b.end_date, b.category, b.payday_timing, b.pay_self, req.params.id, req.household.ownerId);
   if (info.changes === 0) return res.status(404).json({ error: 'not_found' });
   res.json({ bill: getDb().prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?').get(req.params.id, req.household.ownerId) });
 });
@@ -364,14 +382,60 @@ router.delete('/bills/:id', auth.requireAuth, household.resolveHousehold, househ
   res.json({ ok: true });
 });
 
+/* Round 44 (archive): file a bill away / bring it back. Filing away
+   keeps the bill's past — occurrences before today still count —
+   and stops its future: occurrences from today on never count,
+   and it never alerts. Bringing it back resumes the schedule from
+   today forward; the filed-away gap stays uncounted (the span in
+   bill_archive_spans is the record the engine reads). Both are
+   household writes: edit buddies may, read buddies may not. */
+router.post('/bills/:id/archive', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
+  const db = getDb();
+  const bill = db
+    .prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?')
+    .get(req.params.id, req.household.ownerId);
+  if (!bill) return res.status(404).json({ error: 'not_found' });
+  if (!bill.archived_at) {
+    const today = engine.todayISO();
+    db.prepare('UPDATE bills SET archived_at = ? WHERE id = ? AND user_id = ?')
+      .run(today, bill.id, req.household.ownerId);
+    db.prepare('INSERT INTO bill_archive_spans (bill_id, user_id, archived_on) VALUES (?, ?, ?)')
+      .run(bill.id, req.household.ownerId, today);
+    bill.archived_at = today;
+  }
+  attachArchiveSpans(db, [bill]);
+  res.json({ bill });
+});
+
+router.post('/bills/:id/restore', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
+  const db = getDb();
+  const bill = db
+    .prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?')
+    .get(req.params.id, req.household.ownerId);
+  if (!bill) return res.status(404).json({ error: 'not_found' });
+  if (bill.archived_at) {
+    const today = engine.todayISO();
+    db.prepare('UPDATE bills SET archived_at = NULL WHERE id = ? AND user_id = ?')
+      .run(bill.id, req.household.ownerId);
+    db.prepare('UPDATE bill_archive_spans SET restored_on = ? WHERE bill_id = ? AND user_id = ? AND restored_on IS NULL')
+      .run(today, bill.id, req.household.ownerId);
+    bill.archived_at = null;
+  }
+  attachArchiveSpans(db, [bill]);
+  res.json({ bill });
+});
+
 /* ------------------------------------------------------------------ */
 /* One-time changes to a single occurrence ("just this once")          */
 /* ------------------------------------------------------------------ */
 
 function getOwnedBill(req) {
-  return getDb()
+  const db = getDb();
+  const bill = db
     .prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?')
     .get(req.params.id, req.household.ownerId);
+  if (bill) attachArchiveSpans(db, [bill]);
+  return bill;
 }
 
 router.put('/bills/:id/override', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
@@ -547,7 +611,8 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
   // If the (manual) start date is in the past, extend the walk so the
   // window still covers `days` days from today.
   const leadIn = start.startDate < today ? engine.diffDays(start.startDate, today) : 0;
-  const bills = getDb().prepare('SELECT * FROM bills WHERE user_id = ?').all(req.household.ownerId);
+  const projDb = getDb();
+  const bills = attachArchiveSpans(projDb, projDb.prepare('SELECT * FROM bills WHERE user_id = ?').all(req.household.ownerId));
   const adhoc = getDb().prepare('SELECT * FROM adhoc WHERE user_id = ?').all(req.household.ownerId);
   const overrideRows = getDb().prepare('SELECT * FROM bill_overrides WHERE user_id = ?').all(req.household.ownerId);
   const overrides = new Map(
@@ -685,7 +750,7 @@ router.get('/export.xlsx', auth.requireAuth, household.resolveHousehold, async (
   try {
     const ownerId = req.household.ownerId;
     const db = getDb();
-    const bills = db.prepare('SELECT * FROM bills WHERE user_id = ? ORDER BY anchor_date, id').all(ownerId);
+    const bills = attachArchiveSpans(db, db.prepare('SELECT * FROM bills WHERE user_id = ? ORDER BY anchor_date, id').all(ownerId));
     const adhoc = db.prepare('SELECT * FROM adhoc WHERE user_id = ? ORDER BY date, id').all(ownerId);
     const overrides = db
       .prepare(

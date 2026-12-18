@@ -404,6 +404,12 @@
         <button class="link-btn" type="button" id="billSortDir" aria-label="Flip the sort direction">▲</button>
       </div>
       <div id="billsList" class="card-list"></div>
+      <!-- Round 44: filed-away bills live here — out of the active
+           list, still on the road's past, one tap to bring back. -->
+      <div id="archivedWrap" class="hidden">
+        <p><button class="link-btn" type="button" id="archivedToggle" aria-expanded="false">Archived (0) ▸</button></p>
+        <div id="archivedList" class="card-list hidden"></div>
+      </div>
       <div class="vote-slot hidden">
         <button type="button" class="vote-btn" data-vote="auto-sort">I would pay to have my bank transactions sorted into my budget for me.</button>
         <span class="vote-note muted hidden"></span>
@@ -431,7 +437,18 @@
             <option value="once">Once</option><option value="weekly">Every week</option>
             <option value="biweekly" selected>Every 2 weeks</option><option value="monthly">Every month</option>
             <option value="quarterly">Every 3 months</option><option value="annual">Yearly</option>
+            <option value="custom">Custom…</option>
           </select></div>
+        <!-- Round 44: custom repeat — shown only when "Custom…" is
+             picked above. Plain words: Every [8] [months]. -->
+        <div id="billCustom" class="hidden"><label for="billEveryN">Every</label>
+          <span class="custom-repeat">
+            <input id="billEveryN" type="number" step="1" min="1" value="2">
+            <select id="billEveryUnit">
+              <option value="days">days</option><option value="weeks">weeks</option>
+              <option value="months" selected>months</option><option value="years">years</option>
+            </select>
+          </span></div>
         <div><label for="billAnchor">First date</label><input id="billAnchor" type="date" required></div>
         <div><label for="billEnd">End date (optional)</label><input id="billEnd" type="date"></div>
         <div><label for="billCategory">Category (optional)</label><input id="billCategory"></div>

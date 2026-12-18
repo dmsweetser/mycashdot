@@ -30,7 +30,7 @@
  * ================================================================== */
 
 const webpush = require('web-push');
-const { getDb } = require('./db');
+const { getDb, attachArchiveSpans } = require('./db');
 const engine = require('./engine');
 const { mockMode } = require('./mock');
 const { todayBalance } = require('./projection');
@@ -140,11 +140,11 @@ async function runPushAlertCheck({ today = engine.todayISO(), sendPush = sendPus
   const owners = db.prepare('SELECT id FROM users WHERE is_guest = 0').all();
 
   for (const { id: ownerId } of owners) {
-    const selfPaid = db
+    const selfPaid = attachArchiveSpans(db, db
       .prepare("SELECT * FROM bills WHERE user_id = ? AND pay_self = 1 AND kind = 'bill'")
-      .all(ownerId);
+      .all(ownerId));
     if (!selfPaid.length) continue;
-    const allBills = db.prepare('SELECT * FROM bills WHERE user_id = ?').all(ownerId);
+    const allBills = attachArchiveSpans(db, db.prepare('SELECT * FROM bills WHERE user_id = ?').all(ownerId));
     const paydays = engine.paydayDates(allBills, engine.addDays(today, -800), engine.addDays(today, 800));
     const overrides = new Map(
       db.prepare('SELECT bill_id, date, skipped FROM bill_overrides WHERE user_id = ?')

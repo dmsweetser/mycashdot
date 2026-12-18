@@ -77,7 +77,68 @@ function addMonthsClamped(iso, n, anchorDay) {
   return toISO(ny, nmo, nd);
 }
 
-const FREQUENCIES = ['once', 'weekly', 'biweekly', 'monthly', 'quarterly', 'annual'];
+const FREQUENCIES = ['once', 'weekly', 'biweekly', 'monthly', 'quarterly', 'annual', 'custom'];
+
+/* Round 44: custom repeat — "Every N days/weeks/months/years".
+   ONE generalized interval rule sits under every frequency: the
+   presets are shortcuts (weekly = every 1 week, quarterly = every
+   3 months, annual = every 1 year), and 'custom' stores its count
+   and unit on the bill (interval_count / interval_unit). Existing
+   bills keep their stored preset and mean exactly what they meant;
+   nothing is rewritten. The caps keep a typo from becoming a
+   near-eternity (or a flood): the widest gap each unit allows. */
+const INTERVAL_UNITS = ['days', 'weeks', 'months', 'years'];
+const INTERVAL_CAPS = { days: 366, weeks: 260, months: 240, years: 100 };
+
+/** Is (count, unit) a usable custom interval? Whole number >= 1,
+ *  at or under the unit's cap, unit one of the four. */
+function validInterval(count, unit) {
+  if (!INTERVAL_UNITS.includes(unit)) return false;
+  if (!Number.isInteger(count) || count < 1) return false;
+  return count <= INTERVAL_CAPS[unit];
+}
+
+/**
+ * Resolve any bill to its repeat interval {count, unit} — presets
+ * map to their shortcut values, 'custom' reads the stored fields.
+ * Returns null for 'once' and for a custom bill whose stored
+ * interval is unusable (defensive: the API validates on write, so
+ * this only guards hand-edited data).
+ */
+function intervalSpec(bill) {
+  if (!bill) return null;
+  switch (bill.frequency) {
+    case 'weekly': return { count: 1, unit: 'weeks' };
+    case 'biweekly': return { count: 2, unit: 'weeks' };
+    case 'monthly': return { count: 1, unit: 'months' };
+    case 'quarterly': return { count: 3, unit: 'months' };
+    case 'annual': return { count: 1, unit: 'years' };
+    case 'custom': {
+      const count = Number(bill.interval_count);
+      const unit = bill.interval_unit;
+      return validInterval(count, unit) ? { count, unit } : null;
+    }
+    default: return null; // 'once' and anything unknown
+  }
+}
+
+const FREQ_LABELS = {
+  once: 'Once', weekly: 'Every week', biweekly: 'Every 2 weeks',
+  monthly: 'Every month', quarterly: 'Every 3 months', annual: 'Yearly',
+};
+const UNIT_SINGULAR = { days: 'day', weeks: 'week', months: 'month', years: 'year' };
+
+/** Plain-words name for a bill's repeat: the preset's own words, or
+ *  "Every 8 months" for a custom interval ("Every month" when the
+ *  count is 1 — never "Every 1 months"). */
+function frequencyLabel(bill) {
+  if (!bill) return '';
+  if (bill.frequency !== 'custom') return FREQ_LABELS[bill.frequency] || bill.frequency;
+  const spec = intervalSpec(bill);
+  if (!spec) return 'Custom';
+  if (spec.count === 1) return `Every ${UNIT_SINGULAR[spec.unit]}`;
+  return `Every ${spec.count} ${spec.unit}`;
+}
 
 /**
  * Generate the occurrence dates of a bill/income series inside
@@ -96,9 +157,21 @@ function generateOccurrences(bill, fromDate, toDate) {
   const end = bill.end_date && bill.end_date < toDate ? bill.end_date : toDate;
   if (anchor > end) return [];
 
+  /* Round 44 (archive): a filed-away bill keeps its past and
+     produces nothing future. bill.archivedRanges lists the spans
+     it was filed away for — {from: archive day, to: restore day}
+     (to = null while still filed away). An occurrence ON the
+     archive day is already future ("stops counting from today");
+     an occurrence ON the restore day counts again ("resumes from
+     the restore day forward"); the gap between stays uncounted
+     forever. */
+  const ranges = Array.isArray(bill.archivedRanges) ? bill.archivedRanges : [];
+  const inGap = (iso) =>
+    ranges.some((r) => r && iso >= r.from && (r.to == null || iso < r.to));
+
   const out = [];
   const push = (iso) => {
-    if (iso >= fromDate && iso <= end) out.push(iso);
+    if (iso >= fromDate && iso <= end && !inGap(iso)) out.push(iso);
   };
 
   if (bill.frequency === 'once') {
@@ -106,8 +179,11 @@ function generateOccurrences(bill, fromDate, toDate) {
     return out;
   }
 
-  if (bill.frequency === 'weekly' || bill.frequency === 'biweekly') {
-    const step = bill.frequency === 'weekly' ? 7 : 14;
+  const spec = intervalSpec(bill);
+  if (!spec) return [];
+
+  if (spec.unit === 'days' || spec.unit === 'weeks') {
+    const step = spec.unit === 'days' ? spec.count : spec.count * 7;
     // First k with occurrence >= fromDate (occurrences still start at anchor).
     let k = 0;
     if (fromDate > anchor) k = Math.ceil(diffDays(anchor, fromDate) / step);
@@ -119,9 +195,10 @@ function generateOccurrences(bill, fromDate, toDate) {
     return out;
   }
 
-  // monthly / quarterly / annual — computed from the anchor each time so
-  // day-of-month clamping never drifts (Jan 31 -> Feb 28 -> Mar 31).
-  const stepMonths = bill.frequency === 'monthly' ? 1 : bill.frequency === 'quarterly' ? 3 : 12;
+  // months / years — computed from the anchor each time so
+  // day-of-month clamping never drifts (Jan 31 -> Feb 28 -> Mar 31),
+  // at any interval: every 8 months clamps exactly like every 1.
+  const stepMonths = spec.unit === 'months' ? spec.count : spec.count * 12;
   const anchorDay = parseISO(anchor).d;
   for (let k = 0; k < MAX_OCCURRENCES; k++) {
     const iso = addMonthsClamped(anchor, k * stepMonths, anchorDay);
@@ -378,4 +455,9 @@ module.exports = {
   addMonthsClamped,
   todayISO,
   FREQUENCIES,
+  INTERVAL_UNITS,
+  INTERVAL_CAPS,
+  validInterval,
+  intervalSpec,
+  frequencyLabel,
 };

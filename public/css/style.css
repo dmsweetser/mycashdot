@@ -181,6 +181,15 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .neg { color: var(--bad); }
 
 form.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; }
+/* Round 44: custom repeat — the number and the unit sit side by
+   side under an "Every" label, in the form and on the bill cards.
+   In the Add form the pair is wider than one grid cell, so the
+   field spans two — otherwise the unit dropdown crowds the
+   First date field beside it. */
+form.grid #billCustom { grid-column: span 2; }
+.custom-repeat { display: flex; gap: 6px; align-items: center; }
+.custom-repeat input[type="number"] { flex: 0 0 74px; width: 74px; }
+.custom-repeat select { flex: 1 1 auto; width: auto; margin-right: 0; }
 label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
 input, select {
   width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px;
@@ -698,6 +707,10 @@ body.household-readonly #optAdd { display: none !important; }
    (the round-24 sort moves the card elements, it never rebuilds
    them, so no edit or focus is disturbed). */
 .card-list .edit-card:nth-child(even) { background: var(--panel-alt); }
+/* Round 44: a filed-away bill's card is a record, not a form —
+   quieter than an active card, with its Restore within reach. */
+.archived-card { opacity: 0.85; }
+#archivedWrap { margin-top: 14px; }
 .ec-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .ec-row + .ec-row { margin-top: 6px; }
 .ec-field { flex: 0 1 170px; min-width: 130px; }

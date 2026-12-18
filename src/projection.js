@@ -11,7 +11,7 @@
  * otherwise the user's manual starting balance and date.
  * ================================================================== */
 
-const { getDb } = require('./db');
+const { getDb, attachArchiveSpans } = require('./db');
 const engine = require('./engine');
 
 function projectionStart(user) {
@@ -48,7 +48,7 @@ function projectionStart(user) {
 function todayBalance(owner, today = engine.todayISO()) {
   const db = getDb();
   const start = projectionStart(owner);
-  const bills = db.prepare('SELECT * FROM bills WHERE user_id = ?').all(owner.id);
+  const bills = attachArchiveSpans(db, db.prepare('SELECT * FROM bills WHERE user_id = ?').all(owner.id));
   const adhoc = db.prepare('SELECT * FROM adhoc WHERE user_id = ?').all(owner.id);
   const hasData =
     bills.length > 0 ||

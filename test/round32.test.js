@@ -63,5 +63,5 @@ test('round32: paired list actions stack matched on phones', async () => {
 
 test('round32: shell bumped past v27', async () => {
   const sw = read('public/sw.js');
-  assert.ok(/SHELL_VERSION = 'v(2[7-9]|3[0-8])'/.test(sw), 'shell bumped v26 -> v27 (round 32), and on since');
+  assert.ok(/SHELL_VERSION = 'v(2[7-9]|3[0-9])'/.test(sw), 'shell bumped v26 -> v27 (round 32), and on since');
 });

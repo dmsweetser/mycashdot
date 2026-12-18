@@ -1820,6 +1820,7 @@ $('occSeries').addEventListener('click', async () => {
       method: 'PUT',
       body: {
         name: b.name, amount: v, kind: b.kind, frequency: b.frequency,
+        interval_count: b.interval_count ?? null, interval_unit: b.interval_unit ?? null,
         anchor_date: b.anchor_date, end_date: b.end_date, category: b.category,
         payday_timing: b.payday_timing, pay_self: b.pay_self,
       },
@@ -2294,12 +2295,36 @@ $('optAdd').addEventListener('click', dotOptAdd);
 let billsCache = [];
 const billSort = { key: null, dir: 1 };
 // "How often" sorts by how soon it repeats, not alphabetically.
-const FREQ_ORDER = { once: 0, weekly: 1, biweekly: 2, monthly: 3, quarterly: 4, annual: 5 };
+// Round 44: the order key is the repeat's length in days (months
+// and years at their average lengths), so a custom repeat sorts
+// by its real spacing among the presets.
+const FREQ_PERIOD_DAYS = { once: 0, weekly: 7, biweekly: 14, monthly: 30.44, quarterly: 91.31, annual: 365.25 };
+const UNIT_DAYS = { days: 1, weeks: 7, months: 30.44, years: 365.25 };
+function freqPeriodDays(b) {
+  if (b.frequency === 'custom') {
+    const n = Number(b.interval_count);
+    if (!Number.isInteger(n) || n < 1) return 366;
+    return n * (UNIT_DAYS[b.interval_unit] || 30.44);
+  }
+  return FREQ_PERIOD_DAYS[b.frequency] ?? 999;
+}
+/* Custom repeat (round 44): the same caps the server enforces,
+   and the plain-words label a custom bill wears — "Every 8
+   months", "Every month" when the count is 1. */
+const INTERVAL_CAPS = { days: 366, weeks: 260, months: 240, years: 100 };
+const INTERVAL_UNITS = ['days', 'weeks', 'months', 'years'];
+const UNIT_SINGULAR = { days: 'day', weeks: 'week', months: 'month', years: 'year' };
+function customFreqLabel(count, unit) {
+  const n = Number(count);
+  if (!Number.isInteger(n) || n < 1 || !UNIT_SINGULAR[unit]) return 'Custom…';
+  if (n === 1) return `Every ${UNIT_SINGULAR[unit]}`;
+  return `Every ${n} ${unit}`;
+}
 const BILL_COMPARE = {
   name: (a, b) => a.name.localeCompare(b.name),
   kind: (a, b) => a.kind.localeCompare(b.kind),
   amount: (a, b) => a.amount - b.amount,
-  frequency: (a, b) => (FREQ_ORDER[a.frequency] ?? 99) - (FREQ_ORDER[b.frequency] ?? 99),
+  frequency: (a, b) => freqPeriodDays(a) - freqPeriodDays(b),
   anchor_date: (a, b) => (a.anchor_date < b.anchor_date ? -1 : a.anchor_date > b.anchor_date ? 1 : 0),
 };
 
@@ -2435,7 +2460,9 @@ async function loadBills() {
 }
 
 function sortedBills() {
-  const bills = [...billsCache];
+  // The active list only — filed-away bills render separately
+  // (renderArchived), in their own order.
+  const bills = billsCache.filter((b) => !b.archived_at);
   if (billSort.key && BILL_COMPARE[billSort.key]) {
     const cmp = BILL_COMPARE[billSort.key];
     bills.sort((a, b) => billSort.dir * (cmp(a, b) || a.name.localeCompare(b.name) || a.id - b.id));
@@ -2481,11 +2508,91 @@ function renderBills() {
   const bills = sortedBills();
   for (const b of bills) list.appendChild(buildBillCard(b));
   if (!bills.length) list.appendChild(el('p', 'muted', 'No bills yet — add your first one with the Add button above.'));
+  renderArchived();
+}
+
+/* ---- filed-away bills (round 44) ----
+   An archived bill keeps its past on the road and counts for
+   nothing from the day it was filed away. Its card here is a
+   record, not a form: name, amount, how often, when it was filed
+   away — and Restore, which brings the schedule back from today
+   forward (the filed-away days stay uncounted). */
+const FREQ_TEXT = {
+  once: 'Once', weekly: 'Every week', biweekly: 'Every 2 weeks',
+  monthly: 'Every month', quarterly: 'Every 3 months', annual: 'Yearly',
+};
+function freqText(b) {
+  if (b.frequency === 'custom') return customFreqLabel(b.interval_count, b.interval_unit);
+  return FREQ_TEXT[b.frequency] || b.frequency;
+}
+
+let archivedOpen = false;
+$('archivedToggle').addEventListener('click', () => {
+  archivedOpen = !archivedOpen;
+  paintArchivedToggle();
+});
+function paintArchivedToggle() {
+  const n = billsCache.filter((b) => b.archived_at).length;
+  $('archivedToggle').textContent = `Archived (${n}) ${archivedOpen ? '▾' : '▸'}`;
+  $('archivedToggle').setAttribute('aria-expanded', String(archivedOpen));
+  $('archivedList').classList.toggle('hidden', !archivedOpen);
+}
+
+function renderArchived() {
+  const archived = billsCache
+    .filter((b) => b.archived_at)
+    .sort((a, b) => (a.archived_at < b.archived_at ? 1 : a.archived_at > b.archived_at ? -1 : a.name.localeCompare(b.name)));
+  $('archivedWrap').classList.toggle('hidden', archived.length === 0);
+  const list = $('archivedList');
+  list.innerHTML = '';
+  for (const b of archived) list.appendChild(buildArchivedCard(b));
+  paintArchivedToggle();
+}
+
+function buildArchivedCard(b) {
+  const ro = householdReadOnly();
+  const card = el('div', 'edit-card archived-card');
+  card.dataset.billId = b.id;
+  const head = el('div', 'ec-row');
+  head.append(
+    el('strong', null, b.name),
+    el('span', 'muted',
+      `${money(b.amount)} · ${b.kind === 'income' ? 'Money in' : 'Money out'} · ${freqText(b)} · first ${b.anchor_date}`),
+  );
+  const foot = el('div', 'ec-row');
+  foot.append(el('span', 'muted', `Filed away on ${b.archived_at} — its past still counts; nothing after that day does.`));
+  if (!ro) {
+    const restore = el('button', 'link-btn', 'Restore');
+    restore.type = 'button';
+    restore.addEventListener('click', async () => {
+      try {
+        const { bill } = await api(`/api/bills/${b.id}/restore`, { method: 'POST' });
+        const i = billsCache.findIndex((x) => x.id === b.id);
+        if (i >= 0) billsCache[i] = bill;
+        billsById.set(b.id, bill);
+        renderBills();
+        await loadProjection();
+        showToast(`"${bill.name}" is back — it counts again from today.`);
+      } catch (err) { showToast(err.message, 'warn'); }
+    });
+    foot.append(restore);
+  }
+  card.append(head, foot);
+  return card;
 }
 
 function validateBillPayload(p) {
   if (!p.name) return 'Give it a name.';
   if (!Number.isFinite(p.amount) || p.amount <= 0) return 'Type an amount bigger than 0.';
+  if (p.frequency === 'custom') {
+    // The server's own words, checked here first so the note
+    // appears as it's typed and nothing invalid is ever sent.
+    if (!INTERVAL_UNITS.includes(p.interval_unit)) return 'Pick days, weeks, months or years.';
+    if (!Number.isInteger(p.interval_count) || p.interval_count < 1) return 'Type a whole number for how often — 1 or more, like 8.';
+    if (p.interval_count > INTERVAL_CAPS[p.interval_unit]) {
+      return `That's a very long time between repeats — the most is ${INTERVAL_CAPS[p.interval_unit]} ${p.interval_unit}.`;
+    }
+  }
   if (!p.anchor_date) return 'Pick the first date.';
   return '';
 }
@@ -2504,9 +2611,33 @@ function buildBillCard(b) {
   kind.id = `${p}kind`;
   const freq = ecSelect(
     [['once', 'Once'], ['weekly', 'Every week'], ['biweekly', 'Every 2 weeks'],
-     ['monthly', 'Every month'], ['quarterly', 'Every 3 months'], ['annual', 'Yearly']],
+     ['monthly', 'Every month'], ['quarterly', 'Every 3 months'], ['annual', 'Yearly'],
+     ['custom', 'Custom…']],
     b.frequency);
   freq.id = `${p}freq`;
+  // Round 44: custom repeat fields — an "Every [8] [months]" pair
+  // that lives beside How often and shows only while Custom is
+  // picked. While it shows, the Custom choice itself wears the
+  // composed label, so the card reads "Every 8 months" at rest.
+  const customOpt = [...freq.options].find((o) => o.value === 'custom');
+  const everyN = ecInput('number', b.interval_count ?? 2); everyN.id = `${p}everyN`;
+  everyN.step = '1'; everyN.min = '1';
+  const everyUnit = ecSelect(
+    [['days', 'days'], ['weeks', 'weeks'], ['months', 'months'], ['years', 'years']],
+    b.interval_unit || 'months');
+  everyUnit.id = `${p}everyUnit`;
+  const everyGroup = el('span', 'custom-repeat');
+  everyGroup.append(everyN, everyUnit);
+  const everyField = ecField('Every', everyGroup);
+  const syncFreq = () => {
+    const isCustom = freq.value === 'custom';
+    everyField.classList.toggle('hidden', !isCustom);
+    customOpt.textContent = isCustom ? customFreqLabel(everyN.value, everyUnit.value) : 'Custom…';
+  };
+  freq.addEventListener('change', syncFreq);
+  everyN.addEventListener('input', syncFreq);
+  everyUnit.addEventListener('change', syncFreq);
+  syncFreq();
   const anchor = ecInput('date', b.anchor_date); anchor.id = `${p}anchor`;
   const end = ecInput('date', b.end_date || ''); end.id = `${p}end`;
   const category = ecInput('text', b.category || ''); category.id = `${p}category`;
@@ -2531,6 +2662,7 @@ function buildBillCard(b) {
   const row2 = el('div', 'ec-row');
   row2.append(
     ecField('How often', freq),
+    everyField,
     ecField('First date', anchor),
     ecField('End date (optional)', end),
     ecField('Category (optional)', category, true),
@@ -2543,6 +2675,30 @@ function buildBillCard(b) {
   const opts = el('div', 'ec-row ec-opts');
   opts.append(ecField('When should it land?', when), ecField('How is it paid?', how), paydayTag, selfTag, state);
   if (!ro) {
+    // Round 44: file it away — the gentler alternative to Delete.
+    // The past stays on the road; from today on it counts for
+    // nothing, and it waits under "Archived" in case it's wanted
+    // back.
+    const arch = el('button', 'link-btn', 'Archive');
+    arch.type = 'button';
+    arch.addEventListener('click', async () => {
+      const shown = name.value.trim() || b.name;
+      if (!await askConfirm({
+        title: `File "${shown}" away?`,
+        body: 'It stops counting from today, but everything it already did stays on your road. You can bring it back any time from the Archived list below.',
+        yesLabel: 'File it away', noLabel: 'Keep it here',
+      })) return;
+      try {
+        const { bill } = await api(`/api/bills/${b.id}/archive`, { method: 'POST' });
+        const i = billsCache.findIndex((x) => x.id === b.id);
+        if (i >= 0) billsCache[i] = bill;
+        billsById.set(b.id, bill);
+        renderBills();
+        await loadProjection();
+        showToast(`"${bill.name}" filed away.`);
+      } catch (err) { showToast(err.message, 'warn'); }
+    });
+    opts.appendChild(arch);
     const del = el('button', 'link-btn danger', 'Delete');
     del.type = 'button';
     del.addEventListener('click', async () => {
@@ -2576,7 +2732,7 @@ function buildBillCard(b) {
   card.addEventListener('change', syncDecor);
 
   if (ro) {
-    for (const c of [name, amount, kind, freq, anchor, end, category, when, how]) c.disabled = true;
+    for (const c of [name, amount, kind, freq, everyN, everyUnit, anchor, end, category, when, how]) c.disabled = true;
   } else {
     wireCardAutoSave({
       card,
@@ -2585,6 +2741,8 @@ function buildBillCard(b) {
         amount: Number(amount.value),
         kind: kind.value,
         frequency: freq.value,
+        interval_count: freq.value === 'custom' ? Number(everyN.value) : null,
+        interval_unit: freq.value === 'custom' ? everyUnit.value : null,
         anchor_date: anchor.value,
         end_date: end.value || null,
         category: category.value.trim() || null,
@@ -2603,6 +2761,14 @@ function buildBillCard(b) {
   return card;
 }
 
+/* Round 44: the form's "Every [N] [unit]" fields show only while
+   Custom… is the picked repeat. */
+function syncBillCustom() {
+  $('billCustom').classList.toggle('hidden', $('billFreq').value !== 'custom');
+}
+$('billFreq').addEventListener('change', syncBillCustom);
+syncBillCustom();
+
 $('billForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const payload = {
@@ -2610,6 +2776,8 @@ $('billForm').addEventListener('submit', async (e) => {
     amount: Number($('billAmount').value),
     kind: $('billKind').value,
     frequency: $('billFreq').value,
+    interval_count: $('billFreq').value === 'custom' ? Number($('billEveryN').value) : null,
+    interval_unit: $('billFreq').value === 'custom' ? $('billEveryUnit').value : null,
     anchor_date: $('billAnchor').value,
     end_date: $('billEnd').value || null,
     category: $('billCategory').value || null,
@@ -2622,6 +2790,7 @@ $('billForm').addEventListener('submit', async (e) => {
   try {
     await api('/api/bills', { method: 'POST', body: payload });
     $('billForm').reset();
+    syncBillCustom();
     await Promise.all([loadBills(), loadProjection()]);
     showToast('Added.');
     showView('bills'); // back to the list, where the new card is

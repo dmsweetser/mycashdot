@@ -28,7 +28,9 @@
  *                    an occurrence test per frequency (weekly/biweekly
  *                    by day-count modulo; monthly/quarterly/annual by
  *                    calendar-month distance plus the engine's
- *                    clamped day-of-month rule), the one-time column
+ *                    clamped day-of-month rule; custom repeats —
+ *                    round 44 — by the same two tests driven by the
+ *                    row's own repeat count/unit columns), the one-time column
  *                    SUMIFs the entries tab, the changes adjustment is
  *                    folded into in/out, and the balance runs from the
  *                    Summary's opening balance. Change a bill amount
@@ -142,6 +144,14 @@ async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
   if (bills.some((b) => b.payday_timing)) {
     notes.push('One difference from the app: bills marked "Payday" or "Payday before" in the "Lands on" column land on a payday in the app. In this sheet, the Daily Flow keeps them on their own dates — the sheet does not move them.');
   }
+  // Round 44 (archive): a still-filed-away bill reconciles exactly
+  // (the Daily Flow stops it at its "Filed away on" date). A bill
+  // that was filed away and later brought back has an uncounted
+  // gap in the app that a sheet formula cannot express — disclose
+  // it the same way as the payday note above.
+  if (bills.some((b) => (b.archivedRanges || []).some((r) => r.to))) {
+    notes.push('One difference from the app: a bill that was filed away and later brought back keeps its filed-away days uncounted in the app. In this sheet, those days count again — only a bill still filed away is stopped, at its "Filed away on" date.');
+  }
   notes.forEach((line, i) => {
     const c = sum.getCell(`A${12 + i}`);
     c.value = line;
@@ -162,26 +172,39 @@ async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
     { width: 11 }, // I frequency key
     { width: 13 }, // J lands on
     { width: 15 }, // K who pays
+    { width: 13 }, // L repeat count (custom rows; presets show their equivalent)
+    { width: 13 }, // M repeat unit
+    { width: 13 }, // N filed away on (blank while active)
   ];
-  const bHead = bs.addRow(['ID', 'Bill', 'In or out', 'Amount', 'How often', 'First date', 'End date', 'Category', 'Key', 'Lands on', 'Who pays']);
+  const bHead = bs.addRow(['ID', 'Bill', 'In or out', 'Amount', 'How often', 'First date', 'End date', 'Category', 'Key', 'Lands on', 'Who pays', 'Every (number)', 'Every (unit)', 'Filed away on']);
   styleHeader(bHead);
   for (const b of bills) {
+    // Round 44: the label tells the truth for custom bills too
+    // ("Every 8 months"), and the row carries its repeat count/unit
+    // (presets carry their equivalent — every 3 months for
+    // quarterly — so the Daily Flow's custom tests always find a
+    // number; 'once' rows carry none and never repeat).
+    const spec = engine.intervalSpec(b);
     const r = bs.addRow([
       b.id,
       b.name,
       b.kind === 'income' ? 'In' : 'Out',
       b.amount,
-      FREQ_LABEL[b.frequency] || b.frequency,
+      engine.frequencyLabel(b) || FREQ_LABEL[b.frequency] || b.frequency,
       noonDate(b.anchor_date),
       b.end_date ? noonDate(b.end_date) : null,
       b.category || null,
       b.frequency,
       b.payday_timing === 2 ? 'Payday before' : b.payday_timing ? 'Payday' : 'Its own date',
       b.pay_self ? 'You pay it' : 'Comes out on its own',
+      spec ? spec.count : null,
+      spec ? spec.unit : null,
+      b.archived_at ? noonDate(b.archived_at) : null,
     ]);
     r.getCell(4).numFmt = MONEY_FMT;
     r.getCell(6).numFmt = DATE_FMT;
     r.getCell(7).numFmt = DATE_FMT;
+    r.getCell(14).numFmt = DATE_FMT;
   }
   bs.views = [{ state: 'frozen', ySplit: 1 }];
   const nb = bills.length + 1; // last Bills data row
@@ -242,14 +265,29 @@ async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
     `DAY($A${r})=IF(DAY(Bills!$F$2:$F$${nb})>DAY(EOMONTH($A${r},0)),DAY(EOMONTH($A${r},0)),DAY(Bills!$F$2:$F$${nb}))`;
   const monthDist = (r) =>
     `(YEAR($A${r})-YEAR(Bills!$F$2:$F$${nb}))*12+MONTH($A${r})-MONTH(Bills!$F$2:$F$${nb})`;
+  // Round 44: custom repeats read the row's own count (column L),
+  // guarded so a blank count ('once' rows) divides by 1 instead of
+  // erroring the whole array — those rows fail the "custom" test
+  // anyway. Days/weeks are day-count modulo; months/years are
+  // calendar-month distance plus the same clamped day rule.
+  const everyN = (r) => `IF(Bills!$L$2:$L$${nb}="",1,Bills!$L$2:$L$${nb})`;
   const occurrence = (r) => `((Bills!$I$2:$I$${nb}="once")*($A${r}=Bills!$F$2:$F$${nb})` +
     `+(Bills!$I$2:$I$${nb}="weekly")*(MOD($A${r}-Bills!$F$2:$F$${nb},7)=0)` +
     `+(Bills!$I$2:$I$${nb}="biweekly")*(MOD($A${r}-Bills!$F$2:$F$${nb},14)=0)` +
     `+(Bills!$I$2:$I$${nb}="monthly")*(${clampedDay(r)})` +
     `+(Bills!$I$2:$I$${nb}="quarterly")*(MOD(${monthDist(r)},3)=0)*(${clampedDay(r)})` +
-    `+(Bills!$I$2:$I$${nb}="annual")*(MOD(${monthDist(r)},12)=0)*(${clampedDay(r)}))`;
+    `+(Bills!$I$2:$I$${nb}="annual")*(MOD(${monthDist(r)},12)=0)*(${clampedDay(r)})` +
+    `+(Bills!$I$2:$I$${nb}="custom")*(Bills!$M$2:$M$${nb}="days")*(MOD($A${r}-Bills!$F$2:$F$${nb},${everyN(r)})=0)` +
+    `+(Bills!$I$2:$I$${nb}="custom")*(Bills!$M$2:$M$${nb}="weeks")*(MOD($A${r}-Bills!$F$2:$F$${nb},7*(${everyN(r)}))=0)` +
+    `+(Bills!$I$2:$I$${nb}="custom")*(Bills!$M$2:$M$${nb}="months")*(MOD(${monthDist(r)},${everyN(r)})=0)*(${clampedDay(r)})` +
+    `+(Bills!$I$2:$I$${nb}="custom")*(Bills!$M$2:$M$${nb}="years")*(MOD(${monthDist(r)},12*(${everyN(r)}))=0)*(${clampedDay(r)}))`;
+  // Round 44 (archive): a filed-away bill stops at its filed-away
+  // day — occurrences before it count, on/after it don't, exactly
+  // the app's rule for a bill still in the archive (column N). A
+  // bill that was filed away and later brought back has a gap the
+  // sheet cannot express; the Summary note says so.
   const seriesSum = (r, kind) => bills.length === 0 ? '0' :
-    `SUMPRODUCT((Bills!$C$2:$C$${nb}="${kind}")*($A${r}>=Bills!$F$2:$F$${nb})*((Bills!$G$2:$G$${nb}="")+($A${r}<=Bills!$G$2:$G$${nb}))*${occurrence(r)}*Bills!$D$2:$D$${nb})`;
+    `SUMPRODUCT((Bills!$C$2:$C$${nb}="${kind}")*($A${r}>=Bills!$F$2:$F$${nb})*((Bills!$G$2:$G$${nb}="")+($A${r}<=Bills!$G$2:$G$${nb}))*((Bills!$N$2:$N$${nb}="")+($A${r}<Bills!$N$2:$N$${nb}))*${occurrence(r)}*Bills!$D$2:$D$${nb})`;
   const changeAdj = (r, kind) => overrides.length === 0 ? '0' :
     `SUMPRODUCT(('One-time changes'!$C$2:$C$${nc}=$A${r})*('One-time changes'!$E$2:$E$${nc}="${kind}")*(IF('One-time changes'!$D$2:$D$${nc}="",0,'One-time changes'!$D$2:$D$${nc})-'One-time changes'!$F$2:$F$${nc}))`;
 
