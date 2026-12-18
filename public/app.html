@@ -702,9 +702,16 @@
         <button class="btn secondary" id="occSkip" type="button">Skip this once</button>
         <p class="choice-help">This one day won't happen — the rest stay the same.</p>
       </div>
+      <div class="occ-choice" id="occPuntWrap">
+        <button class="btn secondary" id="occPunt" type="button">Punt this once</button>
+        <p class="choice-help">Move just this one day to a later date — the rest of the series stays put.</p>
+        <label class="occ-punt-date" for="occPuntDate">Move it to
+          <input id="occPuntDate" type="date">
+        </label>
+      </div>
       <div class="occ-choice hidden" id="occUndoWrap">
         <button class="btn secondary" id="occUndo" type="button">Undo my change</button>
-        <p class="choice-help">Put this one day back to the usual amount.</p>
+        <p class="choice-help" id="occUndoHelp">Put this one day back to the usual amount.</p>
       </div>
     </div>
     <div class="modal-actions">

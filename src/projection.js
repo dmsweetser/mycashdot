@@ -58,7 +58,7 @@ function todayBalance(owner, today = engine.todayISO()) {
   if (!hasData) return { balance: start.startingBalance, hasData, start };
   const overrideRows = db.prepare('SELECT * FROM bill_overrides WHERE user_id = ?').all(owner.id);
   const overrides = new Map(
-    overrideRows.map((o) => [`${o.bill_id}|${o.date}`, { amount: o.amount, skipped: o.skipped === 1 }])
+    overrideRows.map((o) => [`${o.bill_id}|${o.date}`, { amount: o.amount, skipped: o.skipped === 1, movedTo: o.moved_to ?? null }])
   );
   const paidRows = db.prepare('SELECT bill_id, occurrence_date FROM paid_marks WHERE user_id = ?').all(owner.id);
   const paidMarks = new Set(paidRows.map((r) => `${r.bill_id}|${r.occurrence_date}`));

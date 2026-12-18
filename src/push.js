@@ -123,7 +123,8 @@ function shortDate(isoDate) {
 /**
  * One pass of the alert check. For every non-guest owner, find
  * pay-it-myself occurrences landing TODAY (payday shift applied,
- * one-time skips honored, paid marks excluded) and send each its
+ * one-time skips honored, punts honored — a punted occurrence
+ * lands, and so alerts, on its new day — paid marks excluded) and send each its
  * 'due' alert: "Today: you pay …". Nothing is sent for future
  * occurrences (round 39 removed the advance 'window' alert —
  * pushes now follow the same rule as the "!" badge), and nothing
@@ -147,7 +148,7 @@ async function runPushAlertCheck({ today = engine.todayISO(), sendPush = sendPus
     const allBills = attachArchiveSpans(db, db.prepare('SELECT * FROM bills WHERE user_id = ?').all(ownerId));
     const paydays = engine.paydayDates(allBills, engine.addDays(today, -800), engine.addDays(today, 800));
     const overrides = new Map(
-      db.prepare('SELECT bill_id, date, skipped FROM bill_overrides WHERE user_id = ?')
+      db.prepare('SELECT bill_id, date, skipped, moved_to FROM bill_overrides WHERE user_id = ?')
         .all(ownerId)
         .map((o) => [`${o.bill_id}|${o.date}`, o])
     );
@@ -160,13 +161,18 @@ async function runPushAlertCheck({ today = engine.todayISO(), sendPush = sendPus
     for (const bill of selfPaid) {
       const seen = new Set();
       for (const raw of engine.generateOccurrences(bill, rawFrom, rawTo)) {
+        const ov = overrides.get(`${bill.id}|${raw}`);
+        if (ov && ov.skipped) continue;
+        /* Round 45 (punt): a punted occurrence alerts on its NEW
+           day — the punt wins over the payday shift, exactly as in
+           the engine — and a paid mark recorded against the new
+           landing date quiets it, like any other landing. */
         let landing = raw;
-        if (bill.payday_timing === 2 && paydays.length) landing = engine.paydayOnOrBefore(raw, paydays) || raw;
+        if (ov && ov.moved_to) landing = ov.moved_to;
+        else if (bill.payday_timing === 2 && paydays.length) landing = engine.paydayOnOrBefore(raw, paydays) || raw;
         else if (bill.payday_timing && paydays.length) landing = engine.closestPayday(raw, paydays);
         if (landing !== today || seen.has(landing)) continue;
         seen.add(landing);
-        const ov = overrides.get(`${bill.id}|${raw}`);
-        if (ov && ov.skipped) continue;
         if (paid.has(`${bill.id}|${landing}`)) continue;
 
         const already = db

@@ -1665,6 +1665,15 @@ function buildN7Row(row, item) {
       });
     }
   }
+  // Round 45 (punt): a punted occurrence says where it came from,
+  // right on the row — the day it is listed under is its NEW day,
+  // and this tag names the day it was moved off of.
+  if (item.punted) {
+    const tag = document.createElement('span');
+    tag.className = 'n7-tag n7-punted';
+    tag.textContent = `punted from ${shortDay(item.puntedFrom)}`;
+    div.append(tag);
+  }
   div.append(amt);
   if (paidBtn) div.append(paidBtn);
   const open = householdReadOnly()
@@ -1774,7 +1783,10 @@ function openOccEditor(item, date) {
   $('occWhen').textContent = prettyDate(date);
   $('occAmount').value = item.amount;
   const note = $('occNote');
-  if (item.skipped) {
+  if (item.punted) {
+    note.textContent = `You punted this one from ${prettyDate(item.puntedFrom)}. It lands here instead — the rest of the series didn't move.`;
+    note.classList.remove('hidden');
+  } else if (item.skipped) {
     note.textContent = `You skipped this one. The usual amount is ${money(item.seriesAmount)}.`;
     note.classList.remove('hidden');
   } else if (item.overridden) {
@@ -1788,7 +1800,45 @@ function openOccEditor(item, date) {
   } else {
     note.classList.add('hidden');
   }
-  $('occUndoWrap').classList.toggle('hidden', !(item.overridden || item.skipped));
+  // A punted day's undo is a move-back: same button, honest words.
+  $('occUndo').textContent = item.punted ? 'Move it back' : 'Undo my change';
+  $('occUndoHelp').textContent = item.punted
+    ? 'Put this one day back on its usual day.'
+    : 'Put this one day back to the usual amount.';
+  $('occUndoWrap').classList.toggle('hidden', !(item.overridden || item.skipped || item.punted));
+  /* Round 45 (punt): the fourth choice. Its date field opens on
+     the next payday after this occurrence's own day — paydays are
+     the income days on the road — and the field's bounds state the
+     server's rules up front: after its own day, and before the
+     series' next occurrence (when the loaded road shows one). A
+     day already gone by, a skipped day, and a day already punted
+     can't be punted — the choice steps aside, and a punted day
+     gets "Move it back" above instead. */
+  const ownDate = item.seriesDate || date;
+  let nextPayday = null;
+  let nextOwn = null;
+  for (const row of projRows) {
+    for (const d of row.due || []) {
+      if (nextPayday === null && row.date > ownDate && d.kind === 'income') nextPayday = row.date;
+      if (item.billId && d.billId === item.billId) {
+        const dOwn = d.seriesDate || row.date;
+        if (dOwn > ownDate && (nextOwn === null || dOwn < nextOwn)) nextOwn = dOwn;
+      }
+    }
+  }
+  const puntWrap = $('occPuntWrap');
+  const puntDate = $('occPuntDate');
+  const lastTarget = nextOwn ? addDaysISO(nextOwn, -1) : null;
+  const canPunt = !item.punted && !item.skipped && ownDate >= todayISO()
+    && !(lastTarget && lastTarget < addDaysISO(ownDate, 1));
+  puntWrap.classList.toggle('hidden', !canPunt);
+  if (canPunt) {
+    puntDate.min = addDaysISO(ownDate, 1);
+    puntDate.max = lastTarget || '';
+    puntDate.value = nextPayday && (!lastTarget || nextPayday <= lastTarget)
+      ? nextPayday
+      : (lastTarget || addDaysISO(ownDate, 1));
+  }
   $('occError').textContent = '';
   $('occModal').classList.remove('hidden');
   // Start the person in the amount — it's why they're here.
@@ -1831,6 +1881,14 @@ $('occOnce').addEventListener('click', () => {
   if (v !== null) occSave({ amount: v }, 'Saved — just this one day.');
 });
 $('occSkip').addEventListener('click', () => occSave({ skipped: true }, "Skipped — that day won't happen."));
+$('occPunt').addEventListener('click', () => {
+  const target = $('occPuntDate').value;
+  if (!target) {
+    $('occError').textContent = 'Pick the day to move it to.';
+    return;
+  }
+  occSave({ movedTo: target }, `Punted — this one now lands on ${prettyDate(target)}.`);
+});
 $('occUndo').addEventListener('click', async () => {
   try {
     await api(`/api/bills/${occEdit.item.billId}/override/${occKeyDate()}`, { method: 'DELETE' });

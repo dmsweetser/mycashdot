@@ -84,6 +84,13 @@ function migrate(db) {
   if (billCols.length && !billCols.includes('archived_at')) {
     db.exec('ALTER TABLE bills ADD COLUMN archived_at TEXT');
   }
+  // Round 45 (punt): a one-time change can move its occurrence to a
+  // later date. Additive and nullable — every existing change stays
+  // put (NULL), exactly as before.
+  const overrideCols = db.pragma('table_info(bill_overrides)').map((c) => c.name);
+  if (overrideCols.length && !overrideCols.includes('moved_to')) {
+    db.exec('ALTER TABLE bill_overrides ADD COLUMN moved_to TEXT');
+  }
   // The first round-22 build (live for a few hours on Dec 17, 2026)
   // had an email-reminder design Daniel replaced with visual-only
   // alerts the same day, before any reminder was ever due or sent.
@@ -357,6 +364,7 @@ CREATE TABLE IF NOT EXISTS bill_overrides (
   date TEXT NOT NULL,               -- the occurrence date being changed
   amount REAL,                      -- replacement amount for this once (NULL = keep series amount)
   skipped INTEGER NOT NULL DEFAULT 0,
+  moved_to TEXT,                    -- round 45 (punt): the new landing date for this once (NULL = stays put)
   UNIQUE (user_id, bill_id, date)
 );
 CREATE INDEX IF NOT EXISTS idx_bill_overrides_user ON bill_overrides(user_id);

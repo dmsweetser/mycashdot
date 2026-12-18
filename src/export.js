@@ -18,9 +18,12 @@
  *   One-time entries the ad-hoc rows: date, description, signed amount.
  *   One-time changes only when the household has "just this once"
  *                    changes: each change's new amount (blank = the
- *                    day is skipped), with formula columns that look
- *                    the bill's kind and usual amount up from Bills —
- *                    so editing the bill still flows through.
+ *                    day is skipped) and, for a punt (round 45), its
+ *                    new date — the day leaves its old date in the
+ *                    Daily Flow and lands on the new one — with
+ *                    formula columns that look the bill's kind and
+ *                    usual amount up from Bills — so editing the
+ *                    bill still flows through.
  *   Daily Flow       one row per day across the same two-year-each-way
  *                    window the app shows. Date, Money in, Money out,
  *                    One-time, Balance — every money cell a FORMULA:
@@ -74,7 +77,9 @@ function styleHeader(row) {
  * @param {Array}  args.bills    bill rows (DB shape)
  * @param {Array}  args.adhoc    ad-hoc rows (DB shape)
  * @param {Array}  args.overrides override rows joined with bill info:
- *   { bill_id, date, amount (null when skipped), skipped, billName, billKind }
+ *   { bill_id, date, amount (null when skipped), skipped,
+ *     moved_to (round 45 punt: the new landing date, else null),
+ *     billName, billKind }
  * @param {object} args.start    { source, startingBalance, startDate }
  * @returns {Promise<Buffer>} the .xlsx file
  */
@@ -88,7 +93,7 @@ async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
   // window's edge is the honest running balance.
   const totalDays = engine.diffDays(start.startDate, winEnd) + 1;
   const overrideMap = new Map(
-    overrides.map((o) => [`${o.bill_id}|${o.date}`, { amount: o.amount, skipped: o.skipped === 1 || o.skipped === true }])
+    overrides.map((o) => [`${o.bill_id}|${o.date}`, { amount: o.amount, skipped: o.skipped === 1 || o.skipped === true, movedTo: o.moved_to ?? null }])
   );
   const { rows } = engine.projectDaily({
     startingBalance: start.startingBalance,
@@ -227,8 +232,8 @@ async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
   let nc = 1;
   if (overrides.length) {
     const cs = wb.addWorksheet('One-time changes');
-    cs.columns = [{ width: 10 }, { width: 30 }, { width: 13 }, { width: 14 }, { width: 10 }, { width: 14 }];
-    const cHead = cs.addRow(['Bill ID', 'Bill', 'Date', 'New amount', 'In or out', 'Usual amount']);
+    cs.columns = [{ width: 10 }, { width: 30 }, { width: 13 }, { width: 14 }, { width: 10 }, { width: 14 }, { width: 13 }];
+    const cHead = cs.addRow(['Bill ID', 'Bill', 'Date', 'New amount', 'In or out', 'Usual amount', 'New date']);
     styleHeader(cHead);
     const sorted = [...overrides].sort((x, y) => (x.date < y.date ? -1 : 1));
     sorted.forEach((o, i) => {
@@ -240,12 +245,16 @@ async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
         o.skipped === 1 || o.skipped === true ? null : o.amount,
         { formula: `IFERROR(INDEX(Bills!$C:$C,MATCH($A${rn},Bills!$A:$A,0)),"")` },
         { formula: `IFERROR(INDEX(Bills!$D:$D,MATCH($A${rn},Bills!$A:$A,0)),0)` },
+        // Round 45 (punt): the day this one occurrence moved TO.
+        // Blank for every other kind of change.
+        o.moved_to ? noonDate(o.moved_to) : null,
       ]);
       r.getCell(3).numFmt = DATE_FMT;
       r.getCell(4).numFmt = MONEY_FMT;
       r.getCell(6).numFmt = MONEY_FMT;
+      r.getCell(7).numFmt = DATE_FMT;
     });
-    cs.getCell(`A${sorted.length + 3}`).value = 'A blank "New amount" means that one day is skipped. "In or out" and "Usual amount" are formulas that look the bill up on the Bills tab — edit the bill there and these follow.';
+    cs.getCell(`A${sorted.length + 3}`).value = 'A blank "New amount" means that one day is skipped. A "New date" means that one day was punted: it leaves its old date and lands on the new one, at its new amount if it has one, else its usual amount. "In or out" and "Usual amount" are formulas that look the bill up on the Bills tab — edit the bill there and these follow.';
     cs.views = [{ state: 'frozen', ySplit: 1 }];
     nc = sorted.length + 1;
   }
@@ -288,8 +297,16 @@ async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
   // sheet cannot express; the Summary note says so.
   const seriesSum = (r, kind) => bills.length === 0 ? '0' :
     `SUMPRODUCT((Bills!$C$2:$C$${nb}="${kind}")*($A${r}>=Bills!$F$2:$F$${nb})*((Bills!$G$2:$G$${nb}="")+($A${r}<=Bills!$G$2:$G$${nb}))*((Bills!$N$2:$N$${nb}="")+($A${r}<Bills!$N$2:$N$${nb}))*${occurrence(r)}*Bills!$D$2:$D$${nb})`;
+  /* The changes adjustment, per day and kind. On a change's own
+     date (column C): (new amount, or 0 when blank) − usual amount —
+     except a PUNTED change (column G, its new date, is filled), which
+     contributes a flat −usual there: the day simply doesn't happen.
+     On a punt's new date: + its amount — the new amount when it has
+     one, else the usual amount. The two terms together move the
+     money exactly the way the app does. */
   const changeAdj = (r, kind) => overrides.length === 0 ? '0' :
-    `SUMPRODUCT(('One-time changes'!$C$2:$C$${nc}=$A${r})*('One-time changes'!$E$2:$E$${nc}="${kind}")*(IF('One-time changes'!$D$2:$D$${nc}="",0,'One-time changes'!$D$2:$D$${nc})-'One-time changes'!$F$2:$F$${nc}))`;
+    `SUMPRODUCT(('One-time changes'!$C$2:$C$${nc}=$A${r})*('One-time changes'!$E$2:$E$${nc}="${kind}")*(IF('One-time changes'!$G$2:$G$${nc}="",IF('One-time changes'!$D$2:$D$${nc}="",0,'One-time changes'!$D$2:$D$${nc}),0)-'One-time changes'!$F$2:$F$${nc}))` +
+    `+SUMPRODUCT(('One-time changes'!$G$2:$G$${nc}=$A${r})*('One-time changes'!$E$2:$E$${nc}="${kind}")*IF('One-time changes'!$D$2:$D$${nc}="",'One-time changes'!$F$2:$F$${nc},'One-time changes'!$D$2:$D$${nc}))`;
 
   for (let i = 0; i < dayCount; i++) {
     const r = i + 2;

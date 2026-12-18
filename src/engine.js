@@ -277,9 +277,13 @@ const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
  * @param {Array}  args.adhoc ad-hoc rows: {date, description, amount} where
  *   amount is SIGNED cash flow (positive = in, negative = out).
  * @param {Map}    [args.overrides] one-time occurrence changes, keyed
- *   `${billId}|${date}` -> {amount?, skipped?}: a changed amount replaces
- *   the series amount for that date only; a skipped occurrence is listed
- *   in `due` (flagged, so the UI can show it greyed) but counts for 0.
+ *   `${billId}|${date}` -> {amount?, skipped?, movedTo?}: a changed amount
+ *   replaces the series amount for that date only; a skipped occurrence
+ *   is listed in `due` (flagged, so the UI can show it greyed) but counts
+ *   for 0; a movedTo (round 45, "punt") lands that one occurrence on the
+ *   given later date instead — flagged `punted`, with `puntedFrom` and
+ *   `seriesDate` naming its own day — while the series itself, and its
+ *   next occurrence, stay exactly where they were.
  * @param {Set}    [args.paidMarks] "mark as paid" marks, keyed
  *   `${billId}|${landingDate}` — the LANDING date (after any payday
  *   shift), since that is the day the person sees and pays. A marked
@@ -338,7 +342,18 @@ function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = []
       const ov = overrides ? overrides.get(`${bill.id}|${rawDate}`) : undefined;
       let date = rawDate;
       let shifted = false;
-      if (!ov && timed) {
+      let punted = false;
+      if (ov && ov.movedTo) {
+        /* Round 45 (punt): this one occurrence moves to the
+           override's date. Like every override it is keyed by the
+           bill's OWN date and wins over the payday shift; the
+           series and its next occurrence do not move. Paid marks
+           key by the landing date, so the mark for the new day is
+           the one that applies — the base below reads `date`,
+           which is the punted day now. */
+        date = ov.movedTo;
+        punted = true;
+      } else if (!ov && timed) {
         const p = bill.payday_timing === 2
           ? paydayOnOrBefore(rawDate, paydays)
           : closestPayday(rawDate, paydays);
@@ -352,6 +367,7 @@ function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = []
         name: bill.name, kind: bill.kind, billId: bill.id,
         paySelf: Boolean(bill.pay_self),
         ...(shifted ? { paydayShifted: true, seriesDate: rawDate } : {}),
+        ...(punted ? { punted: true, puntedFrom: rawDate, seriesDate: rawDate } : {}),
         ...(paidMarks && paidMarks.has(`${bill.id}|${date}`) ? { paid: true } : {}),
       };
       if (ov && ov.skipped) {

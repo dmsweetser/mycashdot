@@ -438,10 +438,34 @@ function getOwnedBill(req) {
   return bill;
 }
 
+const PLAIN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const PLAIN_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function plainDay(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return `${PLAIN_DAYS[wd]}, ${PLAIN_MONTHS[m - 1]} ${d}`;
+}
+
+/** The series' next occurrence strictly after `date`, or null when
+    the series has none (a "once" bill, or its last day before the
+    end date). The search window is sized off the bill's own
+    interval — the next occurrence can never be further out than
+    one full interval — so even a slow series answers in one pass. */
+function nextOccurrenceAfter(bill, date) {
+  const spec = engine.intervalSpec(bill);
+  if (!spec) return null; // 'once' — there is no next one
+  const spanDays = spec.unit === 'days' ? spec.count + 1
+    : spec.unit === 'weeks' ? spec.count * 7 + 1
+      : spec.unit === 'months' ? spec.count * 32 + 2
+        : spec.count * 367 + 2;
+  const occ = engine.generateOccurrences(bill, engine.addDays(date, 1), engine.addDays(date, spanDays));
+  return occ.length ? occ[0] : null;
+}
+
 router.put('/bills/:id/override', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
   const bill = getOwnedBill(req);
   if (!bill) return res.status(404).json({ error: 'not_found' });
-  const { date, amount, skipped } = req.body || {};
+  const { date, amount, skipped, movedTo } = req.body || {};
   if (!isISODate(date)) {
     return res.status(400).json({ error: 'validation', message: 'Pick the date this change is for.' });
   }
@@ -452,18 +476,67 @@ router.put('/bills/:id/override', auth.requireAuth, household.resolveHousehold, 
     return res.status(400).json({ error: 'validation', message: 'That date is not one of this bill\'s days.' });
   }
   const isSkip = skipped === true;
-  if (!isSkip && !isFiniteNumber(amount)) {
-    return res.status(400).json({ error: 'validation', message: 'Give an amount, or skip this once.' });
+  // Round 45 (punt): movedTo moves THIS ONE occurrence to a later
+  // date. The series and its next occurrence do not move.
+  const isPunt = movedTo !== undefined && movedTo !== null && movedTo !== '';
+  const hasAmount = amount !== undefined && amount !== null;
+  if (isSkip && isPunt) {
+    return res.status(400).json({ error: 'validation', message: 'Pick one for this day: skip it, or punt it — not both.' });
   }
-  if (!isSkip && amount <= 0) {
-    return res.status(400).json({ error: 'validation', message: 'Amount must be more than 0 — to make it nothing, skip this once.' });
+  if (isPunt) {
+    if (!isISODate(movedTo)) {
+      return res.status(400).json({ error: 'validation', message: 'Pick the day to move it to.' });
+    }
+    if (date < engine.todayISO()) {
+      return res.status(400).json({ error: 'validation', message: 'This one is in the past — a day that has gone by can\'t be punted.' });
+    }
+    if (movedTo <= date) {
+      return res.status(400).json({ error: 'validation', message: 'Pick a day after the day it was due.' });
+    }
+    // No doubling up: the punted day must land before the series'
+    // next occurrence — at the latest, the day before it.
+    const next = nextOccurrenceAfter(bill, date);
+    if (next && movedTo >= next) {
+      return res.status(400).json({ error: 'validation', message: `That would land it on top of the next one. Pick a day before ${plainDay(next)}.` });
+    }
+    if (hasAmount && !isFiniteNumber(amount)) {
+      return res.status(400).json({ error: 'validation', message: 'Give an amount, or skip this once.' });
+    }
+    if (hasAmount && amount <= 0) {
+      return res.status(400).json({ error: 'validation', message: 'Amount must be more than 0 — to make it nothing, skip this once.' });
+    }
+  } else if (!isSkip) {
+    if (!isFiniteNumber(amount)) {
+      return res.status(400).json({ error: 'validation', message: 'Give an amount, or skip this once.' });
+    }
+    if (amount <= 0) {
+      return res.status(400).json({ error: 'validation', message: 'Amount must be more than 0 — to make it nothing, skip this once.' });
+    }
   }
-  getDb()
-    .prepare(
-      `INSERT INTO bill_overrides (user_id, bill_id, date, amount, skipped) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT (user_id, bill_id, date) DO UPDATE SET amount = excluded.amount, skipped = excluded.skipped`
-    )
-    .run(req.household.ownerId, bill.id, date, isSkip ? null : amount, isSkip ? 1 : 0);
+  /* One row per (bill, day) carries every one-time change for that
+     day, so the three request shapes MERGE with what is already
+     there instead of wiping it: changing the amount keeps an
+     existing punt, punting keeps an existing amount change, and
+     skipping clears both (a skipped day neither lands nor moves). */
+  const db = getDb();
+  const existing = db
+    .prepare('SELECT * FROM bill_overrides WHERE user_id = ? AND bill_id = ? AND date = ?')
+    .get(req.household.ownerId, bill.id, date);
+  let finalAmount = existing ? existing.amount : null;
+  let finalSkipped = existing ? existing.skipped : 0;
+  let finalMovedTo = existing ? existing.moved_to : null;
+  if (isSkip) {
+    finalAmount = null; finalSkipped = 1; finalMovedTo = null;
+  } else if (isPunt) {
+    finalSkipped = 0; finalMovedTo = movedTo;
+    if (hasAmount) finalAmount = amount;
+  } else {
+    finalAmount = amount; finalSkipped = 0;
+  }
+  db.prepare(
+    `INSERT INTO bill_overrides (user_id, bill_id, date, amount, skipped, moved_to) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, bill_id, date) DO UPDATE SET amount = excluded.amount, skipped = excluded.skipped, moved_to = excluded.moved_to`
+  ).run(req.household.ownerId, bill.id, date, finalAmount, finalSkipped, finalMovedTo);
   res.json({ ok: true });
 });
 
@@ -616,7 +689,7 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
   const adhoc = getDb().prepare('SELECT * FROM adhoc WHERE user_id = ?').all(req.household.ownerId);
   const overrideRows = getDb().prepare('SELECT * FROM bill_overrides WHERE user_id = ?').all(req.household.ownerId);
   const overrides = new Map(
-    overrideRows.map((o) => [`${o.bill_id}|${o.date}`, { amount: o.amount, skipped: o.skipped === 1 }])
+    overrideRows.map((o) => [`${o.bill_id}|${o.date}`, { amount: o.amount, skipped: o.skipped === 1, movedTo: o.moved_to ?? null }])
   );
   const paidRows = getDb().prepare('SELECT bill_id, occurrence_date FROM paid_marks WHERE user_id = ?').all(req.household.ownerId);
   const paidMarks = new Set(paidRows.map((r) => `${r.bill_id}|${r.occurrence_date}`));
