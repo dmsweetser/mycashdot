@@ -17,7 +17,7 @@
        re-locked (20.7px) — and the older 13px base is gone
        from the <=700px rules;
      - the round-39 A1 cap (100dvh - 124px) is untouched;
-     - the shell bumped to v36 (standing every-patch rule). */
+     - the shell bumped to v37 (standing every-patch rule). */
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -70,6 +70,6 @@ test('round41: the round-39 mobile fixes survive', () => {
   assert.ok(css.includes('.dot-stage.has-pay-prompt .dot-date { opacity: 0; }'), 'A3 prompt/date treatment untouched');
 });
 
-test('round41: the shell bumped to v36', () => {
-  assert.ok(sw.includes("const SHELL_VERSION = 'v36';"), 'SHELL_VERSION bumped v35 -> v36 (round 41)');
+test('round41: the shell bumped to v37', () => {
+  assert.ok(sw.includes("const SHELL_VERSION = 'v37';"), 'SHELL_VERSION bumped v35 -> v36 (round 41) -> v37 (round 42)');
 });

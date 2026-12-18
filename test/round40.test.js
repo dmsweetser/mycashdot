@@ -18,7 +18,7 @@
        yourself: ... due today / was due ...", "+ N more to pay");
      - the wow FACE keeps its 7-day window (surprise is a
        heads-up, not an alert — Daniel has not objected to it);
-     - the shell is at v36 (bumped per the standing rule). */
+     - the shell is at v37 (bumped per the standing rule). */
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -84,7 +84,7 @@ test('round40: the wow face keeps its 7-day window', async () => {
   assert.ok(fnBody(js, 'updateDotExpr').includes('wowDueFrom(dotIdx)'), 'the face still syncs off the wide window');
 });
 
-test('round40: the shell bumped to v36', async () => {
+test('round40: the shell bumped to v37', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v36';"), 'SHELL_VERSION bumped v34 -> v35 (round 40) -> v36 (round 41)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v37';"), 'SHELL_VERSION bumped v34 -> v35 (round 40) -> v36 (round 41) -> v37 (round 42)');
 });

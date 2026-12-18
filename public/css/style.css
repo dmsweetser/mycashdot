@@ -573,11 +573,26 @@ body.household-readonly #optAdd { display: none !important; }
 .dot-panel-bottom {
   top: calc(50% + 64px); transform: translate(-50%, -10px);
   max-height: calc(50% - 80px);
-  /* The list inside scrolls; the title and the "+ Add one-time"
-     pill stay put, so the pill can never be sliced in half. */
+  /* The content column (.dp-scroll) scrolls; the "+ Add one-time"
+     pill stays pinned at the card's foot, so the pill can never
+     be sliced in half. */
   display: flex; flex-direction: column; overflow: hidden;
 }
-.dot-panel-bottom #dpBills { overflow-y: auto; min-height: 0; }
+/* Round 42 (Daniel: "'Needs paying' doesn't scroll"): the scroll
+   region used to be #dpBills alone — Coming up scrolled, but
+   Needs paying sat above it outside any scroller, so with many
+   pay-it-myself bills due at once its lower rows were clipped at
+   the card's edge and unreachable (and Coming up was squeezed
+   out below it). Now Needs paying and Coming up share the one
+   .dp-scroll column: everything in the card is reachable with a
+   touch or wheel, overscroll is contained so the stage behind
+   never moves, and focus/scrollIntoView (the round-29 badge
+   guidance) scroll a row into view through this same region. */
+.dot-panel-bottom .dp-scroll {
+  flex: 1 1 auto; min-height: 0;
+  overflow-y: auto; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
 .dot-panel-bottom .dp-add { flex: none; }
 .dot-panel.show .dot-panel-top,
 .dot-panel.show .dot-panel-bottom { transform: translate(-50%, 0); }

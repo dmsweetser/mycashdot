@@ -263,13 +263,21 @@
             <div class="dp-row"><span>Next low</span><strong id="dpLow">—</strong></div>
           </div>
           <div class="dot-panel-card dot-panel-bottom" id="dotPanelBottom">
-            <div id="dpNeeds" class="hidden">
-              <div class="dp-title">Needs paying</div>
-              <p class="dp-needs-hint" id="dpNeedsHint">These are bills you pay yourself. When you've paid one, tap <strong>Mark as paid</strong> on it.</p>
-              <div id="dpNeedsList"></div>
+            <!-- Round 42: Needs paying + Coming up share ONE scroll
+                 region (.dp-scroll). Needs paying used to sit
+                 outside any scroller, so a long list was clipped at
+                 the card's edge with no way to reach the lower
+                 rows; now the whole content column scrolls under
+                 the pinned "+ Add one-time" pill. -->
+            <div class="dp-scroll">
+              <div id="dpNeeds" class="hidden">
+                <div class="dp-title">Needs paying</div>
+                <p class="dp-needs-hint" id="dpNeedsHint">These are bills you pay yourself. When you've paid one, tap <strong>Mark as paid</strong> on it.</p>
+                <div id="dpNeedsList"></div>
+              </div>
+              <div class="dp-title" id="dpComingTitle">Coming up</div>
+              <div id="dpBills"></div>
             </div>
-            <div class="dp-title" id="dpComingTitle">Coming up</div>
-            <div id="dpBills"></div>
             <button class="dp-add" id="optAdd" type="button">
               <span class="opt-label">+ Add one-time</span><span class="opt-sub" id="optAddSub"></span>
             </button>
