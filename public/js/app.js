@@ -2378,13 +2378,28 @@ function openDotPanel() {
   $('dotPanel').classList.add('show');
   $('dotPanel').setAttribute('aria-hidden', 'false');
   $('dotStage').classList.add('panel-open');
+  // Round 56: the frame carries the state too — on a phone
+  // (CSS, ≤700px) the verse bar hides while the panel is open
+  // and the stage grows into its place, so the panel's lists
+  // get the room. Desktop never hides it.
+  $('homeFrame').classList.add('panel-open');
   dotPanelOpen = true;
+  // The stage just changed size (on a phone): refit the
+  // canvas through the same draw the window-resize path uses,
+  // so the road redraws at the new height with the dot still
+  // centred — never stretched.
+  drawDotCanvas();
 }
 function closeDotPanel() {
   $('dotPanel').classList.remove('show');
   $('dotPanel').setAttribute('aria-hidden', 'true');
   $('dotStage').classList.remove('panel-open');
+  // Round 56: every close (the X, Escape, leaving Home) lands
+  // here, so the verse bar comes back with all of them — and
+  // the canvas refits to the stage's restored height.
+  $('homeFrame').classList.remove('panel-open');
   dotPanelOpen = false;
+  drawDotCanvas();
   // Round 49: a reopened panel finds the all-paid section
   // collapsed again, whatever state it was left in.
   dpNeedsExpanded = false;

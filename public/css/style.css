@@ -1046,6 +1046,20 @@ body.household-readonly #optAdd { display: none !important; }
   /* The distance growth applies on the phone too, off the phone's
      own base size, with its line-height locked the same way. */
   .verse-bar blockquote { font-size: calc(13px * var(--verse-scale, 1)); line-height: 21.5px; }
+  /* Round 56 (Daniel): while the dot panel is open, the verse
+     bar steps aside entirely — display:none, no leftover
+     strip or gap. The frame is a flex column, so the stage
+     takes the bar's whole height and the panel (sized off the
+     stage) and its .dp-scroll region grow with it: the lists
+     get the room. app.js puts panel-open on the frame when
+     the panel opens and takes it off in closeDotPanel, the
+     one close every path (X, Escape, leaving Home) funnels
+     through — so the verse returns exactly as it was, its
+     round-29 distance growth untouched (that rides the
+     blockquote, not the bar's box). This rule lives only in
+     this phone block: on a desktop the verse stays beside
+     the open panel, as before. */
+  .home-frame.panel-open .verse-bar { display: none; }
   /* The pay prompt hugs the (closer) phone figures. */
   .pay-prompt { top: calc(var(--dot-y, 50%) + 122px); }
 }

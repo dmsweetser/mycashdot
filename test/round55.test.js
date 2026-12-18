@@ -198,5 +198,5 @@ test('round55: the CSS — stripped chrome, 44px rows, turning chevrons, folded 
 
 test('round55: the shell bumped to v49', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v49';"), 'SHELL_VERSION bumped v48 -> v49 (round 55)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v50';"), 'SHELL_VERSION bumped v48 -> v49 (round 55) -> v50 (round 56)');
 });
