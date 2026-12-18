@@ -13,8 +13,15 @@
      exist for them yet — so the pages cite the address that
      delivers: dmsweetser@gmail.com. When the forwarders exist and
      test clean, the pages get updated.
+     ROUND 53 (Dec 18, 2026): the forwarders were added and test
+     emails arrived in Daniel's mailbox the same day, so the pages
+     now cite privacy@mycashdot.com (privacy + general questions)
+     and security@mycashdot.com (security reports, on /terms), and
+     dmsweetser@gmail.com no longer appears on the public pages.
+     The contact pins below were reversed accordingly.
    - The shell bumps v45 -> v46 (the legal pages are served
-     documents; the standing rule treats them as a shell change). */
+     documents; the standing rule treats them as a shell change);
+     round 53 bumped it on to v47 for the contact swap. */
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -50,13 +57,14 @@ test('round51: /privacy and /terms serve finished pages, not drafts', async () =
   }
 });
 
-test('round51: the pages cite the contact address that delivers', async () => {
-  for (const p of ['/privacy', '/terms']) {
-    const html = await served(p);
-    assert.ok(html.includes('dmsweetser@gmail.com'), `${p}: cites the deliverable contact`);
-    assert.ok(!html.includes('privacy@mycashdot.com'), `${p}: never prints the untested privacy address`);
-    assert.ok(!html.includes('security@mycashdot.com'), `${p}: never prints the untested security address`);
-  }
+test('round51: the pages cite the proven mycashdot.com contacts (round 53)', async () => {
+  const privacy = await served('/privacy');
+  assert.ok(privacy.includes('privacy@mycashdot.com'), '/privacy: cites the privacy address');
+  assert.ok(!privacy.includes('dmsweetser@gmail.com'), '/privacy: the Gmail address no longer appears');
+  const terms = await served('/terms');
+  assert.ok(terms.includes('privacy@mycashdot.com'), '/terms: cites the privacy address for questions');
+  assert.ok(terms.includes('security@mycashdot.com'), '/terms: cites the security address for security reports');
+  assert.ok(!terms.includes('dmsweetser@gmail.com'), '/terms: the Gmail address no longer appears');
 });
 
 test('round51: privacy states the free edition has no bank connection', async () => {
@@ -81,7 +89,7 @@ test('round51: terms promise nothing the free edition lacks', async () => {
   assert.ok(!html.includes('Stripe'), 'no Stripe terms in the free edition');
 });
 
-test('round51: the shell bumped to v46', () => {
+test('round51: the shell bumped to v47', () => {
   const sw = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v46';"), 'SHELL_VERSION bumped v45 -> v46 (round 51)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v47';"), 'SHELL_VERSION bumped v45 -> v46 (round 51) -> v47 (round 53)');
 });

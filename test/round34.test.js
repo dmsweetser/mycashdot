@@ -158,5 +158,5 @@ test('round34: no trace of the switch in the shell', async () => {
   assert.ok(!css.includes('.paused'), 'paused styles gone');
   assert.ok(!css.includes('.ec-onoff'), 'switch styles gone');
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("SHELL_VERSION = 'v46'"), 'shell bumped v28 -> v29 (round 34) -> v30 (round 35) -> v31 (round 36) -> v32 (round 37) -> v33 (round 38) -> v34 (round 39) -> v35 (round 40) -> v36 (round 41) -> v37 (round 42) -> v38 (round 43) -> v39 (round 44) -> v40 (round 45) -> v41 (round 46) -> v42 (round 47) -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51)');
+  assert.ok(sw.includes("SHELL_VERSION = 'v47'"), 'shell bumped v28 -> v29 (round 34) -> v30 (round 35) -> v31 (round 36) -> v32 (round 37) -> v33 (round 38) -> v34 (round 39) -> v35 (round 40) -> v36 (round 41) -> v37 (round 42) -> v38 (round 43) -> v39 (round 44) -> v40 (round 45) -> v41 (round 46) -> v42 (round 47) -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53)');
 });

@@ -63,5 +63,5 @@ test('round42: #dpBills no longer pretends to be the scroller', () => {
 });
 
 test('round42: shell bumped to v40', () => {
-  assert.ok(sw.includes("const SHELL_VERSION = 'v46';"), 'SHELL_VERSION bumped v36 -> v37 (round 42) -> v38 (round 43) -> v39 (round 44) -> v40 (round 45) -> v41 (round 46) -> v42 (round 47) -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v47';"), 'SHELL_VERSION bumped v36 -> v37 (round 42) -> v38 (round 43) -> v39 (round 44) -> v40 (round 45) -> v41 (round 46) -> v42 (round 47) -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53)');
 });
