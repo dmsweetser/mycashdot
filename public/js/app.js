@@ -2300,18 +2300,19 @@ $('optAdd').addEventListener('click', dotOptAdd);
    Releasing settles on the nearest day. Like the dot drag, the
    recompute defers while the pan is moving.
 
-   A press that never travels is a CLICK, not a drag — and a click
-   on the stage sends the dot gliding to the day under the click:
-   the dot sits at the stage's center, so the click's offset from
-   center, at PX_PER_DAY px per day, is its offset in days from
-   the day currently under the dot. The pan only starts once the
-   press has moved a few pixels, so the two never fight: movement
-   means drag, stillness means click. Clicks that land on the
-   panel cards or on a control (the Back to today button, say)
-   keep their own jobs and never move the dot. */
+   A press that never travels is NOT a command (round 47,
+   Daniel): releasing it leaves the dot exactly where it stands.
+   Only a real drag or swipe moves the day. Round 15's
+   click-to-move — a click glided the dot to the day under the
+   click — is gone: a stray tap on empty stage used to send the
+   dot sailing across the road. The pan only starts once the
+   press has moved a few pixels, so a still press costs nothing.
+   Presses that land on the panel cards or on a control (the
+   Back to today button, say) keep their own jobs and never
+   start a pan. */
 (function initDotDrag() {
   const stage = $('dotStage');
-  const CLICK_SLOP = 6; // px of travel under which a press is a click, not a drag
+  const CLICK_SLOP = 6; // px of travel before a press becomes a drag
   let drag = null;
   stage.addEventListener('pointerdown', (e) => {
     if (e.target.closest('.dot-panel-card')) return; // panel taps are taps, not pans
@@ -2329,7 +2330,7 @@ $('optAdd').addEventListener('click', dotOptAdd);
     if (dotIntro) { dotIntro = null; $('bigDot').classList.remove('forming'); drawDotCanvas(); }
     closeDotPanel();
     dotDest = Math.round(dotPos);
-    drag = { x: e.clientX, y: e.clientY, pos: dotPos, panning: false, clickable: true };
+    drag = { x: e.clientX, y: e.clientY, pos: dotPos, panning: false };
     try { stage.setPointerCapture(e.pointerId); } catch { /* older engines */ }
   });
   stage.addEventListener('pointermove', (e) => {
@@ -2350,18 +2351,13 @@ $('optAdd').addEventListener('click', dotOptAdd);
   });
   const end = (e, cancelled) => {
     if (!drag) return;
-    const wasPanning = drag.panning;
-    const startPos = drag.pos;
-    const clickable = drag.clickable;
     drag = null;
     if (dotSettleTimer) { clearTimeout(dotSettleTimer); dotSettleTimer = null; }
     dotMoving = false;
-    if (!wasPanning && !cancelled && clickable && projRows.length && e) {
-      const rect = stage.getBoundingClientRect();
-      const target = Math.round(startPos + (e.clientX - rect.left - rect.width / 2) / PX_PER_DAY);
-      dotGo(target); // glide there, hill physics and roll included
-      return;
-    }
+    // Round 47: whether the press panned or never travelled at
+    // all, the release settles on the day the dot is standing on
+    // — for a still press that is the day it never left. There is
+    // no click branch any more: a click is not a move.
     dotGo(Math.round(dotPos));
   };
   stage.addEventListener('pointerup', (e) => end(e, false));

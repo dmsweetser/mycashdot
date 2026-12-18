@@ -18,7 +18,7 @@
        scans first-day-through-today, so an overdue bill lights
        the badge without wowing the face — the face is
        per-standing-day, the badge is per-real-today);
-     - the shell is at v41 (bumped per the standing rule).
+     - the shell is at v42 (bumped per the standing rule).
    The five behavioural cases (due-in-3-days silent, due-today
    wows, paying clears it in place, standing on the due day
    wows, overdue does not wow) are pinned in
@@ -91,7 +91,7 @@ test('round46: the badge rule is untouched — overdue still lights it', async (
   assert.ok(fnBody(js, 'syncWowBadge').includes('badgeDueNow()'), 'the badge still syncs off badgeDueNow');
 });
 
-test('round46: the shell bumped to v41', async () => {
+test('round46: the shell bumped to v42', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v41';"), 'SHELL_VERSION bumped v40 -> v41 (round 46)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v42';"), 'SHELL_VERSION bumped v40 -> v41 (round 46) -> v42 (round 47)');
 });
