@@ -74,6 +74,6 @@ control changes.
 
 ## Responsible disclosure
 
-Security reports: security@mycashdot.com (placeholder — owner to confirm
-a monitored address before public launch). Please give us a reasonable
+Security reports: security@mycashdot.com (forwards to the owner's
+monitored mailbox; delivery verified Dec 18, 2026). Please give us a reasonable
 window to fix an issue before disclosing it publicly.
