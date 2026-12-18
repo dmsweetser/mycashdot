@@ -20,7 +20,7 @@
        Daniel only revoked the click);
      - the drag hint copy stays truthful: it teaches dragging
        and nowhere promises click-to-move;
-     - the shell is at v42 (bumped per the standing rule).
+     - the shell is at v43 (bumped per the standing rule).
    The behavioural cases (desktop click no-move, phone tap
    no-move, drag moves and settles, dot tap opens the panel,
    arrow key moves) are pinned in
@@ -106,7 +106,7 @@ test('round47: the drag hint teaches dragging, never clicking', async () => {
   assert.ok(!js.includes('click on the stage sends'), 'the old click-to-move description is gone from the code');
 });
 
-test('round47: the shell bumped to v42', async () => {
+test('round47: the shell bumped to v43', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v42';"), 'SHELL_VERSION bumped v41 -> v42 (round 47)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v43';"), 'SHELL_VERSION bumped v41 -> v42 (round 47) -> v43 (round 48)');
 });

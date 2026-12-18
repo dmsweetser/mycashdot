@@ -1757,7 +1757,19 @@ function buildPanelBills() {
     the "!" badge means — the badge's tap guidance lands here, and
     a bill that came due weeks ago and was never paid must not
     drop off the one list that can still act on it. The whole
-    block hides when there's nothing waiting. */
+    block hides when there's nothing waiting.
+    Round 48 (Daniel): paid rows stay listed (their "Paid ✓" is
+    the undo), so with everything paid the section still sat
+    there headed "Needs paying" — a to-do list with nothing to
+    do. Now, when the section is non-empty and EVERY row in it
+    is paid, the heading flips to "All paid ✓" and the block
+    takes the all-paid class, whose CSS tucks the rows into a
+    quiet, compact state (they stay tappable — the undo still
+    lives on them). The flip rides this rebuild, so it happens
+    in place the moment the last waiting bill is marked paid —
+    and flips back the moment one is un-paid or a new one comes
+    due. A mixed section keeps the "Needs paying" heading and
+    the live rows, exactly as before. */
 function buildNeedsPaying() {
   const block = $('dpNeeds');
   const list = $('dpNeedsList');
@@ -1765,11 +1777,13 @@ function buildNeedsPaying() {
   needsOccKeys = new Set();
   const t = todayIdx();
   let n = 0;
+  let anyUnpaid = false;
   for (let i = 0; i <= t && i < projRows.length; i++) {
     for (const item of projRows[i].due || []) {
       if (!item.paySelf || item.skipped || !item.billId) continue;
       // Paid ones stay listed too, wearing their "paid ✓" — that's
       // where the undo lives for a just-paid overdue bill.
+      if (!item.paid) anyUnpaid = true;
       list.appendChild(buildN7Row(projRows[i], item));
       // Round 45: Coming up must not repeat this occurrence.
       needsOccKeys.add(`${item.billId}|${projRows[i].date}`);
@@ -1777,6 +1791,10 @@ function buildNeedsPaying() {
     }
   }
   block.classList.toggle('hidden', n === 0);
+  const allPaid = n > 0 && !anyUnpaid;
+  block.classList.toggle('all-paid', allPaid);
+  const needsTitle = $('dpNeedsTitle');
+  if (needsTitle) needsTitle.textContent = allPaid ? 'All paid ✓' : 'Needs paying';
 }
 
 /* ------- changing one single bill day: "just this once" ------- */
@@ -2142,14 +2160,19 @@ document.addEventListener('keyup', (e) => {
 });
 window.addEventListener('blur', stopArrowHold);
 
-/* ------- the dot's hover/tap panel: totals in a card above the
-   dot, the upcoming bills in a card below it, and "+ Add one-time"
-   folded into the bottom card for the day you're standing on.
-   A mouse opens it by hovering the dot, and it stays open while
-   the pointer is on either card (so the bill rows stay reachable);
-   a touch tap toggles it. A drag is neither — dragging closes it. ------- */
+/* ------- the dot's panel: totals in a card above the dot, the
+   upcoming bills in a card below it, and "+ Add one-time" folded
+   into the bottom card for the day you're standing on.
+   Round 48 (Daniel: "make it so you X out of the dot view —
+   have to click to see, then X to get out, rather than using
+   hover"): a click or tap on the dot opens it, and it then
+   STAYS open until the X on the panel closes it. Hover opens
+   and closes it nowhere. A drag is still just a drag — the
+   world pans under the open panel, and the panel refreshes to
+   the day the drag lands on (refreshDotPanel runs on settle
+   whenever the panel is open). Escape closes it too, as it
+   always has. ------- */
 let dotPanelOpen = false;
-let panelHideTimer = null;
 
 function refreshDotPanel() {
   if (!projRows.length) return;
@@ -2175,7 +2198,6 @@ function refreshDotPanel() {
 }
 function openDotPanel() {
   if (!projRows.length || !projHasData) return;
-  if (panelHideTimer) { clearTimeout(panelHideTimer); panelHideTimer = null; }
   refreshDotPanel();
   $('dotPanel').classList.add('show');
   $('dotPanel').setAttribute('aria-hidden', 'false');
@@ -2183,15 +2205,10 @@ function openDotPanel() {
   dotPanelOpen = true;
 }
 function closeDotPanel() {
-  if (panelHideTimer) { clearTimeout(panelHideTimer); panelHideTimer = null; }
   $('dotPanel').classList.remove('show');
   $('dotPanel').setAttribute('aria-hidden', 'true');
   $('dotStage').classList.remove('panel-open');
   dotPanelOpen = false;
-}
-function schedulePanelHide() {
-  if (panelHideTimer) clearTimeout(panelHideTimer);
-  panelHideTimer = setTimeout(closeDotPanel, 260);
 }
 function dotOptAdd() {
   closeDotPanel();
@@ -2206,19 +2223,10 @@ function dotOptAdd() {
 }
 $('optAdd').addEventListener('click', dotOptAdd);
 
-/* Hover wiring (mouse only — touch uses the tap toggle in the
-   gesture handler below). Moving from the dot onto either card
-   keeps the panel open; leaving both closes it after a grace. */
-(function initDotHover() {
-  const dot = $('bigDot');
-  const panel = $('dotPanel');
-  dot.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') openDotPanel(); });
-  dot.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') schedulePanelHide(); });
-  panel.addEventListener('pointerenter', (e) => {
-    if (e.pointerType === 'mouse' && panelHideTimer) { clearTimeout(panelHideTimer); panelHideTimer = null; }
-  });
-  panel.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') schedulePanelHide(); });
-})();
+/* The way out (round 48): the X on the panel's top card. It is
+   the one close the panel answers to, alongside Escape and
+   leaving Home — no hover-out, no click-outside. */
+$('dotPanelClose').addEventListener('click', closeDotPanel);
 
 (function initDotGestures() {
   const dot = $('bigDot');
@@ -2234,7 +2242,7 @@ $('optAdd').addEventListener('click', dotOptAdd);
     if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; dotGlide = false; dotGlideSlope = 0; updateDotExpr(); }
     if (dotIntro) { dotIntro = null; dot.classList.remove('forming'); drawDotCanvas(); }
     dotDest = Math.round(dotPos);
-    g = { x: e.clientX, startPos: dotPos, preview: dotIdx, dragging: false, t: performance.now(), type: e.pointerType };
+    g = { x: e.clientX, startPos: dotPos, preview: dotIdx, dragging: false, t: performance.now() };
     try { dot.setPointerCapture(e.pointerId); } catch { /* older engines */ }
   });
   dot.addEventListener('pointermove', (e) => {
@@ -2245,7 +2253,9 @@ $('optAdd').addEventListener('click', dotOptAdd);
       dotMoving = true; // the recompute defers until the movement stops
       dot.classList.add('dragging');
       if (dotRollAnim) { cancelAnimationFrame(dotRollAnim); dotRollAnim = null; }
-      closeDotPanel();
+      // Round 48: the panel no longer closes for a drag — it
+      // stays open (the X is the way out) and refreshes to the
+      // day the drag lands on when the movement settles.
     }
     if (g.dragging) {
       // The dot stays pinned to the center and the WORLD moves:
@@ -2274,15 +2284,14 @@ $('optAdd').addEventListener('click', dotOptAdd);
     const wasDrag = g.dragging;
     const target = g.preview;
     const tapMs = performance.now() - g.t;
-    const gType = g.type;
     g = null;
     if (wasDrag) settle(target);
-    else if (tapMs < 500 && gType !== 'mouse') {
-      // A touch/pen tap toggles the panel. A mouse is already
-      // served by hover — clicking on top of it must not close
-      // the panel the hover just opened.
-      if (dotPanelOpen) closeDotPanel();
-      else openDotPanel();
+    else if (tapMs < 500) {
+      // Round 48 (Daniel): a click or tap on the dot — mouse,
+      // touch or pen alike — opens the panel (hover used to do
+      // the mouse's job). If the panel is already open the tap
+      // is a no-op: the panel's X is the way out, never the dot.
+      if (!dotPanelOpen) openDotPanel();
     }
   });
   dot.addEventListener('pointercancel', () => {
@@ -2328,7 +2337,9 @@ $('optAdd').addEventListener('click', dotOptAdd);
     // rest mood instead of leaving a glide face on through the pan.
     if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; dotGlide = false; dotGlideSlope = 0; updateDotExpr(); }
     if (dotIntro) { dotIntro = null; $('bigDot').classList.remove('forming'); drawDotCanvas(); }
-    closeDotPanel();
+    // Round 48: a stage press no longer closes the panel — the
+    // X is the way out. A pan moves the world under the open
+    // panel, which refreshes to the landing day on settle.
     dotDest = Math.round(dotPos);
     drag = { x: e.clientX, y: e.clientY, pos: dotPos, panning: false };
     try { stage.setPointerCapture(e.pointerId); } catch { /* older engines */ }

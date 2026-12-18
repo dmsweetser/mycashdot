@@ -258,11 +258,15 @@
              the panel on the Needs paying list and shows the next
              step, instead of leaving the person to guess. -->
         <button type="button" class="dot-wow-badge hidden" id="dotWowBadge" aria-label="A bill you pay yourself needs paying — tap to see what to do">!</button>
-        <!-- Hover (or tap, on touch) the dot and this opens: totals
-             above the dot, the upcoming bills below it — and the
-             "+ Add one-time" pill folded into the bottom card. -->
+        <!-- Click (or tap) the dot and this opens: totals above
+             the dot, the upcoming bills below it — and the
+             "+ Add one-time" pill folded into the bottom card.
+             Round 48 (Daniel): click to see, then X to get out —
+             hover no longer opens or closes it anywhere; the X
+             on the top card is the way out. -->
         <div class="dot-panel" id="dotPanel" aria-hidden="true">
           <div class="dot-panel-card dot-panel-top" id="dotPanelTop">
+            <button type="button" class="dp-close" id="dotPanelClose" aria-label="Close">×</button>
             <div class="dp-row"><span id="dpCurrentLabel">Current cash</span><strong id="dpCurrent">—</strong></div>
             <div class="dp-row"><span>Next low</span><strong id="dpLow">—</strong></div>
           </div>
@@ -275,7 +279,7 @@
                  the pinned "+ Add one-time" pill. -->
             <div class="dp-scroll">
               <div id="dpNeeds" class="hidden">
-                <div class="dp-title">Needs paying</div>
+                <div class="dp-title" id="dpNeedsTitle">Needs paying</div>
                 <p class="dp-needs-hint" id="dpNeedsHint">These are bills you pay yourself. When you've paid one, tap <strong>Mark as paid</strong> on it.</p>
                 <div id="dpNeedsList"></div>
               </div>

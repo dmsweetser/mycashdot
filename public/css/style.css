@@ -582,6 +582,22 @@ body.household-readonly #optAdd { display: none !important; }
   bottom: calc(50% + 64px); transform: translate(-50%, 10px);
   max-height: calc(50% - 80px); overflow-y: auto;
 }
+/* Round 48 (Daniel: "click to see, then X to get out"): the
+   panel's close button sits at the top card's top-right corner.
+   The card keeps extra right padding so the cash amounts never
+   slide under it, and the button is a full 44px touch target. */
+.dot-panel-card.dot-panel-top { padding-right: 60px; }
+.dp-close {
+  position: absolute; top: 6px; right: 6px; z-index: 2;
+  width: 44px; height: 44px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: #fff; border: 1px solid #dbe7f5;
+  box-shadow: 0 2px 8px rgba(30, 64, 120, 0.18);
+  color: var(--ink); font: inherit; font-size: 22px; line-height: 1;
+  padding: 0; cursor: pointer;
+}
+.dp-close:hover { background: #eef4fc; }
+.dp-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .dot-panel-bottom {
   top: calc(50% + 64px); transform: translate(-50%, -10px);
   max-height: calc(50% - 80px);
@@ -630,6 +646,17 @@ body.household-readonly #optAdd { display: none !important; }
    wrap — the name takes the ellipsis instead. */
 .dot-panel-bottom .n7-day { width: 84px; }
 .dot-panel-bottom .n7-amt { flex: none; white-space: nowrap; }
+/* Round 48 (Daniel): when everything in Needs paying is paid,
+   the section stops presenting as a to-do list — the heading
+   flips to "All paid ✓" (app.js swaps the text and adds the
+   class) in the same green the Paid ✓ buttons wear, and the
+   paid rows tuck into a quiet, compact state: tighter padding,
+   a smaller size, subdued. They stay fully tappable — the
+   Paid ✓ button still undoes a payment from the tuck. */
+#dpNeeds.all-paid .dp-title { color: #217a3c; }
+.dot-panel-bottom #dpNeeds.all-paid .n7-row {
+  padding: 3px 2px; font-size: 0.86rem; opacity: 0.62;
+}
 /* "+ Add one-time", folded into the bottom card as its footer. */
 .dp-add {
   display: flex; flex-direction: column; align-items: center; gap: 0;
