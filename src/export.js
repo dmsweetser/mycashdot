@@ -54,10 +54,6 @@ const ExcelJS = require('exceljs');
 const engine = require('./engine');
 
 const WINDOW_DAYS = 730; // the app's road cap: two years either side of today
-const FREQ_LABEL = {
-  once: 'Once', weekly: 'Every week', biweekly: 'Every 2 weeks',
-  monthly: 'Every month', quarterly: 'Every 3 months', annual: 'Yearly',
-};
 const DATE_FMT = 'yyyy-mm-dd';
 const MONEY_FMT = '#,##0.00';
 
@@ -83,8 +79,9 @@ function styleHeader(row) {
  * @param {object} args.start    { source, startingBalance, startDate }
  * @returns {Promise<Buffer>} the .xlsx file
  */
-async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
-  const today = engine.todayISO();
+async function buildExportWorkbook({ bills, adhoc, overrides, start, today = engine.todayISO() }) {
+  // `today` is the household owner's local day when the route
+  // passes it (round 50, B-H3); the export window is figured from it.
   const winStart = engine.addDays(today, -WINDOW_DAYS);
   const winEnd = engine.addDays(today, WINDOW_DAYS);
   const sheetStart = start.startDate > winStart ? start.startDate : winStart;
@@ -195,7 +192,10 @@ async function buildExportWorkbook({ bills, adhoc, overrides, start }) {
       b.name,
       b.kind === 'income' ? 'In' : 'Out',
       b.amount,
-      engine.frequencyLabel(b) || FREQ_LABEL[b.frequency] || b.frequency,
+      // Round 50 (audit B-N1): the engine's label is the only one —
+      // a local duplicate table used to sit here as a fallback that
+      // could only ever shadow it.
+      engine.frequencyLabel(b) || b.frequency,
       noonDate(b.anchor_date),
       b.end_date ? noonDate(b.end_date) : null,
       b.category || null,

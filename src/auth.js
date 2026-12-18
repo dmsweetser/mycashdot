@@ -85,14 +85,28 @@ const LOGIN_CODE_MAX_PER_HOUR = 5;
 const LOGIN_CODE_MAX_ATTEMPTS = 5;
 
 function codeHashSecret() {
-  // A dedicated secret if set; otherwise reuse the Plaid-token key;
-  // otherwise a dev-only constant (codes are still rate-limited, but a
-  // real secret must be set in production — see README go-live list).
-  return (
-    process.env.CODE_HASH_SECRET ||
-    process.env.TOKEN_ENCRYPTION_KEY ||
-    'mycash-dev-only-code-secret'
-  );
+  // A dedicated secret if set; otherwise reuse the Plaid-token key.
+  // Round 50 (audit S-M1): production FAILS CLOSED without one —
+  // the old dev-only constant fallback would make every stored code
+  // hash an HMAC keyed by a string printed in the source, brute-
+  // forceable offline from a database copy. Outside production the
+  // constant stays, so local dev and the test suite need no setup.
+  const secret = process.env.CODE_HASH_SECRET || process.env.TOKEN_ENCRYPTION_KEY;
+  if (secret) return secret;
+  if (isProd()) {
+    throw new Error(
+      'CODE_HASH_SECRET (or TOKEN_ENCRYPTION_KEY) must be set in production — ' +
+      'refusing to hash sign-in codes with a public fallback secret.'
+    );
+  }
+  return 'mycash-dev-only-code-secret';
+}
+
+/** Boot-time check (server start): in production, refuse to run at
+ *  all without a real code-hash secret — see codeHashSecret. */
+function assertCodeSecretConfigured() {
+  codeHashSecret(); // throws in production when no secret is set
+  return true;
 }
 
 function hashLoginCode(email, code) {
@@ -218,9 +232,21 @@ function createSession(userId) {
   const token = randomToken(32);
   const csrfToken = randomToken(32);
   const expires = new Date(Date.now() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
-  getDb()
-    .prepare('INSERT INTO sessions (id, user_id, csrf_token, expires_at) VALUES (?, ?, ?, ?)')
+  const db = getDb();
+  db.prepare('INSERT INTO sessions (id, user_id, csrf_token, expires_at) VALUES (?, ?, ?, ?)')
     .run(hashToken(token), userId, csrfToken, expires);
+  /* Round 50 (audit S-L4): keep a sane ceiling on live sessions per
+     account — the newest handful of devices. Older ones are almost
+     certainly forgotten browsers; capping them bounds how long a
+     stray token can stay useful. Live sessions are NOT invalidated
+     on a new sign-in: this is a household app used from several
+     devices at once, and signing in on the laptop must not log the
+     phone out. */
+  db.prepare(
+    `DELETE FROM sessions WHERE user_id = ? AND id NOT IN (
+       SELECT id FROM sessions WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 10
+     )`
+  ).run(userId, userId);
   return { token, csrfToken };
 }
 
@@ -261,6 +287,10 @@ function attachSession(req, res, next) {
       user.subscription_status = effectiveStatus(user);
       req.user = user;
       req.session = { id: session_id, csrfToken: csrf_token, expiresAt: expires_at };
+    } else if (row) {
+      // Round 50 (audit B-L4): an expired session row is dead weight
+      // — delete it on sight instead of leaving it forever.
+      getDb().prepare('DELETE FROM sessions WHERE id = ?').run(row.session_id);
     }
   }
   next();
@@ -306,19 +336,75 @@ function requireWriteAccess(req, res, next) {
   });
 }
 
+/** Constant-time string compare for token checks (round 50, audit
+ *  S-L2 — the login-code path already compared this way). */
+function tokensEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false;
+  const ba = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
+}
+
 /**
  * CSRF synchronizer-token check for mutating API calls. The token is
  * per-session, issued at login/signup, and must be echoed in the
- * X-CSRF-Token header. Auth endpoints are exempt (no session exists yet).
+ * X-CSRF-Token header.
+ *
+ * Round 50 (audit S-L1): the exemption used to cover EVERY /auth/*
+ * POST, including logout — the one pre-session-named endpoint that
+ * acts on an existing session. Now only the genuinely pre-session
+ * endpoints are exempt (no session exists yet when they run).
+ * Logout with a live session must present the token like any other
+ * mutation; logout with no session stays callable (there is
+ * nothing to protect, and it must always be able to clear a stale
+ * cookie). Verify-code stays exempt by necessity — it is how a
+ * session is born — with SameSite=Lax on the session cookie as the
+ * standing mitigation for login CSRF.
  */
+const CSRF_EXEMPT_PATHS = ['/auth/request-code', '/auth/verify-code', '/auth/guest', '/auth/mock-login'];
 function requireCsrf(req, res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
-  if (req.path.startsWith('/auth/')) return next();
+  if (CSRF_EXEMPT_PATHS.includes(req.path)) return next();
+  if (req.path === '/auth/logout' && !req.session) return next();
   const sent = req.get('x-csrf-token');
-  if (!req.session || !sent || sent !== req.session.csrfToken) {
+  if (!req.session || !sent || !tokensEqual(sent, req.session.csrfToken)) {
     return res.status(403).json({ error: 'csrf_failed' });
   }
   next();
+}
+
+/**
+ * Sweep abandoned guest accounts (round 50, audit B-L3). This used
+ * to run only inside POST /auth/guest — so expired guests piled up
+ * whenever no new visitor arrived — and it deleted a guest at day
+ * 7 even while they were still playing on a live 30-day session.
+ * Now: a guest goes only when it is a week old AND holds no live
+ * session, and the sweep also runs on a timer (see server.js), not
+ * just when a new guest shows up. Returns how many were swept.
+ */
+function sweepExpiredGuests() {
+  const info = getDb()
+    .prepare(
+      `DELETE FROM users WHERE is_guest = 1 AND created_at < datetime('now', '-7 days')
+       AND id NOT IN (SELECT user_id FROM sessions WHERE julianday(expires_at) > julianday('now'))`
+    )
+    .run();
+  return info.changes;
+}
+
+/**
+ * Housekeeping for tables that only ever grew (round 50, audit
+ * B-L4): expired sessions (attachSession also deletes them on
+ * sight; this catches the ones nobody presents again) and the
+ * push-send records, which matter only as "already sent" proof —
+ * a year-plus of history is far beyond any re-send horizon.
+ * Runs at boot and daily (see server.js).
+ */
+function pruneHousekeeping() {
+  const db = getDb();
+  db.prepare("DELETE FROM sessions WHERE julianday(expires_at) <= julianday('now')").run();
+  db.prepare("DELETE FROM push_sends WHERE julianday(sent_at) < julianday('now', '-400 days')").run();
+  db.prepare("DELETE FROM low_alert_sends WHERE julianday(sent_at) < julianday('now', '-400 days')").run();
 }
 
 /** Public shape of a user for API responses — never includes the hash. */
@@ -343,6 +429,10 @@ function publicUser(user) {
     cashThreshold: user.cash_threshold ?? 500,
     lowAlertDaily: (user.low_alert_daily ?? 1) !== 0,
     glassesStyle: user.glasses_style || 'none',
+    // Round 50 (B-H3): the account's timezone as last reported by
+    // the client (null until it reports) — the client compares and
+    // re-reports when it differs.
+    timezone: user.timezone || null,
   };
 }
 
@@ -372,4 +462,7 @@ module.exports = {
   checkWriteAccess,
   requireCsrf,
   publicUser,
+  assertCodeSecretConfigured,
+  sweepExpiredGuests,
+  pruneHousekeeping,
 };

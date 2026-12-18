@@ -6,8 +6,15 @@ services:
       NODE_ENV: production
       DATA_DIR: /data
       PORT: "8080"
-    ports:
-      - "8080:8080"
+    # Round 50 (audit S-M2): NO published port. The app listens on
+    # 8080 inside the compose network only; the reverse proxy
+    # (Caddy, on the droplet) is the sole public face and forwards
+    # to it. Publishing 8080 here — as this file used to — would
+    # expose the app directly on every interface and, with
+    # `trust proxy` set, let a direct caller spoof X-Forwarded-For
+    # to defeat the per-IP rate limits.
+    expose:
+      - "8080"
     volumes:
       # On DigitalOcean, replace this named volume with a bind mount of the
       # droplet's block-storage volume, e.g. /mnt/mycash-data:/data, so the

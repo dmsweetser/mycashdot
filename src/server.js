@@ -220,7 +220,30 @@ app.use((err, req, res, next) => {
 });
 
 function start() {
+  /* Round 50 (audit S-M1): in production the app refuses to boot
+     without a real sign-in-code secret — a public fallback would
+     make stored code hashes brute-forceable from a database copy.
+     (Outside production this is a no-op; dev keeps its constant.) */
+  auth.assertCodeSecretConfigured();
   getDb(); // create/open the database and apply the schema
+  /* Round 50 (audit B-L3/B-L4): housekeeping that used to depend
+     on traffic — the guest sweep ran only when a new guest
+     arrived, and expired sessions / old send records were never
+     pruned at all. Run both at boot and on a daily timer. */
+  try {
+    auth.sweepExpiredGuests();
+    auth.pruneHousekeeping();
+  } catch (err) {
+    console.error('housekeeping failed:', err.message);
+  }
+  setInterval(() => {
+    try {
+      auth.sweepExpiredGuests();
+      auth.pruneHousekeeping();
+    } catch (err) {
+      console.error('housekeeping failed:', err.message);
+    }
+  }, 24 * 60 * 60 * 1000).unref();
   app.listen(PORT, () => {
     console.log(`MyCashDot listening on port ${PORT}`);
   });

@@ -56,6 +56,15 @@ function migrate(db) {
   if (!userCols.includes('is_guest')) {
     db.exec('ALTER TABLE users ADD COLUMN is_guest INTEGER NOT NULL DEFAULT 0');
   }
+  // Round 50 (audit B-H3): the account's own timezone, reported by
+  // the client (an IANA name like 'America/New_York'). The server's
+  // "today" for this account — due-day pushes, archive/restore,
+  // balanceToday — is figured in it. NULL (every existing account
+  // until its next sign-in) falls back to UTC, as before.
+  if (!userCols.includes('timezone')) {
+    db.exec('ALTER TABLE users ADD COLUMN timezone TEXT');
+  }
+
   // Account subtype (Dec 2026): Plaid's subtype ('checking',
   // 'savings') is the plain-words label for an account; the raw type
   // ('depository') is bank jargon no user should have to read.
@@ -83,6 +92,13 @@ function migrate(db) {
   // every existing bill is active (NULL), exactly as before.
   if (billCols.length && !billCols.includes('archived_at')) {
     db.exec('ALTER TABLE bills ADD COLUMN archived_at TEXT');
+  }
+  // Round 50 (audit B-L8): optimistic-concurrency version for bill
+  // edits. Every successful PUT bumps it; a PUT that names a stale
+  // version is refused instead of silently clobbering a household
+  // editor who saved first. Existing bills start at 1.
+  if (billCols.length && !billCols.includes('version')) {
+    db.exec('ALTER TABLE bills ADD COLUMN version INTEGER NOT NULL DEFAULT 1');
   }
   // Round 45 (punt): a one-time change can move its occurrence to a
   // later date. Additive and nullable — every existing change stays
@@ -241,7 +257,11 @@ CREATE TABLE IF NOT EXISTS users (
   glasses_style TEXT NOT NULL DEFAULT 'none',
   -- 1 = a guest demo account (auto-created, seeded with demo data,
   -- swept after a week). Signing in for real discards the guest.
-  is_guest INTEGER NOT NULL DEFAULT 0
+  is_guest INTEGER NOT NULL DEFAULT 0,
+  -- Round 50 (audit B-H3): the account's timezone (IANA name),
+  -- reported by the client. The server's "today" for this account
+  -- is figured in it; NULL falls back to UTC.
+  timezone TEXT
 );`;
 
 // The bills table definition lives in its own constant because the
@@ -273,7 +293,11 @@ CREATE TABLE IF NOT EXISTS bills (
   archived_at TEXT,
   -- Round 22: when the bill lands and who pays it.
   payday_timing INTEGER NOT NULL DEFAULT 0,  -- 0 = its own date; 1 = closest payday; 2 = payday before it's due (round 35)
-  pay_self INTEGER NOT NULL DEFAULT 0        -- 1 = "I pay it myself" (0 = it comes out on its own)
+  pay_self INTEGER NOT NULL DEFAULT 0,       -- 1 = "I pay it myself" (0 = it comes out on its own)
+  -- Round 50 (audit B-L8): optimistic-concurrency version, bumped
+  -- by every successful edit; a save naming a stale version is
+  -- refused (409) rather than silently clobbering a co-editor.
+  version INTEGER NOT NULL DEFAULT 1
 );`;
 
 const SCHEMA = `

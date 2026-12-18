@@ -187,7 +187,12 @@ function generateOccurrences(bill, fromDate, toDate) {
     // First k with occurrence >= fromDate (occurrences still start at anchor).
     let k = 0;
     if (fromDate > anchor) k = Math.ceil(diffDays(anchor, fromDate) / step);
-    for (let i = k; i < MAX_OCCURRENCES; i++) {
+    /* Round 50 (audit B-M1): the safety cap counts occurrences
+       generated FOR THIS CALL, starting at k — it used to be an
+       absolute index from the anchor, so a day/week series anchored
+       more than MAX_OCCURRENCES intervals ago silently produced
+       nothing at all in a present-day window. */
+    for (let i = k; i < k + MAX_OCCURRENCES; i++) {
       const iso = addDays(anchor, i * step);
       if (iso > end) break;
       push(iso);
@@ -200,7 +205,19 @@ function generateOccurrences(bill, fromDate, toDate) {
   // at any interval: every 8 months clamps exactly like every 1.
   const stepMonths = spec.unit === 'months' ? spec.count : spec.count * 12;
   const anchorDay = parseISO(anchor).d;
-  for (let k = 0; k < MAX_OCCURRENCES; k++) {
+  /* Round 50 (audit B-M1): start at the first step that can reach
+     the window instead of stepping from the anchor — same cap
+     problem as the day/week branch, at century scale. One step of
+     slack covers day-of-month clamping at the window's edge;
+     push() still filters anything before fromDate. */
+  let k0 = 0;
+  if (fromDate > anchor) {
+    const a = parseISO(anchor);
+    const f = parseISO(fromDate);
+    const months = (f.y - a.y) * 12 + (f.mo - a.mo);
+    k0 = Math.max(0, Math.floor(months / stepMonths) - 1);
+  }
+  for (let k = k0; k < k0 + MAX_OCCURRENCES; k++) {
     const iso = addMonthsClamped(anchor, k * stepMonths, anchorDay);
     if (iso > end) break;
     push(iso);
@@ -219,6 +236,46 @@ function paydayDates(bills, fromDate, toDate) {
   for (const b of bills || []) {
     if (!b || b.kind !== 'income') continue;
     for (const d of generateOccurrences(b, fromDate, toDate)) set.add(d);
+  }
+  return [...set].sort();
+}
+
+/** One full interval of a bill's series, in days (generous for
+ *  month/year steps) — how far past a window's edge the NEXT
+ *  occurrence of the series can sit. */
+function intervalSpanDays(spec) {
+  if (!spec) return 0;
+  return spec.unit === 'days' ? spec.count + 1
+    : spec.unit === 'weeks' ? spec.count * 7 + 1
+      : spec.unit === 'months' ? spec.count * 32 + 2
+        : spec.count * 367 + 2;
+}
+
+/**
+ * The payday set for judging occurrences around [fromDate, toDate]:
+ * every payday inside the window, PLUS the nearest payday of each
+ * income series just outside each edge. Round 50 (audit B-L1): a
+ * plain window misses the floor payday of a sparse series — income
+ * every 5 years whose previous payday is more than the window's
+ * lookback before the walk start — so a mode-2 bill landed on its
+ * own date instead of its payday, and mode 1 could pick a payday
+ * on the wrong side. One extra occurrence per series per edge is
+ * enough: floor and closest only ever need the nearest neighbour.
+ */
+function paydayWindow(bills, fromDate, toDate) {
+  const set = new Set(paydayDates(bills, fromDate, toDate));
+  for (const b of bills || []) {
+    if (!b || b.kind !== 'income') continue;
+    const spec = intervalSpec(b);
+    if (!spec) {
+      // A one-off income is a payday on its anchor day, in or out
+      // of any window.
+      if (b.anchor_date) set.add(b.anchor_date);
+      continue;
+    }
+    const span = intervalSpanDays(spec);
+    for (const d of generateOccurrences(b, addDays(fromDate, -span), fromDate)) set.add(d);
+    for (const d of generateOccurrences(b, toDate, addDays(toDate, span))) set.add(d);
   }
   return [...set].sort();
 }
@@ -332,7 +389,7 @@ function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = []
   const SHIFT_MARGIN = 400;
   const anyTimed = bills.some((b) => b && b.payday_timing);
   const paydays = anyTimed
-    ? paydayDates(bills, addDays(startDate, -2 * SHIFT_MARGIN), addDays(endDate, 2 * SHIFT_MARGIN))
+    ? paydayWindow(bills, addDays(startDate, -2 * SHIFT_MARGIN), addDays(endDate, 2 * SHIFT_MARGIN))
     : [];
   for (const bill of bills) {
     const timed = Boolean(bill.payday_timing) && paydays.length > 0;
@@ -460,9 +517,41 @@ function todayISO(now = new Date()) {
   return toISO(now.getUTCFullYear(), now.getUTCMonth() + 1, now.getUTCDate());
 }
 
+/** Is `tz` a timezone name this runtime understands? */
+function isValidTimeZone(tz) {
+  if (typeof tz !== 'string' || !tz || tz.length > 64) return false;
+  try {
+    Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Today's date as an ISO string in a named timezone (round 50,
+ * audit B-H3). The server used to key everything off UTC "today"
+ * while the client keys off the phone's local day, so for a New
+ * York user the server was a day ahead from 7 PM on: due-day
+ * pushes fired the evening before, archive/restore took effect on
+ * the wrong day, and balanceToday named a different day than the
+ * app showed. Each account now carries its own timezone (reported
+ * by the client, users.timezone); anything without a valid one
+ * falls back to UTC, exactly as before.
+ */
+function todayISOInZone(timeZone, now = new Date()) {
+  if (!isValidTimeZone(timeZone)) return todayISO(now);
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(now);
+  const get = (t) => parts.find((p) => p.type === t).value;
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
 module.exports = {
   generateOccurrences,
   paydayDates,
+  paydayWindow,
   closestPayday,
   paydayOnOrBefore,
   projectDaily,
@@ -470,6 +559,8 @@ module.exports = {
   diffDays,
   addMonthsClamped,
   todayISO,
+  todayISOInZone,
+  isValidTimeZone,
   FREQUENCIES,
   INTERVAL_UNITS,
   INTERVAL_CAPS,

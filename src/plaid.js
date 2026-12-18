@@ -108,6 +108,18 @@ function upsertAccounts(db, userId, itemRowId, plaidAccounts) {
       ).run(userId, itemRowId, acct.account_id, acct.name, acct.mask, acct.type, acct.subtype || null, balances.current ?? null, balances.available ?? null);
     }
   }
+  /* Round 50 (audit B-N2): an account the bank no longer reports
+     for this item is gone — remove its stale row rather than let
+     its last balance keep anchoring the projection. Scoped to
+     THIS item and user; other items' accounts are untouched. */
+  const keepIds = plaidAccounts.map((a) => a.account_id).filter(Boolean);
+  if (keepIds.length) {
+    db.prepare(
+      `DELETE FROM accounts WHERE user_id = ? AND plaid_item_id = ? AND plaid_account_id NOT IN (${keepIds.map(() => '?').join(',')})`
+    ).run(userId, itemRowId, ...keepIds);
+  } else {
+    db.prepare('DELETE FROM accounts WHERE user_id = ? AND plaid_item_id = ?').run(userId, itemRowId);
+  }
 }
 
 async function refreshAccounts(db, userId, item) {
@@ -189,7 +201,7 @@ router.post('/mock-connect', requireMockMode, auth.requireWriteAccess, (req, res
        ON CONFLICT(plaid_transaction_id) DO UPDATE SET date = excluded.date, name = excluded.name,
          amount = excluded.amount, pending = excluded.pending, account_id = excluded.account_id`
     );
-    const today = engine.todayISO();
+    const today = engine.todayISOInZone(req.user.timezone); // round 50 (B-H3): the caller's local day
     MOCK_TRANSACTIONS.forEach(([daysAgo, name, amount], i) => {
       upsertTx.run(
         req.user.id,
@@ -280,7 +292,10 @@ router.post('/sync', mockSyncNoop, requirePlaid, auth.requireWriteAccess, async 
        ON CONFLICT(plaid_transaction_id) DO UPDATE SET date = excluded.date, name = excluded.name,
          amount = excluded.amount, pending = excluded.pending, account_id = excluded.account_id`
     );
-    const deleteTx = db.prepare('DELETE FROM plaid_transactions WHERE plaid_transaction_id = ?');
+    // Round 50 (audit S-L6): scoped by user like every other query
+    // in the app (the id is globally unique and comes from Plaid's
+    // own response, but the scoping rule should have no exceptions).
+    const deleteTx = db.prepare('DELETE FROM plaid_transactions WHERE plaid_transaction_id = ? AND user_id = ?');
 
     for (const item of items) {
       const accessToken = decryptSecret(item.access_token_enc);
@@ -302,7 +317,7 @@ router.post('/sync', mockSyncNoop, requirePlaid, auth.requireWriteAccess, async 
             tx.pending ? 1 : 0
           );
         }
-        for (const tx of data.removed) deleteTx.run(tx.transaction_id);
+        for (const tx of data.removed) deleteTx.run(tx.transaction_id, req.user.id);
         added += data.added.length;
         modified += data.modified.length;
         removed += data.removed.length;

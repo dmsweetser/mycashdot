@@ -382,11 +382,29 @@ async function enterApp() {
   glassesStyle = me.glassesStyle || 'none';
   applyGlasses();
   if (typeof me.lowAlertDaily === 'boolean') $('lowAlertDaily').checked = me.lowAlertDaily;
+  reportTimezone();
   showSubscriptionNotice();
   await refreshHouseholds();
   await Promise.all([loadProjection(), loadBills(), loadAdhoc(), loadAccounts(), loadBilling(), loadVotes()]);
   showEntryNotices();
   playDotIntro();
+}
+
+/* Round 50 (audit B-H3): tell the server the timezone this device
+   lives in, so the server's "today" for the account — due-day
+   pushes, archive/restore, today's balance — is the same day the
+   screen shows. Reported on entry whenever it differs from what
+   the server last heard; saved on the caller's own row. Quiet on
+   failure: a device that can't name its zone, or a buddy whose
+   share is look-only, simply leaves the server as it was. */
+function reportTimezone() {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!tz || !me || me.timezone === tz) return;
+    api('/api/settings', { method: 'PUT', body: { timezone: tz } })
+      .then((data) => { if (data && data.user) me = data.user; })
+      .catch(() => {});
+  } catch { /* no zone to report */ }
 }
 
 /* The subscription status as small, quiet text by the email at the
@@ -507,7 +525,6 @@ function takeProjectionMeta(data) {
   // The home readouts (current cash, next low) are renderDot's
   // job — it derives both from the rows themselves.
   projHasData = data.hasData !== false;
-  projLow = data.summary.lowPoint;
   if (data.horizon) {
     projStartDate = data.horizon.startDate;
     projHorizonEnd = data.horizon.endDate;
@@ -543,10 +560,20 @@ function applyDotPos(saved) {
   if (saved.zeroDate) dotRollZero = dateToPos(saved.zeroDate, 0);
 }
 
+/* Round 50 (audit B-M4): a load-sequence counter. loadProjection
+   used to apply whatever response arrived LAST, so a slow stale
+   response (issued before a save) could land after the save's own
+   reload and resurrect the pre-save road until the next reload.
+   Now only the newest load may apply; a window fetch that was in
+   flight across a reload is dropped the same way. */
+let projEpoch = 0;
+
 async function loadProjection() {
+  const epoch = ++projEpoch;
   try {
     const { from, to } = windowAround(todayISO());
     const data = await fetchProjectionWindow(from, to);
+    if (epoch !== projEpoch) return; // a newer load owns the road now
     takeProjectionMeta(data);
     projRows = data.rows;
     projFrom = data.window ? data.window.from : (projRows.length ? projRows[0].date : from);
@@ -572,6 +599,7 @@ async function loadProjection() {
       showToast('Set a starting balance under Accounts in the menu to see MyCashDot in action.', 'ok');
     }
   } catch (err) {
+    if (epoch !== projEpoch) return; // stale loads fail silently too
     if (err.status === 404 && isSharedHousehold()) {
       // The share went away (the owner took us off their list).
       showToast('That shared money isn\'t available anymore — back to your own.', 'warn');
@@ -591,8 +619,13 @@ async function extendWindow(side) {
   const to = side === 'fwd' ? addMonthsISO(projTo, 1) : projTo;
   if (from === projFrom && to === projTo) return;
   winFetchInFlight = true;
+  const epoch = projEpoch;
   try {
     const data = await fetchProjectionWindow(from, to);
+    // Round 50 (B-M4): a full reload landed while this reach was
+    // out — its window describes the old road (maybe the old
+    // household); drop it instead of merging it over the new one.
+    if (epoch !== projEpoch) { winFetchInFlight = false; return; }
     winPending = { data };
   } catch { /* a failed reach changes nothing — the road just ends where it did */ }
   winFetchInFlight = false;
@@ -663,7 +696,6 @@ function maybeExtendWindow() {
    passes under the dot is the selected day's balance. Home ends at
    the verse bar; every other panel lives behind the drawer. */
 let projRows = [];
-let projLow = null;
 let projHasData = true; // false until the account has anything in it
 let dotIdx = 0;
 let dotPos = 0; // fractional day position — the background pans, the dot never moves
@@ -1979,6 +2011,8 @@ $('occSeries').addEventListener('click', async () => {
         interval_count: b.interval_count ?? null, interval_unit: b.interval_unit ?? null,
         anchor_date: b.anchor_date, end_date: b.end_date, category: b.category,
         payday_timing: b.payday_timing, pay_self: b.pay_self,
+        // Round 50 (B-L8): name the version read, like the cards do.
+        ...(b.version != null ? { version: b.version } : {}),
       },
     });
     closeOccEditor();
@@ -2750,6 +2784,10 @@ function validateBillPayload(p) {
     }
   }
   if (!p.anchor_date) return 'Pick the first date.';
+  // Round 50 (audit B-L5): the server's rule, mirrored so the note
+  // shows as it's typed — a last date before the first date would
+  // make a bill that never lands.
+  if (p.end_date && p.end_date < p.anchor_date) return 'The last date is before the first date — pick a last date on or after it, or leave it blank.';
   return '';
 }
 
@@ -2758,6 +2796,7 @@ function buildBillCard(b) {
   const card = el('div', 'edit-card');
   card.dataset.billId = b.id;
   const p = `bill-${b.id}-`;
+  let billVersion = b.version ?? null; // round 50 (B-L8): the version this card read
 
   const name = ecInput('text', b.name); name.id = `${p}name`;
   const amount = ecInput('number', b.amount); amount.id = `${p}amount`;
@@ -2906,7 +2945,21 @@ function buildBillCard(b) {
         pay_self: how.value === 'self',
       }),
       validate: validateBillPayload,
-      save: (payload) => api(`/api/bills/${b.id}`, { method: 'PUT', body: payload }).then((r) => r.bill),
+      /* Round 50 (audit B-L8): every save names the version it
+         read; the server refuses a stale one (409) rather than
+         letting this card's whole record overwrite a co-editor's
+         newer save. On a conflict the list reloads, so the card
+         is rebuilt from the newest data. */
+      save: (payload) => api(`/api/bills/${b.id}`, {
+        method: 'PUT',
+        body: { ...payload, ...(billVersion !== null ? { version: billVersion } : {}) },
+      }).then((r) => {
+        billVersion = r.bill.version ?? billVersion;
+        return r.bill;
+      }).catch(async (err) => {
+        if (err.status === 409) await loadBills().catch(() => {});
+        throw err;
+      }),
       onSaved: (record) => {
         const i = billsCache.findIndex((x) => x.id === b.id);
         if (i >= 0) billsCache[i] = record;
@@ -3583,7 +3636,10 @@ async function switchHousehold(ownerId) {
 }
 
 $('householdSelect').addEventListener('change', (e) => {
-  switchHousehold(Number(e.target.value));
+  // Round 50 (audit B-L7): the loaders inside toast their own
+  // failures; the catch keeps a surprise from becoming an
+  // unhandled rejection.
+  switchHousehold(Number(e.target.value)).catch(() => {});
 });
 
 /* The Buddies page: who can see MY money (and what they may do),
@@ -3875,15 +3931,22 @@ updateInstallButtons();
     const data = await api('/api/me');
     csrfToken = data.csrfToken;
     me = data.user;
-    enterApp();
+    // Round 50 (audit B-L7): awaited, so a failure inside enterApp
+    // lands in this catch (the guest fallback) instead of escaping
+    // as an unhandled rejection that skips the entry notices.
+    await enterApp();
   } catch {
     // Signed out: land straight in the app with demo money — past
     // and future both there to play with — instead of a form.
     try {
-      const data = await api('/api/auth/guest', { method: 'POST' });
+      // Round 50 (B-H3): name this device's timezone with the guest
+      // request, so the demo is seeded around the visitor's today.
+      let tz = null;
+      try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { tz = null; }
+      const data = await api('/api/auth/guest', { method: 'POST', body: { timezone: tz } });
       csrfToken = data.csrfToken;
       me = data.user;
-      enterApp();
+      await enterApp();
     } catch {
       $('authView').classList.remove('hidden');
       showEmailStep();

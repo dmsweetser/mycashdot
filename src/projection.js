@@ -14,14 +14,13 @@
 const { getDb, attachArchiveSpans } = require('./db');
 const engine = require('./engine');
 
-function projectionStart(user) {
+function projectionStart(user, today = engine.todayISOInZone(user && user.timezone)) {
   const account = getDb()
     .prepare(
       `SELECT * FROM accounts WHERE user_id = ? AND type = 'depository'
-       ORDER BY (available_balance IS NULL), id LIMIT 1`
+       ORDER BY (available_balance IS NULL), updated_at DESC, id LIMIT 1`
     )
     .get(user.id);
-  const today = engine.todayISO();
   if (account) {
     return {
       source: 'plaid',
@@ -45,9 +44,9 @@ function projectionStart(user) {
  *   hasData mirrors the projection route's rule — a brand-new
  *   account with nothing entered yet has no road to be low on.
  */
-function todayBalance(owner, today = engine.todayISO()) {
+function todayBalance(owner, today = engine.todayISOInZone(owner && owner.timezone)) {
   const db = getDb();
-  const start = projectionStart(owner);
+  const start = projectionStart(owner, today);
   const bills = attachArchiveSpans(db, db.prepare('SELECT * FROM bills WHERE user_id = ?').all(owner.id));
   const adhoc = db.prepare('SELECT * FROM adhoc WHERE user_id = ?').all(owner.id);
   const hasData =

@@ -142,7 +142,7 @@ test('round30: PWA shell is v25 and the model cache survives it', async () => {
   // v25 (round 30) -> v26 (round 31) -> v27 (round 32) -> v28 (round 33)
   // -> v29 (round 34) -> v30 (round 35) -> v31 (round 36) -> v32 (round 37)
   // -> v33 (round 38) -> v34 (round 39) -> v35 (round 40) -> v36 (round 41) -> v37 (round 42) -> v38 (round 43) -> v39 (round 44).
-  assert.ok(sw.includes("SHELL_VERSION = 'v44'"), 'shell version follows the every-patch bump rule');
+  assert.ok(sw.includes("SHELL_VERSION = 'v45'"), 'shell version follows the every-patch bump rule');
   assert.ok(sw.includes("MODEL_CACHE = 'mycashdot-models-v1'"), 'the model cache has its own name');
   assert.ok(sw.includes('k !== SHELL_CACHE && k !== MODEL_CACHE'), 'activation never evicts the model cache');
   assert.ok(sw.includes("'/models/'") && sw.includes("'/vendor/transformers/'"), 'model paths are cache-first');

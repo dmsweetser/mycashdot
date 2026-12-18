@@ -87,5 +87,5 @@ test('round40->46: the wow face judges the standing day only', async () => {
 
 test('round40: the shell bumped to v40', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v44';"), 'SHELL_VERSION bumped v34 -> v35 (round 40) -> v36 (round 41) -> v37 (round 42) -> v38 (round 43) -> v39 (round 44) -> v40 (round 45) -> v41 (round 46) -> v42 (round 47) -> v43 (round 48) -> v44 (round 49)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v45';"), 'SHELL_VERSION bumped v34 -> v35 (round 40) -> v36 (round 41) -> v37 (round 42) -> v38 (round 43) -> v39 (round 44) -> v40 (round 45) -> v41 (round 46) -> v42 (round 47) -> v43 (round 48) -> v44 (round 49) -> v45 (round 50)');
 });

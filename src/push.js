@@ -13,9 +13,9 @@
  * send entirely and the push rules now match the badge: due day
  * only, once. An overdue bill does NOT re-alert (the badge keeps
  * alarming in the app; the phone stays quiet after its one
- * due-day alert). Each alert is recorded in push_sends
- * before/after sending so a restart or redeploy never sends the
- * same one twice. (The daily low-cash reminder below is a
+ * due-day alert). Each alert is recorded in push_sends BEFORE
+ * sending (round 50 made the code match this sentence), so a
+ * restart or redeploy never sends the same one twice. (The daily low-cash reminder below is a
  * different feature — cash under the warning amount, not due
  * bills — and is unchanged by the round-39 rule.)
  *
@@ -56,11 +56,16 @@ function ensureConfigured() {
 /* ------------------------- subscriptions ------------------------- */
 
 function saveSubscription(userId, sub) {
+  /* Round 50 (audit S-L5): an endpoint belongs to whoever saved it
+     first. The old upsert silently MOVED the row to the latest
+     submitter, so a known endpoint could be stolen into another
+     account; now a re-save by the same owner refreshes the keys,
+     and a submit under a different account changes nothing. */
   getDb()
     .prepare(
       `INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES (?, ?, ?, ?)
-       ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id,
-         p256dh = excluded.p256dh, auth = excluded.auth`
+       ON CONFLICT (endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth
+       WHERE push_subscriptions.user_id = excluded.user_id`
     )
     .run(userId, sub.endpoint, sub.keys.p256dh, sub.keys.auth);
 }
@@ -106,18 +111,17 @@ async function sendPushToUser(userId, { title, body }) {
 /* -------------------------- alert check -------------------------- */
 
 function money(n) {
-  const v = Math.abs(Number(n) || 0);
-  const s = v.toLocaleString('en-US', {
-    minimumFractionDigits: Number.isInteger(v) ? 0 : 2,
+  /* Round 50 (audit B-M3): the sign is part of the number. This
+     used to take the absolute value, so a low-cash reminder for a
+     balance of −$200 read "you're at $200". Bill amounts and the
+     warning amount are always positive and read as before. */
+  const v = Number(n) || 0;
+  const a = Math.abs(v);
+  const s = a.toLocaleString('en-US', {
+    minimumFractionDigits: Number.isInteger(a) ? 0 : 2,
     maximumFractionDigits: 2,
   });
-  return `$${s}`;
-}
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-function shortDate(isoDate) {
-  const [, m, d] = isoDate.split('-').map(Number);
-  return `${MONTHS[m - 1]} ${d}`;
+  return `${v < 0 ? '-' : ''}$${s}`;
 }
 
 /**
@@ -131,24 +135,39 @@ function shortDate(isoDate) {
  * is sent for overdue ones either: the alert fires once, on the
  * due day. Sends are recorded in push_sends, so passes are
  * idempotent.
+ *
+ * Round 50 (audit): three corrections live here now. (B-H2) The
+ * landing/amount derivation matches the engine exactly — ANY
+ * one-time change wins over the payday shift, and a changed amount
+ * is the amount the alert quotes. (B-H3) "Today" is each account's
+ * own local day (users.timezone), not the server's UTC day, so an
+ * alert can no longer fire the evening before the due day.
+ * (B-L6) The sends record is written BEFORE sending (the header
+ * comment above always claimed this; the code did the opposite),
+ * so a crash or an overlapping pass can lose an alert but can
+ * never send the same one twice.
  * @returns {{sent: number}}
  */
-async function runPushAlertCheck({ today = engine.todayISO(), sendPush = sendPushToUser } = {}) {
+async function runPushAlertCheck({ today, sendPush = sendPushToUser } = {}) {
   const db = getDb();
   let sent = 0;
-  const rawFrom = engine.addDays(today, -400);
-  const rawTo = engine.addDays(today, 400);
-  const owners = db.prepare('SELECT id FROM users WHERE is_guest = 0').all();
+  const owners = db.prepare('SELECT id, timezone FROM users WHERE is_guest = 0').all();
 
-  for (const { id: ownerId } of owners) {
+  for (const owner of owners) {
+    const ownerId = owner.id;
+    /* Round 50 (B-H3): the account's own local day. An explicit
+       `today` (tests) still pins every account to that day. */
+    const day = today !== undefined ? today : engine.todayISOInZone(owner.timezone);
+    const rawFrom = engine.addDays(day, -400);
+    const rawTo = engine.addDays(day, 400);
     const selfPaid = attachArchiveSpans(db, db
       .prepare("SELECT * FROM bills WHERE user_id = ? AND pay_self = 1 AND kind = 'bill'")
       .all(ownerId));
     if (!selfPaid.length) continue;
     const allBills = attachArchiveSpans(db, db.prepare('SELECT * FROM bills WHERE user_id = ?').all(ownerId));
-    const paydays = engine.paydayDates(allBills, engine.addDays(today, -800), engine.addDays(today, 800));
+    const paydays = engine.paydayWindow(allBills, engine.addDays(day, -800), engine.addDays(day, 800));
     const overrides = new Map(
-      db.prepare('SELECT bill_id, date, skipped, moved_to FROM bill_overrides WHERE user_id = ?')
+      db.prepare('SELECT bill_id, date, amount, skipped, moved_to FROM bill_overrides WHERE user_id = ?')
         .all(ownerId)
         .map((o) => [`${o.bill_id}|${o.date}`, o])
     );
@@ -163,26 +182,41 @@ async function runPushAlertCheck({ today = engine.todayISO(), sendPush = sendPus
       for (const raw of engine.generateOccurrences(bill, rawFrom, rawTo)) {
         const ov = overrides.get(`${bill.id}|${raw}`);
         if (ov && ov.skipped) continue;
-        /* Round 45 (punt): a punted occurrence alerts on its NEW
-           day — the punt wins over the payday shift, exactly as in
-           the engine — and a paid mark recorded against the new
-           landing date quiets it, like any other landing. */
+        /* Round 50 (B-H2): the landing and the amount are the
+           ENGINE's, derived exactly as projectDaily derives them.
+           Any one-time change wins over the payday shift (the
+           occurrence stays on its own day); a punt moves it to the
+           punt's day; a changed amount is the amount the person
+           pays, so it is the amount the alert quotes. Round 45's
+           punt rule is the moved_to branch of this same rule. */
         let landing = raw;
-        if (ov && ov.moved_to) landing = ov.moved_to;
-        else if (bill.payday_timing === 2 && paydays.length) landing = engine.paydayOnOrBefore(raw, paydays) || raw;
-        else if (bill.payday_timing && paydays.length) landing = engine.closestPayday(raw, paydays);
-        if (landing !== today || seen.has(landing)) continue;
+        let amount = bill.amount;
+        if (ov) {
+          if (ov.moved_to) landing = ov.moved_to;
+          if (ov.amount !== null && ov.amount !== undefined) amount = ov.amount;
+        } else if (bill.payday_timing === 2 && paydays.length) {
+          landing = engine.paydayOnOrBefore(raw, paydays) || raw;
+        } else if (bill.payday_timing && paydays.length) {
+          landing = engine.closestPayday(raw, paydays);
+        }
+        if (landing !== day || seen.has(landing)) continue;
         seen.add(landing);
         if (paid.has(`${bill.id}|${landing}`)) continue;
 
-        const already = db
-          .prepare('SELECT 1 FROM push_sends WHERE bill_id = ? AND occurrence_date = ? AND kind = ?')
-          .get(bill.id, landing, 'due');
-        if (already) continue;
-        const body = `Today: you pay ${bill.name} — ${money(bill.amount)}`;
-        await sendPush(ownerId, { title: 'MyCashDot', body });
-        db.prepare('INSERT INTO push_sends (bill_id, user_id, occurrence_date, kind) VALUES (?, ?, ?, ?)')
+        /* Round 50 (B-L6): claim the send BEFORE sending. If the
+           row is already there — an earlier pass, or one running
+           right now — this pass sends nothing. A crash after the
+           claim loses the alert; it can never duplicate it. */
+        const claim = db
+          .prepare('INSERT OR IGNORE INTO push_sends (bill_id, user_id, occurrence_date, kind) VALUES (?, ?, ?, ?)')
           .run(bill.id, ownerId, landing, 'due');
+        if (claim.changes === 0) continue;
+        const body = `Today: you pay ${bill.name} — ${money(amount)}`;
+        try {
+          await sendPush(ownerId, { title: 'MyCashDot', body });
+        } catch (err) {
+          console.error(`[push] due alert send failed for user ${ownerId}: ${err.message}`);
+        }
         sent++;
       }
     }
@@ -214,24 +248,35 @@ async function runPushAlertCheck({ today = engine.todayISO(), sendPush = sendPus
  *     later that day, the next pass still sends it.
  * @returns {{sent: number}}
  */
-async function runLowCashCheck({ today = engine.todayISO(), sendPush = sendPushToUser } = {}) {
+async function runLowCashCheck({ today, sendPush = sendPushToUser } = {}) {
   const db = getDb();
   let sent = 0;
   const owners = db.prepare('SELECT * FROM users WHERE is_guest = 0').all();
   for (const owner of owners) {
     if ((owner.low_alert_daily ?? 1) === 0) continue;
+    /* Round 50 (B-H3): the owner's own local day, like the due
+       alerts — the balance named "today" is the day the owner is
+       living, and the once-a-day record keys on that same day. */
+    const day = today !== undefined ? today : engine.todayISOInZone(owner.timezone);
     const threshold = owner.cash_threshold ?? 500;
-    const { balance, hasData } = todayBalance(owner, today);
+    const { balance, hasData } = todayBalance(owner, day);
     if (!hasData) continue;
     if (!(balance < threshold)) continue;
-    const already = db
-      .prepare('SELECT 1 FROM low_alert_sends WHERE user_id = ? AND date = ?')
-      .get(owner.id, today);
-    if (already) continue;
     if (!mockMode() && subscriptionsFor(owner.id).length === 0) continue;
+    /* Round 50 (B-L6): claim the day BEFORE sending, as in the due
+       alerts — an overlapping pass can no longer double-send. The
+       no-device check above still runs first, so a deviceless
+       owner's day is never burned. */
+    const claim = db
+      .prepare('INSERT OR IGNORE INTO low_alert_sends (user_id, date) VALUES (?, ?)')
+      .run(owner.id, day);
+    if (claim.changes === 0) continue;
     const body = `Low cash: you're at ${money(balance)} today — under your ${money(threshold)} warning amount.`;
-    await sendPush(owner.id, { title: 'MyCashDot', body });
-    db.prepare('INSERT INTO low_alert_sends (user_id, date) VALUES (?, ?)').run(owner.id, today);
+    try {
+      await sendPush(owner.id, { title: 'MyCashDot', body });
+    } catch (err) {
+      console.error(`[push] low-cash send failed for user ${owner.id}: ${err.message}`);
+    }
     sent++;
   }
   return { sent };
@@ -247,5 +292,4 @@ module.exports = {
   runPushAlertCheck,
   runLowCashCheck,
   money,
-  shortDate,
 };

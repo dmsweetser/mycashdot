@@ -31,6 +31,16 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const isISODate = (s) => typeof s === 'string' && ISO_DATE.test(s) && !Number.isNaN(Date.parse(s));
 const isFiniteNumber = (n) => typeof n === 'number' && Number.isFinite(n);
 
+/* Round 50 (audit B-H3): the household owner's own "today". The
+   server used to figure every date in UTC while the app figures
+   them on the phone's local day, and the two disagreed for hours
+   every evening — pushes fired a day early, archive/restore took
+   effect on the wrong day, balanceToday named a day the app
+   wasn't showing. An account carries its timezone once the
+   client reports it (users.timezone); until then this is UTC,
+   exactly as before. */
+const todayFor = (owner) => engine.todayISOInZone(owner && owner.timezone);
+
 /* ------------------------------------------------------------------ */
 /* Auth                                                                */
 /* ------------------------------------------------------------------ */
@@ -128,9 +138,19 @@ router.post('/auth/mock-login', (req, res) => {
  */
 router.post('/auth/guest', (req, res) => {
   const db = getDb();
-  db.prepare("DELETE FROM users WHERE is_guest = 1 AND created_at < datetime('now', '-7 days')").run();
+  // Round 50 (B-L3): the sweep lives in auth.js now and also runs
+  // on a timer; it no longer deletes a guest who is still playing
+  // on a live session.
+  auth.sweepExpiredGuests();
   const guest = auth.createGuestUser();
-  seedGuestDemo(db, guest.id);
+  /* Round 50 (B-H3): the client names its timezone with the guest
+     request, so the demo is seeded around the visitor's own today
+     (and the guest row carries the zone, like any account). */
+  const guestTz = engine.isValidTimeZone(req.body && req.body.timezone) ? req.body.timezone : null;
+  if (guestTz) {
+    db.prepare('UPDATE users SET timezone = ? WHERE id = ?').run(guestTz, guest.id);
+  }
+  seedGuestDemo(db, guest.id, engine.todayISOInZone(guestTz));
   const session = auth.createSession(guest.id);
   auth.setSessionCookie(res, session.token);
   res.status(201).json({ user: auth.publicUser(auth.getUserById(guest.id)), csrfToken: session.csrfToken });
@@ -265,7 +285,20 @@ router.put('/settings', auth.requireAuth, household.resolveHousehold, household.
     }
     glasses = body.glassesStyle;
   }
-  if (!sets.length && glasses === null) {
+  /* Round 50 (B-H3): the timezone is personal in the same way —
+     it names where the SIGNED-IN user's day begins, and the
+     server figures that account's "today" in it (due-day pushes,
+     archive/restore, balanceToday). The client reports it on
+     sign-in and whenever it changes; it saves on the caller's own
+     row, never the household owner's. */
+  let timezone; // undefined = not mentioned in this update
+  if ('timezone' in body) {
+    if (body.timezone !== null && body.timezone !== undefined && !engine.isValidTimeZone(body.timezone)) {
+      return res.status(400).json({ error: 'validation', message: 'That timezone did not come through — try again.' });
+    }
+    timezone = body.timezone ?? null;
+  }
+  if (!sets.length && glasses === null && timezone === undefined) {
     return res.status(400).json({ error: 'validation', message: 'Nothing to update.' });
   }
   if (sets.length) {
@@ -275,6 +308,9 @@ router.put('/settings', auth.requireAuth, household.resolveHousehold, household.
   }
   if (glasses !== null) {
     getDb().prepare('UPDATE users SET glasses_style = ? WHERE id = ?').run(glasses, req.user.id);
+  }
+  if (timezone !== undefined) {
+    getDb().prepare('UPDATE users SET timezone = ? WHERE id = ?').run(timezone, req.user.id);
   }
   res.json({
     user: auth.publicUser(auth.getUserById(req.user.id)),
@@ -318,6 +354,10 @@ function validateBill(body) {
     interval_unit: null,
   };
   if (!b.name) return { error: 'Give it a name.' };
+  // Round 50 (audit S-L7): text fields get plain length caps — the
+  // only bound before was the global request-size limit.
+  if (b.name.length > 120) return { error: 'That name is very long — shorten it a little.' };
+  if (b.category && b.category.length > 60) return { error: 'That category name is very long — shorten it a little.' };
   if (!isFiniteNumber(b.amount) || b.amount <= 0) return { error: 'Type an amount bigger than 0.' };
   if (!engine.FREQUENCIES.includes(b.frequency)) return { error: 'That isn\'t one of the choices for how often.' };
   if (b.frequency === 'custom') {
@@ -333,6 +373,12 @@ function validateBill(body) {
   }
   if (!isISODate(b.anchor_date)) return { error: 'Pick the first date.' };
   if (b.end_date && !isISODate(b.end_date)) return { error: 'Pick the last date — or leave it blank.' };
+  /* Round 50 (audit B-L5): a last date before the first date used
+     to be accepted silently, leaving a bill that exists, lists,
+     and never lands. Say so instead. */
+  if (b.end_date && b.end_date < b.anchor_date) {
+    return { error: 'The last date is before the first date — pick a last date on or after it, or leave it blank.' };
+  }
   return { bill: b };
 }
 
@@ -362,15 +408,34 @@ router.put('/bills/:id', auth.requireAuth, household.resolveHousehold, household
   const v = validateBill(req.body || {});
   if (v.error) return res.status(400).json({ error: 'validation', message: v.error });
   const b = v.bill;
-  const info = getDb()
+  const db = getDb();
+  /* Round 50 (audit B-L8): optimistic concurrency. A save may name
+     the version it read (`version` rides along with the card's
+     payload); if the bill has moved since — a buddy, or the same
+     person on a second device, saved first — the stale save is
+     refused with 409 instead of silently overwriting EVERY field
+     with its older copy. Saves that name no version (older
+     clients) keep working exactly as before. */
+  const current = db
+    .prepare('SELECT version FROM bills WHERE id = ? AND user_id = ?')
+    .get(req.params.id, req.household.ownerId);
+  if (!current) return res.status(404).json({ error: 'not_found' });
+  const named = (req.body || {}).version;
+  if (Number.isInteger(named) && named !== current.version) {
+    return res.status(409).json({
+      error: 'conflict',
+      message: 'This one was just changed by someone else — the newest version is on its way back to you.',
+    });
+  }
+  const info = db
     .prepare(
       `UPDATE bills SET name = ?, amount = ?, kind = ?, frequency = ?, interval_count = ?, interval_unit = ?, anchor_date = ?,
-       end_date = ?, category = ?, payday_timing = ?, pay_self = ?
+       end_date = ?, category = ?, payday_timing = ?, pay_self = ?, version = version + 1
        WHERE id = ? AND user_id = ?`
     )
     .run(b.name, b.amount, b.kind, b.frequency, b.interval_count, b.interval_unit, b.anchor_date, b.end_date, b.category, b.payday_timing, b.pay_self, req.params.id, req.household.ownerId);
   if (info.changes === 0) return res.status(404).json({ error: 'not_found' });
-  res.json({ bill: getDb().prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?').get(req.params.id, req.household.ownerId) });
+  res.json({ bill: db.prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?').get(req.params.id, req.household.ownerId) });
 });
 
 router.delete('/bills/:id', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
@@ -396,7 +461,7 @@ router.post('/bills/:id/archive', auth.requireAuth, household.resolveHousehold, 
     .get(req.params.id, req.household.ownerId);
   if (!bill) return res.status(404).json({ error: 'not_found' });
   if (!bill.archived_at) {
-    const today = engine.todayISO();
+    const today = todayFor(req.household.owner); // round 50 (B-H3): the owner's local day
     db.prepare('UPDATE bills SET archived_at = ? WHERE id = ? AND user_id = ?')
       .run(today, bill.id, req.household.ownerId);
     db.prepare('INSERT INTO bill_archive_spans (bill_id, user_id, archived_on) VALUES (?, ?, ?)')
@@ -414,7 +479,7 @@ router.post('/bills/:id/restore', auth.requireAuth, household.resolveHousehold, 
     .get(req.params.id, req.household.ownerId);
   if (!bill) return res.status(404).json({ error: 'not_found' });
   if (bill.archived_at) {
-    const today = engine.todayISO();
+    const today = todayFor(req.household.owner); // round 50 (B-H3): the owner's local day
     db.prepare('UPDATE bills SET archived_at = NULL WHERE id = ? AND user_id = ?')
       .run(bill.id, req.household.ownerId);
     db.prepare('UPDATE bill_archive_spans SET restored_on = ? WHERE bill_id = ? AND user_id = ? AND restored_on IS NULL')
@@ -487,7 +552,7 @@ router.put('/bills/:id/override', auth.requireAuth, household.resolveHousehold, 
     if (!isISODate(movedTo)) {
       return res.status(400).json({ error: 'validation', message: 'Pick the day to move it to.' });
     }
-    if (date < engine.todayISO()) {
+    if (date < todayFor(req.household.owner)) {
       return res.status(400).json({ error: 'validation', message: 'This one is in the past — a day that has gone by can\'t be punted.' });
     }
     if (movedTo <= date) {
@@ -498,6 +563,14 @@ router.put('/bills/:id/override', auth.requireAuth, household.resolveHousehold, 
     const next = nextOccurrenceAfter(bill, date);
     if (next && movedTo >= next) {
       return res.status(400).json({ error: 'validation', message: `That would land it on top of the next one. Pick a day before ${plainDay(next)}.` });
+    }
+    /* Round 50 (audit B-M2): when there IS no next occurrence (a
+       "once" bill, or the last day before the end date), the
+       series' own end is the bound — a punt may not stretch a
+       bill past its last day. (With a next occurrence the rule
+       above already keeps the punt inside the series.) */
+    if (!next && bill.end_date && movedTo > bill.end_date) {
+      return res.status(400).json({ error: 'validation', message: `That lands after this bill's last day, ${plainDay(bill.end_date)} — it has to land on or before then.` });
     }
     if (hasAmount && !isFiniteNumber(amount)) {
       return res.status(400).json({ error: 'validation', message: 'Give an amount, or skip this once.' });
@@ -598,6 +671,9 @@ function validateAdhoc(body) {
   };
   if (!isISODate(a.date)) return { error: 'Pick a date.' };
   if (!a.description) return { error: 'Say what it was — a word or two is fine.' };
+  // Round 50 (audit S-L7): length caps, as on bills.
+  if (a.description.length > 200) return { error: 'That description is very long — shorten it a little.' };
+  if (a.note && a.note.length > 500) return { error: 'That note is very long — shorten it a little.' };
   if (!isFiniteNumber(a.amount) || a.amount === 0) return { error: 'Type an amount — money in or money out, but not 0.' };
   return { adhoc: a };
 }
@@ -654,8 +730,9 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
   const requested = Number.parseInt(req.query.days, 10);
   const days = Number.isFinite(requested) ? Math.min(730, Math.max(1, requested)) : 180;
   const owner = req.household.owner;
-  const start = projectionStart(owner);
-  const today = engine.todayISO();
+  // Round 50 (B-H3): "today" is the household owner's local day.
+  const today = todayFor(owner);
+  const start = projectionStart(owner, today);
   /* Round 25: the road is WINDOWED. A request may name the slice it
      wants with ?from=YYYY-MM-DD&to=YYYY-MM-DD (the client keeps the
      previous 3 months through the next 1 month around the day in
@@ -671,12 +748,31 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
   const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
   const winFrom = ISO_RE.test(req.query.from || '') ? req.query.from : null;
   const winTo = ISO_RE.test(req.query.to || '') ? req.query.to : null;
-  const windowed = Boolean(winFrom && winTo && winFrom <= winTo);
+  /* Round 50 (audit B-H1): the requested window is CLAMPED to the
+     road's own cap before it is allowed to size the walk. It used
+     to be taken at face value, so one request naming a far-future
+     `to` (the year 9999 was the audit's probe) made the server
+     walk millions of days synchronously and froze it for everyone.
+     The shipped rows were always sliced to ±730 days of today;
+     now the walk is bounded by the same cap. A window clamped to
+     nothing (asked for entirely outside the road) simply behaves
+     as an ordinary unwindowed request. */
+  const WINDOW_DAYS = 730;
+  const winStart = engine.addDays(today, -WINDOW_DAYS);
+  const winEnd = engine.addDays(today, WINDOW_DAYS);
+  let effFrom = null;
+  let effTo = null;
+  if (winFrom && winTo && winFrom <= winTo) {
+    effFrom = winFrom < winStart ? winStart : winFrom;
+    effTo = winTo > winEnd ? winEnd : winTo;
+    if (effTo > engine.addDays(effFrom, WINDOW_DAYS)) effTo = engine.addDays(effFrom, WINDOW_DAYS);
+  }
+  const windowed = Boolean(effFrom && effTo && effFrom <= effTo);
   // The walk always reaches at least the classic horizon — the old
   // unwindowed walk's last day, today + `days` − 1 — and at least
   // the window's far edge when one is named beyond it.
   const horizonEnd = windowed
-    ? engine.addDays(today, Math.max(days - 1, engine.diffDays(today, winTo)))
+    ? engine.addDays(today, Math.max(days - 1, engine.diffDays(today, effTo)))
     : null;
   const walkDays = windowed
     ? engine.diffDays(start.startDate, horizonEnd) + 1
@@ -710,9 +806,6 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
   // of rows nobody can usefully scroll. Rows carry their cumulative
   // balance, so the first visible day already holds the true
   // balance as of that day; nothing is re-anchored at the edge.
-  const WINDOW_DAYS = 730;
-  const winStart = engine.addDays(today, -WINDOW_DAYS);
-  const winEnd = engine.addDays(today, WINDOW_DAYS);
   let rows = walkedRows.filter((r) => r.date >= winStart && r.date <= winEnd);
   // The engine's summary is anchored at the walk's start. When the
   // walk starts in the past (a manual start date — and every guest
@@ -752,12 +845,30 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
       if (best === null || r.balance <= best.amount) best = { amount: r.balance, date: r.date };
     }
     rows = walkedRows
-      .filter((r) => r.date >= winFrom && r.date <= winTo)
+      .filter((r) => r.date >= effFrom && r.date <= effTo)
       .map((r) => ({ ...r, lowAfter: lowAfterByDate.get(r.date) ?? null }));
     windowEcho = {
-      from: rows.length ? rows[0].date : winFrom,
-      to: rows.length ? rows[rows.length - 1].date : winTo,
+      from: rows.length ? rows[0].date : effFrom,
+      to: rows.length ? rows[rows.length - 1].date : effTo,
     };
+  }
+  /* Round 50 (audit B-L2): dueNext7Days is re-anchored to TODAY.
+     The engine's summary value covers the first 7 days of the
+     WALK — which starts at the account's start date, possibly
+     years back — while lowPoint just above is recomputed from
+     today for the same reason. Figure it from the walked rows so
+     the API means what its name says. (The client doesn't read
+     this field today; the API should still tell the truth.) */
+  let dueNext7Days = summary.dueNext7Days;
+  {
+    const ti = walkedRows.findIndex((r) => r.date === today);
+    if (ti >= 0) {
+      dueNext7Days = walkedRows.slice(ti, ti + 7).flatMap((r) =>
+        r.due
+          .filter((d) => d.kind === 'bill' || d.kind === 'income')
+          .map((d) => ({ date: r.date, ...d }))
+      );
+    }
   }
   res.json({
     source: start.source,
@@ -793,7 +904,7 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
       startDate: summary.startDate,
       endDate: summary.endDate,
       lowPoint,
-      dueNext7Days: summary.dueNext7Days,
+      dueNext7Days,
       balanceToday: summary.balanceOn(today) ?? summary.startingBalance,
     },
   });
@@ -837,7 +948,8 @@ router.get('/export.xlsx', auth.requireAuth, household.resolveHousehold, async (
       bills,
       adhoc,
       overrides,
-      start: projectionStart(req.household.owner),
+      start: projectionStart(req.household.owner, todayFor(req.household.owner)),
+      today: todayFor(req.household.owner),
     });
     res
       .type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -1026,6 +1138,18 @@ router.post('/push/subscribe', auth.requireAuth, (req, res) => {
     !keys || typeof keys.p256dh !== 'string' || !keys.p256dh ||
     typeof keys.auth !== 'string' || !keys.auth
   ) {
+    return res.status(400).json({ error: 'validation', message: 'That sign-up did not come through — try again.' });
+  }
+  /* Round 50 (audit S-L5): the endpoint must belong to a known
+     push service. The server POSTs to this URL when an alert
+     fires, so an arbitrary https:// address would make it a
+     (limited, fixed-shape) request proxy. Browsers only ever
+     hand out endpoints on their platform's push host. */
+  let host = null;
+  try { host = new URL(endpoint).hostname; } catch { host = null; }
+  const PUSH_HOSTS = ['fcm.googleapis.com', 'updates.push.services.mozilla.com', 'web.push.apple.com'];
+  const PUSH_HOST_SUFFIXES = ['.push.apple.com', '.notify.windows.com', '.push.services.mozilla.com'];
+  if (!host || !(PUSH_HOSTS.includes(host) || PUSH_HOST_SUFFIXES.some((s) => host.endsWith(s)))) {
     return res.status(400).json({ error: 'validation', message: 'That sign-up did not come through — try again.' });
   }
   require('../push').saveSubscription(req.user.id, { endpoint, keys });

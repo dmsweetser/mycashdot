@@ -89,7 +89,7 @@ test('config carries the push public key', async () => {
 
 test('subscriptions: guests refused; devices stack up; unsubscribe removes', async () => {
   const guest = await makeGuest();
-  const sub = { endpoint: 'https://push.example.com/device-g', keys: { p256dh: 'pk-g', auth: 'au-g' } };
+  const sub = { endpoint: 'https://fcm.googleapis.com/device-g', keys: { p256dh: 'pk-g', auth: 'au-g' } };
   const refused = await req('POST', '/api/push/subscribe', { cookie: guest.cookie, csrf: guest.csrf, body: sub });
   assert.equal(refused.status, 403);
   assert.equal(refused.json.error, 'sign_in_required');
@@ -97,12 +97,12 @@ test('subscriptions: guests refused; devices stack up; unsubscribe removes', asy
   const owner = await signIn('round23-subs@example.com');
   const one = await req('POST', '/api/push/subscribe', {
     cookie: owner.cookie, csrf: owner.csrf,
-    body: { endpoint: 'https://push.example.com/device-1', keys: { p256dh: 'pk-1', auth: 'au-1' } },
+    body: { endpoint: 'https://fcm.googleapis.com/device-1', keys: { p256dh: 'pk-1', auth: 'au-1' } },
   });
   assert.equal(one.status, 201);
   const two = await req('POST', '/api/push/subscribe', {
     cookie: owner.cookie, csrf: owner.csrf,
-    body: { endpoint: 'https://push.example.com/device-2', keys: { p256dh: 'pk-2', auth: 'au-2' } },
+    body: { endpoint: 'https://fcm.googleapis.com/device-2', keys: { p256dh: 'pk-2', auth: 'au-2' } },
   });
   assert.equal(two.status, 201);
   const me = getDb().prepare('SELECT id FROM users WHERE email = ?').get(owner.email);
@@ -114,7 +114,7 @@ test('subscriptions: guests refused; devices stack up; unsubscribe removes', asy
   assert.equal(bad.status, 400, 'a non-https endpoint is refused');
 
   const off = await req('POST', '/api/push/unsubscribe', {
-    cookie: owner.cookie, csrf: owner.csrf, body: { endpoint: 'https://push.example.com/device-1' },
+    cookie: owner.cookie, csrf: owner.csrf, body: { endpoint: 'https://fcm.googleapis.com/device-1' },
   });
   assert.equal(off.status, 200);
   assert.equal(push.subscriptionsFor(me.id).length, 1);

@@ -37,7 +37,7 @@
        with an accessible label, and is wired to closeDotPanel;
      - Escape close (pre-existing) and the badge's guidance
        route through openDotPanel are untouched;
-     - the shell is at v44 (bumped per the standing rule). */
+     - the shell is at v45 (bumped per the standing rule). */
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -158,7 +158,7 @@ test('round48: the X is wired to close, and the older close/open paths survive',
     'an open panel still refreshes to the day a drag lands on');
 });
 
-test('round48: the shell bumped to v44', async () => {
+test('round48: the shell bumped to v45', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v44';"), 'SHELL_VERSION bumped v42 -> v43 (round 48) -> v44 (round 49)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v45';"), 'SHELL_VERSION bumped v42 -> v43 (round 48) -> v44 (round 49) -> v45 (round 50)');
 });
