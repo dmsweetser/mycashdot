@@ -96,5 +96,5 @@ test('round36: the badge label says needs paying, not coming due', async () => {
 
 test('round36: the shell bumped to v31 (pin moved forward by round 37)', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v35';"), 'SHELL_VERSION bumped v30 -> v31 (round 36) -> v32 (round 37) -> v33 (round 38) -> v34 (round 39) -> v35 (round 40)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v36';"), 'SHELL_VERSION bumped v30 -> v31 (round 36) -> v32 (round 37) -> v33 (round 38) -> v34 (round 39) -> v35 (round 40) -> v36 (round 41)');
 });

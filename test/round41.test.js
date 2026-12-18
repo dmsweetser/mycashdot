@@ -1,0 +1,75 @@
+'use strict';
+
+/* Round 41 — the mobile size pass (Daniel, Dec 18, 2026: "make
+   the whole MyCashDot app a little smaller on mobile — it is
+   slightly too big and needs more room to breathe"). Mobile
+   only (<=700px): the furniture scales down ~8-10% — dot
+   84->76px, stage amounts a notch down, slimmer header, verse
+   a half-pixel smaller with its round-29 growth re-based,
+   panels/cards/drawer padding trimmed — while reading text,
+   44px targets and the round-39 mobile fixes stay put. These
+   pins read the round-41 block at the foot of style.css:
+     - every round-41 rule lives inside ONE @media
+       (max-width: 700px) block (nothing leaks to desktop);
+     - the dot is 76px and the badge scaled along (25px,
+       pulled in by the dot's shrink factor);
+     - the verse growth base is 12.5px with its line-height
+       re-locked (20.7px) — and the older 13px base is gone
+       from the <=700px rules;
+     - the round-39 A1 cap (100dvh - 124px) is untouched;
+     - the shell bumped to v36 (standing every-patch rule). */
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
+const sw = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
+
+/* The round-41 block: from its banner comment to the end of file. */
+const r41 = css.slice(css.indexOf('Round 41: the mobile size pass'));
+
+test('round41: the size pass is one mobile-only block', () => {
+  assert.ok(r41.length > 0, 'round-41 banner present');
+  assert.ok(r41.includes('@media (max-width: 700px)'), 'rules live inside the <=700px media query');
+  // No round-41 sizing rule may appear outside the media query:
+  // the block after the banner contains exactly one @media and
+  // the file ends inside it.
+  assert.equal((r41.match(/@media/g) || []).length, 1, 'exactly one media query in the round-41 block');
+});
+
+test('round41: the dot is 76px on mobile and the badge scaled along', () => {
+  assert.ok(r41.includes('.big-dot { width: 76px; height: 76px; margin-left: -38px; margin-top: -38px; }'), 'dot 84 -> 76px');
+  assert.ok(r41.includes('width: 25px; height: 25px; font-size: 16px;'), 'badge 27 -> 25px');
+  assert.ok(r41.includes('margin-left: 23px; margin-top: -60px;'), 'badge pulled in by the shrink factor');
+});
+
+test('round41: figures, header and verse all a notch smaller', () => {
+  assert.ok(r41.includes('.dot-fig-amount { font-size: 1.42rem; }'), 'current-cash amount 1.55 -> 1.42rem');
+  assert.ok(r41.includes('.dot-fig-bottom .dot-fig-amount { font-size: 1.15rem; }'), 'next-low amount 1.25 -> 1.15rem');
+  assert.ok(r41.includes('.appbar-inner { padding: 6px 10px; }'), 'header row slimmer');
+  assert.ok(r41.includes('.logo { font-size: 1.15rem; }'), 'wordmark a notch down');
+  assert.ok(r41.includes('font-size: calc(12.5px * var(--verse-scale, 1)); line-height: 20.7px;'), 'verse re-based at 12.5px, line-height re-locked');
+});
+
+test('round41: panels, cards and drawer padding trimmed; targets intact', () => {
+  assert.ok(r41.includes('.panel { padding: 15px 16px; margin-bottom: 14px; }'), 'panels trimmed');
+  assert.ok(r41.includes('.dot-panel-card { padding: 10px 14px; }'), 'dot panel card trimmed');
+  assert.ok(r41.includes('.edit-card { padding: 7px 10px 6px; }'), 'bill cards trimmed');
+  assert.ok(r41.includes('#drawer { width: 248px; padding: 15px 12px; }'), 'drawer slimmer');
+  // The drawer rows keep the 10px of vertical padding that makes
+  // them 44px targets — only the sideways px went.
+  assert.ok(r41.includes('.drawer-item, .drawer-guest { padding: 10px 11px; }'), 'drawer rows keep their target height');
+  assert.ok(r41.includes('#menuBtn') === false, 'the 44px menu button rule is not touched');
+});
+
+test('round41: the round-39 mobile fixes survive', () => {
+  assert.ok(css.includes('max-height: calc(100dvh - 124px);'), 'A1 bills cap untouched');
+  assert.ok(css.includes('body:not(.home-view) header.appbar'), 'frosted header untouched');
+  assert.ok(css.includes('.dot-stage.has-pay-prompt .dot-date { opacity: 0; }'), 'A3 prompt/date treatment untouched');
+});
+
+test('round41: the shell bumped to v36', () => {
+  assert.ok(sw.includes("const SHELL_VERSION = 'v36';"), 'SHELL_VERSION bumped v35 -> v36 (round 41)');
+});

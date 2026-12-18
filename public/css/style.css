@@ -1104,3 +1104,91 @@ body:not(.home-view) header.appbar {
 /* The date line fades, it doesn't snap (matches the .25s the
    stage's other texts use). */
 .dot-date { transition: opacity 0.25s ease; }
+
+/* ---------- Round 41: the mobile size pass ----------
+   Daniel, Dec 18: "make the whole app a little smaller on
+   mobile — it is slightly too big and needs more room to
+   breathe." A modest scale-down of the FURNITURE at phone
+   widths only (desktop untouched): the big pieces come down
+   ~8-10%, the whitespace between them stays or grows, so
+   every screen feels airier rather than denser. This is plain
+   layout at the smaller sizes — no transform/scale tricks, so
+   touch and layout stay native. The guardrails Daniel's
+   earlier rounds set still hold: controls keep their 44px
+   targets (only non-interactive padding shrank), and reading
+   text moves at most a half-pixel — the shrink lives in the
+   dot, the figures, the wordmark, and the padding. Every
+   text-size change is in this block and listed here: logo
+   1.25->1.15rem, drawer logo 1.2->1.1rem (both display
+   wordmarks), stage amounts 1.55->1.42rem and 1.25->1.15rem
+   (display figures), the date line 1.05->1rem, the verse
+   13->12.5px (its round-29 growth now scales from 12.5px,
+   line-height re-locked in proportion), the "!" glyph
+   17->16px. Body text, labels, fields and inputs: unchanged. */
+@media (max-width: 700px) {
+  /* Header: a slimmer row — two px off the top and bottom
+     padding and a notch off the wordmark. The menu button
+     keeps its 44px, so the bar goes 61px -> ~57px and the
+     home frame (which measures the bar live) gains the room. */
+  .appbar-inner { padding: 6px 10px; }
+  .logo { font-size: 1.15rem; }
+
+  /* The dot: 84px -> 76px. The face and glasses are SVG
+     inside the ball, so they scale with it; the roll math
+     reads the live element size (dotRadius), so it stays
+     exact. The "!" badge scales along: same size ratio
+     (27px -> 25px) and its centre pulled in by the dot's
+     own shrink factor, so it sits on the shoulder exactly
+     as before, proportionally. */
+  .big-dot { width: 76px; height: 76px; margin-left: -38px; margin-top: -38px; }
+  .dot-wow-badge {
+    width: 25px; height: 25px; font-size: 16px;
+    margin-left: 23px; margin-top: -60px;
+  }
+
+  /* The stage figures: a notch smaller, and their stacks sit
+     at +-55px — with the dot's radius down to 38px that's a
+     slightly LOOSER clearance than the 84px dot had, which
+     is the point: smaller furniture, same air. The note and
+     the pay prompt anchor a breath higher to match. */
+  .dot-fig-top { top: calc(var(--dot-y, 50%) - 55px); }
+  .dot-fig-bottom { top: calc(var(--dot-y, 50%) + 55px); }
+  .dot-fig-amount { font-size: 1.42rem; }
+  .dot-fig-bottom .dot-fig-amount { font-size: 1.15rem; }
+  .dot-date { font-size: 1rem; }
+  .dot-note { top: calc(var(--dot-y, 50%) + 112px); }
+  .pay-prompt { top: calc(var(--dot-y, 50%) + 116px); padding: 9px 14px 10px; }
+  .dot-hint { padding: 7px 12px; }
+
+  /* Verse bar: tighter padding, and the passage sets a
+     half-pixel smaller (13px -> 12.5px). The round-29
+     distance growth rides --verse-scale from this new base,
+     and the line-height re-locks at the same ratio the 13px
+     base used, so the growth still never moves the frame. */
+  .verse-bar { padding: 11px 18px 13px; }
+  .verse-bar blockquote { font-size: calc(12.5px * var(--verse-scale, 1)); line-height: 20.7px; }
+
+  /* Panels and cards: a few px off the padding all round —
+     lists get the room back as air between cards, not as
+     bigger cards. (The bills/one-time panels keep their
+     round-39 padding — its ID rule outranks this one; the
+     card trim below still applies inside them, which only
+     helps the round-39 scroller heights.) */
+  .panel { padding: 15px 16px; margin-bottom: 14px; }
+  .dot-panel-card { padding: 10px 14px; }
+  .edit-card { padding: 7px 10px 6px; }
+  .card-list { gap: 7px; }
+  .modal-card { padding: 17px; }
+  .view-back { margin-bottom: 10px; }
+  .toast { padding: 9px 16px; }
+
+  /* Settings: the groups breathe a little closer together. */
+  .settings-group + .settings-group { margin-top: 24px; }
+
+  /* Drawer: a slimmer sheet and wordmark. The rows keep
+     their 10px of vertical padding — that's what makes
+     them 44px targets — and only give up a px sideways. */
+  #drawer { width: 248px; padding: 15px 12px; }
+  .drawer-logo { font-size: 1.1rem; margin: 2px 6px 13px; }
+  .drawer-item, .drawer-guest { padding: 10px 11px; }
+}
