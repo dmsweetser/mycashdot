@@ -567,6 +567,9 @@ function applyDotPos(saved) {
    Now only the newest load may apply; a window fetch that was in
    flight across a reload is dropped the same way. */
 let projEpoch = 0;
+/* When the road last landed (round 58): the resume refresher
+   below measures the projection's age against this stamp. */
+let lastProjLoadAt = 0;
 
 async function loadProjection() {
   const epoch = ++projEpoch;
@@ -576,6 +579,7 @@ async function loadProjection() {
     if (epoch !== projEpoch) return; // a newer load owns the road now
     takeProjectionMeta(data);
     projRows = data.rows;
+    lastProjLoadAt = Date.now();
     projFrom = data.window ? data.window.from : (projRows.length ? projRows[0].date : from);
     projTo = data.window ? data.window.to : (projRows.length ? projRows[projRows.length - 1].date : to);
     winPending = null;
@@ -609,6 +613,31 @@ async function loadProjection() {
     showToast(`Couldn't load your money: ${err.message}`, 'warn');
   }
 }
+
+/* Round 58 (Daniel: "I saw old bills in today as Needs paying
+   that were already paid"): the marks were never wrong. Every
+   paid mark on his account sits under the exact landing date
+   the engine reads, and a fresh load shows the panel right.
+   What was stale was the PAGE: the app loaded its projection
+   at boot and after its own edits, but never when it was
+   simply brought back to the front — so an app left open on
+   the phone kept telling the road as it was before a mark
+   made anywhere else (another device, a buddy's phone) had
+   landed, and Needs paying went on listing paid bills as
+   waiting. Now, when the app becomes visible again and its
+   road is more than a minute old, it quietly loads the
+   projection afresh — the same reload every edit already
+   makes — so the panel speaks from the marks as they are. */
+const PROJ_RESUME_MIN_AGE_MS = 60 * 1000;
+
+function refreshProjectionOnResume() {
+  if (document.hidden) return;
+  if ($('appView').classList.contains('hidden')) return; // signed out, or still booting
+  if (Date.now() - lastProjLoadAt < PROJ_RESUME_MIN_AGE_MS) return; // just loaded — nothing to heal
+  loadProjection().catch(() => {});
+}
+document.addEventListener('visibilitychange', refreshProjectionOnResume);
+window.addEventListener('focus', refreshProjectionOnResume);
 
 /** Grow the window one month on the side the dot is heading for.
     The fetch runs whenever it's asked for; the MERGE waits for
@@ -1751,19 +1780,16 @@ let needsOccKeys = new Set();
     starts strictly after the standing day wherever the dot is —
     today, past or future — and the title says so: "Coming up
     after Sun, Dec 27" on any day but today. "Needs paying"
-    (built above this card) is NOT moved: it answers through
-    real today, which is where the "!" badge points — and,
-    since round 58, through the standing day itself when the
-    dot stands in the future, so its "All paid" never speaks
-    for a day it hasn't checked. Round 45
+    (built above this card) is NOT moved: it always answers for
+    real today, which is where the "!" badge points. Round 45
     (Daniel: "coming up and needs paying include the same stuff
     sometimes") draws the boundary between them: an occurrence
     already listed in Needs paying — a pay-it-myself bill due
     today or overdue, paid ones included — is never repeated
     here; the 6 slots backfill with the next items beyond that
-    set. The exclusion holds from a future standing day too:
-    Needs paying's reach extends to the standing day, and
-    Coming up starts strictly after it, so the sets never meet.
+    set. Needs paying stays anchored to real today wherever the
+    dot stands, so the exclusion holds from a future standing
+    day too.
     Round 55 (Daniel: "Do the same for coming up."): the
     Coming up heading is a collapse toggle exactly like On
     this day's — a real button on the round-49 pattern,
@@ -1909,12 +1935,7 @@ function toggleOnThisDay() {
     persists across rebuilds that keep the state, until the
     state flips away or the panel closes. "Needs paying" is
     NOT collapsible: its heading button sits disabled, a plain
-    heading as before.
-    Round 58 (Daniel: "All paid carries into future dates when
-    it shouldn't"): the list's reach is the later of real today
-    and the standing day — see the note at the scan itself.
-    On a future day the section speaks for that day too, and
-    its all-paid claim covers everything through it. */
+    heading as before. */
 let dpNeedsExpanded = false;
 let dpNeedsWasAllPaid = false;
 let dpNeedsDayKey = null;
@@ -1924,23 +1945,7 @@ function buildNeedsPaying() {
   const list = $('dpNeedsList');
   list.innerHTML = '';
   needsOccKeys = new Set();
-  // Round 58 (Daniel: "All paid carries into future dates when
-  // it shouldn't"): the scan runs through the LATER of real
-  // today and the day the dot is standing on. It used to stop
-  // at today wherever the dot stood, so on a future day the
-  // section still answered for today alone: "All paid ✓" stood
-  // over unpaid dues landing between tomorrow and the standing
-  // day — and once the dot stood past them, those dues were in
-  // NO section at all, hidden behind the claim. Standing on
-  // today or a past day nothing changes (the later day IS
-  // today — the round-49 behaviour Daniel approved); standing
-  // in the future, dues through the standing day join this
-  // list (Needs paying wins them from On this day, as it
-  // always has) and "All paid" is claimed only when everything
-  // through the standing day really is paid. The badge, the
-  // pay prompt and the wow face keep their own rules — this
-  // scan is the panel's alone.
-  const t = Math.max(todayIdx(), dotIdx);
+  const t = todayIdx();
   let n = 0;
   let anyUnpaid = false;
   for (let i = 0; i <= t && i < projRows.length; i++) {

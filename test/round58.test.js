@@ -1,34 +1,40 @@
 'use strict';
 
 /* Round 58 (Daniel, Dec 21, 2026): two fixes.
-   (1) "All paid carries into future dates when it shouldn't."
-   buildNeedsPaying used to scan only through real today,
-   wherever the dot stood — so on a future standing day the
-   panel still claimed "All paid ✓" while pay-it-myself dues
-   landing between tomorrow and the standing day were unpaid,
-   and once the dot stood past them they were in no section
-   at all. The scan now runs through the LATER of real today
-   and the standing day: today/past behaviour is untouched,
-   and on a future day "All paid" is claimed only when
-   everything through that day really is paid. The badge,
-   the pay prompt and the wow face keep their own rules —
-   pinned unchanged below. (Paid marks were audited too:
-   they are keyed bill + landing date on every read and
-   write path — no leak by bill alone; the bug was the
-   panel's as-of window, not the marks.)
+   (1) "I saw old bills in today as Needs paying that were
+   already paid." Diagnosis (verified against a read-only
+   copy of his production data, replayed through the
+   engine): every paid mark on the account is stored under
+   the exact landing date the engine reads, and a fresh load
+   shows the panel right — "All paid ✓ (7)", nothing unpaid.
+   The keying is sound on every path (write: the client
+   sends the row's landing date; read: the engine checks
+   bill + landing date; flavours mode 0/1/2, punted and
+   overridden all round-trip in the flavour repro). What
+   was stale was the PAGE: the app loaded its projection at
+   boot and after its own edits, but never when it was
+   brought back to the front, so an app left open on the
+   phone kept showing the road from before a mark made
+   anywhere else (another device, a buddy's phone) landed.
+   The fix is a resume refresher: when the app becomes
+   visible again and its projection is over a minute old, it
+   reloads the projection — the same reload every edit
+   already makes. Needs paying itself keeps its round-49
+   today anchor (an earlier standing-day extension, built on
+   a misreading of the report, was reverted before it ever
+   reached production).
    (2) "The splash screen has a subtle background that
-   should be removed." The dot stage wore a subtle gradient
-   (linear-gradient(#fbfdff, #eef4fb)) behind the swirl-in —
-   a faint backdrop that didn't match the flat app
-   background around it. The stage now takes var(--bg), so
-   the splash drop paints directly over the plain app
-   background (pixel-verified in the E2E captures:
-   backdrop (246,248,251) == body background, phone and
-   desktop).
+   should be removed." The dot stage wore a subtle
+   blue-white gradient behind the swirl-in — a faint
+   backdrop that didn't match the flat app background
+   around it. The stage now takes var(--bg), so the splash
+   drop paints directly over the plain app background
+   (pixel-verified in the E2E captures: backdrop
+   (246,248,251) == body background, phone and desktop).
    Behavioural fixtures live in
-   ~/workspace/mycash-e2e/round58-e2e.js (future-day panel
-   states) and round58-capture.js (splash before/after).
-   The shell is at v52 (bumped per the standing rule). */
+   ~/workspace/mycash-e2e/round58-e2e.js (the two-device
+   staleness scenario) and round58-capture.js (splash
+   before/after). The shell is at v52 (standing rule). */
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -61,19 +67,34 @@ function fnBody(js, name) {
   return js.slice(start, js.indexOf('\n}\n', start));
 }
 
-/* ---------------- Fix 1: the panel's as-of window ---------------- */
+/* ---------------- Fix 1: the resume refresher ---------------- */
 
-test('round58: Needs paying scans through the later of today and the standing day', async () => {
+test('round58: bringing the app back to the front reloads an aged projection', async () => {
+  const js = await served('/js/app.js');
+  assert.ok(js.includes("document.addEventListener('visibilitychange', refreshProjectionOnResume);"),
+    'visibility return is wired to the refresher');
+  assert.ok(js.includes("window.addEventListener('focus', refreshProjectionOnResume);"),
+    'window focus is wired to the same refresher');
+  const body = fnBody(js, 'refreshProjectionOnResume');
+  assert.ok(body.includes('if (document.hidden) return;'), 'it never fires while the page is hidden');
+  assert.ok(body.includes("$('appView').classList.contains('hidden')"), 'it stays out of the signed-out / booting states');
+  assert.ok(body.includes('PROJ_RESUME_MIN_AGE_MS'), 'it only reloads a projection old enough to be stale');
+  assert.ok(body.includes('loadProjection().catch(() => {})'), 'the reload is the ordinary one, and quiet on failure');
+  assert.ok(js.includes('const PROJ_RESUME_MIN_AGE_MS = 60 * 1000;'), 'the staleness threshold is a minute');
+});
+
+test('round58: every landed projection stamps its load time', async () => {
+  const js = await served('/js/app.js');
+  const body = fnBody(js, 'loadProjection');
+  assert.ok(body.includes('lastProjLoadAt = Date.now();'), 'the stamp the refresher reads is written on the success path');
+});
+
+test('round58: Needs paying keeps its today anchor — no standing-day extension', async () => {
   const js = await served('/js/app.js');
   const body = fnBody(js, 'buildNeedsPaying');
-  assert.ok(body.includes('const t = Math.max(todayIdx(), dotIdx);'),
-    'the scan ends at the standing day when the dot stands in the future');
-  assert.ok(!body.includes('const t = todayIdx();'),
-    'the today-only anchor that carried "All paid" into the future is gone');
-  assert.ok(body.includes('for (let i = 0; i <= t && i < projRows.length; i++)'),
-    'the walk still starts at the road\'s first day — overdue dues of any age stay listed');
-  assert.ok(body.includes('All paid carries into future dates'),
-    'the round-58 reasoning rides with the code');
+  assert.ok(body.includes('const t = todayIdx();'), 'the section answers through real today, as round 49 settled');
+  assert.ok(!body.includes('Math.max(todayIdx(), dotIdx)'),
+    'the superseded standing-day extension (a misreading of the report) is not in the build');
 });
 
 test('round58: the badge, pay prompt and wow face keep their own rules', async () => {
@@ -82,10 +103,8 @@ test('round58: the badge, pay prompt and wow face keep their own rules', async (
   assert.ok(badge.includes('const t = todayIdx();'), 'the badge still answers for real today only');
   const cands = fnBody(js, 'payCandidates');
   assert.ok(cands.includes('const t = todayIdx();'), 'the pay prompt still scans through real today only');
-  assert.ok(!cands.includes('Math.max'), 'the pay prompt did not grow the panel\'s future reach');
   const wow = fnBody(js, 'wowDueFrom');
   assert.ok(wow.includes('projRows[idx].due'), 'the wow face still reads only the standing day itself');
-  assert.ok(!wow.includes('Math.max'), 'the wow face did not grow a window either');
 });
 
 /* ---------------- Fix 2: the splash backdrop ---------------- */
@@ -99,8 +118,7 @@ test('round58: the dot stage wears the plain app background — no gradient', as
     'the stage takes the plain app background, so the splash drop paints over the same flat colour');
   assert.ok(!css.includes('linear-gradient(#fbfdff, #eef4fb)'),
     'the subtle gradient backdrop is gone from the stylesheet entirely');
-  assert.ok(stage.includes('splash screen has a subtle background') || stage.includes('Round 58'),
-    'the round-58 reasoning rides with the CSS');
+  assert.ok(stage.includes('Round 58'), 'the round-58 reasoning rides with the CSS');
 });
 
 /* ---------------- the shell ---------------- */
