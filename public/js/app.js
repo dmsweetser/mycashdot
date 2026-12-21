@@ -1946,22 +1946,45 @@ function buildNeedsPaying() {
   list.innerHTML = '';
   needsOccKeys = new Set();
   const t = todayIdx();
+  const todayStr = t >= 0 && t < projRows.length ? projRows[t].date : todayISO();
   let n = 0;
   let anyUnpaid = false;
+  const dueRows = [];
   for (let i = 0; i <= t && i < projRows.length; i++) {
     for (const item of projRows[i].due || []) {
       if (!item.paySelf || item.skipped || !item.billId) continue;
       // Paid ones stay listed too, wearing their "paid ✓" — that's
       // where the undo lives for a just-paid overdue bill.
       if (!item.paid) anyUnpaid = true;
-      list.appendChild(buildN7Row(projRows[i], item));
+      dueRows.push([projRows[i], item]);
       // Round 45: Coming up must not repeat this occurrence.
       needsOccKeys.add(`${item.billId}|${projRows[i].date}`);
       n++;
     }
   }
-  block.classList.toggle('hidden', n === 0);
   const allPaid = n > 0 && !anyUnpaid;
+  /* Round 59 (Daniel: "I don't want old things in the All Paid
+     list either" — and "if there are no bills due, don't show
+     the section please"): the All paid list speaks about TODAY
+     only. In the all-paid state a row stands only when its bill
+     was due today or was marked paid today (the row's `paidOn`,
+     stamped by the server from the mark's own day); a bill paid
+     on an earlier day leaves the list once its day has passed,
+     and the heading count counts exactly the rows standing.
+     (The undo for an older paid bill still lives on its own
+     day's row, over in On this day.) And when neither state has
+     anything to say — nothing waiting, nothing paid today —
+     the section is not rendered at all: no heading, no empty
+     line. The Needs paying state is untouched: every waiting
+     row, with the paid rows mixed among them, exactly as
+     rounds 22–49 built it. */
+  let shown = 0;
+  for (const [row, item] of dueRows) {
+    if (allPaid && row.date !== todayStr && item.paidOn !== todayStr) continue;
+    list.appendChild(buildN7Row(row, item));
+    shown++;
+  }
+  block.classList.toggle('hidden', shown === 0);
   block.classList.toggle('all-paid', allPaid);
   // Round 49: entering the all-paid state (from a mixed or
   // waiting build) starts it collapsed; staying in it across a
@@ -1972,7 +1995,7 @@ function buildNeedsPaying() {
   block.classList.toggle('collapsed', allPaid && !dpNeedsExpanded);
   const needsTitle = $('dpNeedsTitle');
   if (needsTitle) {
-    needsTitle.textContent = allPaid ? `All paid ✓ (${n})` : 'Needs paying';
+    needsTitle.textContent = allPaid ? `All paid ✓ (${shown})` : 'Needs paying';
     needsTitle.disabled = !allPaid;
     if (allPaid) needsTitle.setAttribute('aria-expanded', String(dpNeedsExpanded));
     else needsTitle.removeAttribute('aria-expanded');

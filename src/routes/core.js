@@ -787,8 +787,21 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
   const overrides = new Map(
     overrideRows.map((o) => [`${o.bill_id}|${o.date}`, { amount: o.amount, skipped: o.skipped === 1, movedTo: o.moved_to ?? null }])
   );
-  const paidRows = getDb().prepare('SELECT bill_id, occurrence_date FROM paid_marks WHERE user_id = ?').all(req.household.ownerId);
+  const paidRows = getDb().prepare('SELECT bill_id, occurrence_date, created_at FROM paid_marks WHERE user_id = ?').all(req.household.ownerId);
   const paidMarks = new Set(paidRows.map((r) => `${r.bill_id}|${r.occurrence_date}`));
+  /* Round 59: the day each mark was made, in the owner's own
+     timezone — the panel's All paid list is about today, so a
+     paid occurrence carries the local day it was paid on
+     (`paidOn`). created_at is SQLite's UTC stamp; a stamp that
+     can't be read simply leaves the mark without a day, and
+     the occurrence then follows the due-today rule alone. */
+  const paidMarkDays = new Map();
+  for (const r of paidRows) {
+    if (!r.created_at) continue;
+    const when = new Date(`${r.created_at.replace(' ', 'T')}Z`);
+    if (Number.isNaN(when.getTime())) continue;
+    paidMarkDays.set(`${r.bill_id}|${r.occurrence_date}`, engine.dateISOInZone(owner.timezone, when));
+  }
   const { rows: walkedRows, summary } = engine.projectDaily({
     startingBalance: start.startingBalance,
     startDate: start.startDate,
@@ -797,6 +810,7 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
     adhoc,
     overrides,
     paidMarks,
+    paidMarkDays,
   });
   // The road is capped for performance: the walk above always runs
   // from the account's true start date, however old, so every

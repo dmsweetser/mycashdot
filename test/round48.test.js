@@ -86,8 +86,8 @@ test('round48: buildNeedsPaying flips the heading off the paid state of its rows
   assert.ok(needs.includes('const allPaid = n > 0 && !anyUnpaid;'), 'all-paid means non-empty and nothing waiting');
   assert.ok(needs.includes("block.classList.toggle('all-paid', allPaid);"), 'the tuck class rides the same fact');
   assert.ok(needs.includes("$('dpNeedsTitle')"), 'the flip writes to the heading element');
-  assert.ok(needs.includes("allPaid ? `All paid ✓ (${n})` : 'Needs paying'"),
-    'the heading text flips with the state (round 49 added the paid count)');
+  assert.ok(needs.includes("allPaid ? `All paid ✓ (${shown})` : 'Needs paying'"),
+    'the heading text flips with the state (round 49 added the paid count; round 59 changed what the count counts — the rows standing in the today-only list, not the whole as-of-today set)');
 });
 
 test('round48: the Needs paying heading carries the id the flip writes to', async () => {
@@ -176,5 +176,5 @@ test('round48: the X is wired to close, and the older close/open paths survive',
 
 test('round48: the shell bumped to v47', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v52';"), 'SHELL_VERSION bumped v42 -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57) -> v52 (round 58)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v53';"), 'SHELL_VERSION bumped v42 -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57) -> v52 (round 58) -> v53 (round 59)');
 });

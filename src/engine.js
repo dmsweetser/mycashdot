@@ -346,6 +346,13 @@ const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
  *   shift), since that is the day the person sees and pays. A marked
  *   occurrence still counts in the money (it was paid, after all);
  *   the flag only quiets the pay-it-myself alerts for it.
+ * @param {Map}    [args.paidMarkDays] when each mark was made, keyed
+ *   the same way -> the account-local ISO date the mark was placed.
+ *   A paid occurrence whose key is present is stamped `paidOn` with
+ *   that date (round 59: the panel's All paid list speaks about
+ *   today — a bill paid today belongs in it even when its due day
+ *   has passed; one paid on an earlier day does not). Marks without
+ *   a readable stamp simply carry no `paidOn`.
  * @returns {{rows: Array, summary: object}}
  *   rows[i] = {date, incomeIn, billsOut, adhocNet, balance, due:[...]}
  *   where balance is the END-of-day balance and due lists that day's items
@@ -357,7 +364,7 @@ const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
  *   the window it is the lowest balance in the whole window.
  *   dueNext7Days covers [startDate, startDate + 6 days].
  */
-function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = [], overrides = null, paidMarks = null }) {
+function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = [], overrides = null, paidMarks = null, paidMarkDays = null }) {
   if (!Number.isFinite(startingBalance)) throw new Error('startingBalance must be a number');
   if (!Number.isInteger(days) || days < 1) throw new Error('days must be a positive integer');
   const endDate = addDays(startDate, days - 1);
@@ -420,12 +427,15 @@ function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = []
         }
       }
       if (date < startDate || date > endDate) continue;
+      const paidKey = `${bill.id}|${date}`;
+      const isPaid = Boolean(paidMarks && paidMarks.has(paidKey));
       const base = {
         name: bill.name, kind: bill.kind, billId: bill.id,
         paySelf: Boolean(bill.pay_self),
         ...(shifted ? { paydayShifted: true, seriesDate: rawDate } : {}),
         ...(punted ? { punted: true, puntedFrom: rawDate, seriesDate: rawDate } : {}),
-        ...(paidMarks && paidMarks.has(`${bill.id}|${date}`) ? { paid: true } : {}),
+        ...(isPaid ? { paid: true } : {}),
+        ...(isPaid && paidMarkDays && paidMarkDays.has(paidKey) ? { paidOn: paidMarkDays.get(paidKey) } : {}),
       };
       if (ov && ov.skipped) {
         addDue(date, {
@@ -540,10 +550,22 @@ function isValidTimeZone(tz) {
  * falls back to UTC, exactly as before.
  */
 function todayISOInZone(timeZone, now = new Date()) {
-  if (!isValidTimeZone(timeZone)) return todayISO(now);
+  return dateISOInZone(timeZone, now);
+}
+
+/**
+ * The calendar date of an arbitrary instant in a named zone
+ * (round 59). todayISOInZone is this for "now"; the paid-mark
+ * stamps need it for a mark's created_at — a mark placed at
+ * 11 PM New York time belongs to that New York day, whatever
+ * the UTC clock said. An unusable zone falls back to the UTC
+ * date, exactly as todayISOInZone always has.
+ */
+function dateISOInZone(timeZone, instant) {
+  if (!isValidTimeZone(timeZone)) return todayISO(instant);
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(now);
+  }).formatToParts(instant);
   const get = (t) => parts.find((p) => p.type === t).value;
   return `${get('year')}-${get('month')}-${get('day')}`;
 }
@@ -560,6 +582,7 @@ module.exports = {
   addMonthsClamped,
   todayISO,
   todayISOInZone,
+  dateISOInZone,
   isValidTimeZone,
   FREQUENCIES,
   INTERVAL_UNITS,

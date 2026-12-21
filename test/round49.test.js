@@ -90,8 +90,8 @@ test('round49: buildNeedsPaying renders the all-paid state collapsed unless manu
   assert.ok(needs.includes('dpNeedsWasAllPaid = allPaid;'), 'the previous state is remembered so staying all-paid keeps a manual unfolding');
   assert.ok(needs.includes("block.classList.toggle('collapsed', allPaid && !dpNeedsExpanded);"),
     'the collapsed class rides the state');
-  assert.ok(needs.includes("allPaid ? `All paid ✓ (${n})` : 'Needs paying'"),
-    'the collapsed heading carries the paid count');
+  assert.ok(needs.includes("allPaid ? `All paid ✓ (${shown})` : 'Needs paying'"),
+    'the collapsed heading carries the paid count (round 59: the count of the rows standing in the today-only All paid list)');
   assert.ok(needs.includes('needsTitle.disabled = !allPaid;'),
     'the toggle is armed only in the all-paid state — "Needs paying" is not collapsible');
   assert.ok(needs.includes("needsTitle.setAttribute('aria-expanded', String(dpNeedsExpanded))"),
@@ -142,5 +142,5 @@ test('round49: the CSS — stripped button chrome, 44px toggle row, turning chev
 
 test('round49: the shell bumped to v47', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v52';"), 'SHELL_VERSION bumped v43 -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57) -> v52 (round 58)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v53';"), 'SHELL_VERSION bumped v43 -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57) -> v52 (round 58) -> v53 (round 59)');
 });

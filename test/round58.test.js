@@ -125,5 +125,5 @@ test('round58: the dot stage wears the plain app background — no gradient', as
 
 test('round58: the shell bumped to v52', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v52';"), 'SHELL_VERSION bumped v51 -> v52 (round 58)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v53';"), 'SHELL_VERSION bumped v51 -> v52 (round 58) -> v53 (round 59)');
 });

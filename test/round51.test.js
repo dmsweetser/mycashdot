@@ -91,5 +91,5 @@ test('round51: terms promise nothing the free edition lacks', async () => {
 
 test('round51: the shell bumped to v47', () => {
   const sw = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v52';"), 'SHELL_VERSION bumped v45 -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57) -> v52 (round 58)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v53';"), 'SHELL_VERSION bumped v45 -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57) -> v52 (round 58) -> v53 (round 59)');
 });

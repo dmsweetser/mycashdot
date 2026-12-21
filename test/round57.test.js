@@ -280,5 +280,5 @@ test('round57: the dot itself still only opens — and the X and Escape are unto
 
 test('round57: the shell bumped to v51', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v52';"), 'SHELL_VERSION bumped v50 -> v51 (round 57) -> v52 (round 58)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v53';"), 'SHELL_VERSION bumped v50 -> v51 (round 57) -> v52 (round 58) -> v53 (round 59)');
 });
