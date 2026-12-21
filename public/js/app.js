@@ -2339,7 +2339,11 @@ window.addEventListener('blur', stopArrowHold);
    world pans under the open panel, and the panel refreshes to
    the day the drag lands on (refreshDotPanel runs on settle
    whenever the panel is open). Escape closes it too, as it
-   always has. ------- */
+   always has.
+   Round 57 (Daniel): a tap on the stage away from the panel
+   closes it too — the tap-away, wired in initDotDrag below.
+   The X and Escape are untouched, and a drag still never
+   closes it. ------- */
 let dotPanelOpen = false;
 
 function refreshDotPanel() {
@@ -2421,9 +2425,11 @@ function dotOptAdd() {
 }
 $('optAdd').addEventListener('click', dotOptAdd);
 
-/* The way out (round 48): the X on the panel's top card. It is
-   the one close the panel answers to, alongside Escape and
-   leaving Home — no hover-out, no click-outside. */
+/* The way out (round 48): the X on the panel's top card.
+   Round 57 added one more close beside it — the tap-away on
+   the stage (see initDotDrag) — so the panel now answers to
+   the X, Escape, leaving Home, and a tap on the stage away
+   from the panel. Still no hover-out anywhere. */
 $('dotPanelClose').addEventListener('click', closeDotPanel);
 
 /* Round 49: the Needs paying heading doubles as the all-paid
@@ -2525,13 +2531,29 @@ $('dpComingTitle').addEventListener('click', toggleComingUp);
    press has moved a few pixels, so a still press costs nothing.
    Presses that land on the panel cards or on a control (the
    Back to today button, say) keep their own jobs and never
-   start a pan. */
+   start a pan.
+
+   Round 57 (Daniel: "let me click away from the dot to close
+   out the dot menu"): a press that never travels IS now one
+   thing — a tap-away. Released while the dot panel is open,
+   it closes the panel, the third way out beside the X and
+   Escape, through the one shared close — so the round-56
+   verse-bar return and canvas refit come with it. A drag is
+   never a tap-away: past the slop the press is a pan, and a
+   pan under the open panel behaves exactly as round 48 left
+   it. Presses on the panel cards, on controls and on the pay
+   prompt never reach the tap-away at all — the pointerdown
+   below returns before any press is tracked, so their taps
+   keep their own jobs. (The one-day editor modal sits over
+   the whole stage while it is open, so its taps land on the
+   modal, never here.) */
 (function initDotDrag() {
   const stage = $('dotStage');
   const CLICK_SLOP = 6; // px of travel before a press becomes a drag
   let drag = null;
   stage.addEventListener('pointerdown', (e) => {
     if (e.target.closest('.dot-panel-card')) return; // panel taps are taps, not pans
+    if (e.target.closest('#payPrompt')) return; // the pay prompt's taps are its own
     // A press on a control is that control's business entirely:
     // no capture, no drag tracking. (Capturing the pointer here
     // retargets the release — and with it the click — to the
@@ -2544,9 +2566,12 @@ $('dpComingTitle').addEventListener('click', toggleComingUp);
     // rest mood instead of leaving a glide face on through the pan.
     if (dotAnim) { cancelAnimationFrame(dotAnim); dotAnim = null; dotGlide = false; dotGlideSlope = 0; updateDotExpr(); }
     if (dotIntro) { dotIntro = null; $('bigDot').classList.remove('forming'); drawDotCanvas(); }
-    // Round 48: a stage press no longer closes the panel — the
-    // X is the way out. A pan moves the world under the open
-    // panel, which refreshes to the landing day on settle.
+    // Round 48: a stage press did not close the panel — the X
+    // was the way out. Round 57 adds the tap-away on RELEASE
+    // (see the end handler below): a press that stays a press
+    // closes the panel; a press that becomes a pan never does.
+    // A pan moves the world under the open panel, which
+    // refreshes to the landing day on settle.
     dotDest = Math.round(dotPos);
     drag = { x: e.clientX, y: e.clientY, pos: dotPos, panning: false };
     try { stage.setPointerCapture(e.pointerId); } catch { /* older engines */ }
@@ -2569,6 +2594,7 @@ $('dpComingTitle').addEventListener('click', toggleComingUp);
   });
   const end = (e, cancelled) => {
     if (!drag) return;
+    const wasTap = !drag.panning;
     drag = null;
     if (dotSettleTimer) { clearTimeout(dotSettleTimer); dotSettleTimer = null; }
     dotMoving = false;
@@ -2577,6 +2603,12 @@ $('dpComingTitle').addEventListener('click', toggleComingUp);
     // — for a still press that is the day it never left. There is
     // no click branch any more: a click is not a move.
     dotGo(Math.round(dotPos));
+    // Round 57: the tap-away. A press that never became a pan,
+    // released over the stage while the panel is open, closes
+    // the panel — through closeDotPanel itself, so every close
+    // behaves the same. A cancelled press (the finger slid off,
+    // the browser took the gesture) is not a tap-away.
+    if (!cancelled && wasTap && dotPanelOpen) closeDotPanel();
   };
   stage.addEventListener('pointerup', (e) => end(e, false));
   stage.addEventListener('pointercancel', (e) => end(e, true));
@@ -2603,6 +2635,27 @@ $('dpComingTitle').addEventListener('click', toggleComingUp);
 
 let billsCache = [];
 const billSort = { key: null, dir: 1 };
+
+/* Round 57 (Daniel): type-to-filter on the two list views.
+   One matching rule for both: the typed words — lower-cased,
+   with $ and commas stripped — must appear in the card's own
+   words (a bill's name and category; an entry's what-it-was
+   and its date) or in its amount, which is offered both ways
+   people write it ("64.7" and "64.70"), so "64.7", "$64.70"
+   and "1,850" all find their card. Case never matters.
+   The two filter texts live only in these variables: never
+   saved, never in the URL, and each view keeps its own. */
+let billFilterText = '';
+let adhocFilterText = '';
+function filterQuery(text) {
+  return String(text || '').toLowerCase().replace(/[$,]/g, '').trim();
+}
+function filterHaystack(parts, amount) {
+  const n = Math.abs(Number(amount));
+  return filterQuery([...parts, n.toFixed(2), String(n)].join(' '));
+}
+function billFilterHay(b) { return filterHaystack([b.name, b.category || ''], b.amount); }
+function adhocFilterHay(a) { return filterHaystack([a.description, a.date], a.amount); }
 // "How often" sorts by how soon it repeats, not alphabetically.
 // Round 44: the order key is the repeat's length in days (months
 // and years at their average lengths), so a custom repeat sorts
@@ -2804,6 +2857,59 @@ function reorderBillCards() {
   }
 }
 
+/* Round 57: filtering the bills list HIDES cards — it never
+   rebuilds them, the same discipline as the sort above — so a
+   half-typed edit and its save timer survive filtering, and a
+   save that lands while a filter is on simply re-runs this:
+   a card whose new words no longer match steps out of the
+   filtered view, and it is never lost from the list itself.
+   The archived section answers to the same words: its cards
+   hide the same way, its heading counts what is shown, and
+   the whole section steps aside when nothing in it matches. */
+function applyBillFilter() {
+  const q = filterQuery(billFilterText);
+  let shown = 0;
+  for (const card of $('billsList').querySelectorAll('.edit-card')) {
+    const b = billsById.get(Number(card.dataset.billId));
+    const hit = !q || !b || billFilterHay(b).includes(q);
+    card.classList.toggle('hidden', !hit);
+    if (hit) shown += 1;
+  }
+  // The "No bills yet" line is list furniture, not a card —
+  // it steps aside while a filter is on.
+  for (const p of $('billsList').querySelectorAll(':scope > p')) {
+    p.classList.toggle('hidden', !!q);
+  }
+  let archShown = 0;
+  for (const card of $('archivedList').querySelectorAll('.edit-card')) {
+    const b = billsById.get(Number(card.dataset.billId));
+    const hit = !q || !b || billFilterHay(b).includes(q);
+    card.classList.toggle('hidden', !hit);
+    if (hit) archShown += 1;
+  }
+  const total = billsCache.filter((b) => !b.archived_at).length;
+  const archTotal = billsCache.length - total;
+  $('archivedWrap').classList.toggle('hidden', archTotal === 0 || (!!q && archShown === 0));
+  paintArchivedToggle();
+  $('billFilterClear').classList.toggle('hidden', !q);
+  const count = $('billFilterCount');
+  count.classList.toggle('hidden', !q);
+  if (q) count.textContent = `${shown} of ${total} bills`;
+  const empty = $('billFilterEmpty');
+  empty.classList.toggle('hidden', !(q && shown === 0));
+  if (q && shown === 0) empty.textContent = `Nothing matches '${billFilterText.trim()}'.`;
+}
+$('billFilter').addEventListener('input', () => {
+  billFilterText = $('billFilter').value;
+  applyBillFilter();
+});
+$('billFilterClear').addEventListener('click', () => {
+  $('billFilter').value = '';
+  billFilterText = '';
+  applyBillFilter();
+  $('billFilter').focus();
+});
+
 function renderBills() {
   const list = $('billsList');
   list.innerHTML = '';
@@ -2818,6 +2924,7 @@ function renderBills() {
   for (const b of bills) list.appendChild(buildBillCard(b));
   if (!bills.length) list.appendChild(el('p', 'muted', 'No bills yet — add your first one with the Add button above.'));
   renderArchived();
+  applyBillFilter();
 }
 
 /* ---- filed-away bills (round 44) ----
@@ -2841,7 +2948,12 @@ $('archivedToggle').addEventListener('click', () => {
   paintArchivedToggle();
 });
 function paintArchivedToggle() {
-  const n = billsCache.filter((b) => b.archived_at).length;
+  // Round 57: while a filter is on, the heading counts the
+  // filed-away bills the filter leaves standing — the number
+  // always says how many cards opening the section would show.
+  const q = filterQuery(billFilterText);
+  const archived = billsCache.filter((b) => b.archived_at);
+  const n = q ? archived.filter((b) => billFilterHay(b).includes(q)).length : archived.length;
   $('archivedToggle').textContent = `Archived (${n}) ${archivedOpen ? '▾' : '▸'}`;
   $('archivedToggle').setAttribute('aria-expanded', String(archivedOpen));
   $('archivedList').classList.toggle('hidden', !archivedOpen);
@@ -3028,6 +3140,7 @@ function buildBillCard(b) {
         card.remove();
         billsCache = billsCache.filter((x) => x.id !== b.id);
         billsById.delete(b.id);
+        applyBillFilter();
         await loadProjection();
       } catch (err) { showToast(err.message, 'warn'); }
     });
@@ -3083,6 +3196,10 @@ function buildBillCard(b) {
         const i = billsCache.findIndex((x) => x.id === b.id);
         if (i >= 0) billsCache[i] = record;
         billsById.set(b.id, record);
+        // Round 57: a save under a live filter re-runs it — if
+        // the card's new words no longer match, it steps out of
+        // the filtered view (it stays in the list itself).
+        applyBillFilter();
       },
     });
   }
@@ -3157,6 +3274,30 @@ $('adhocSortDir').addEventListener('click', () => {
   renderAdhoc();
 });
 
+/* Round 57: the filter's count line and clear X. The count is
+   read off the cards actually standing in the list, so it can
+   never disagree with what's on screen. */
+function paintAdhocFilter() {
+  const q = filterQuery(adhocFilterText);
+  $('adhocFilterClear').classList.toggle('hidden', !q);
+  const count = $('adhocFilterCount');
+  count.classList.toggle('hidden', !q);
+  if (q) {
+    const shown = $('adhocList').querySelectorAll('.edit-card').length;
+    count.textContent = `${shown} of ${adhocCache.length} entries`;
+  }
+}
+$('adhocFilter').addEventListener('input', () => {
+  adhocFilterText = $('adhocFilter').value;
+  renderAdhoc();
+});
+$('adhocFilterClear').addEventListener('click', () => {
+  $('adhocFilter').value = '';
+  adhocFilterText = '';
+  renderAdhoc();
+  $('adhocFilter').focus();
+});
+
 function renderAdhoc() {
   const list = $('adhocList');
   list.innerHTML = '';
@@ -3167,11 +3308,25 @@ function renderAdhoc() {
     $('adhocReadonlyNote').textContent =
       `This is ${currentHousehold.ownerEmail}'s money — you can look, but not change things. The cards show everything just as it is.`;
   }
+  const q = filterQuery(adhocFilterText);
   // Unsorted, the list is what it has always been: the 25 most
   // recent entries. Sorted, the chosen column orders the whole
   // list first, then the same 25-entry window applies.
+  // Round 57: while a filter is on, the window opens all the
+  // way — filtering looks through EVERY entry, oldest included,
+  // and shows every match; the entry being hunted may be older
+  // than the newest 25.
   let recent;
-  if (adhocSort.key && ADHOC_COMPARE[adhocSort.key]) {
+  if (q) {
+    const all = [...adhocCache];
+    if (adhocSort.key && ADHOC_COMPARE[adhocSort.key]) {
+      const cmp = ADHOC_COMPARE[adhocSort.key];
+      all.sort((a, b) => adhocSort.dir * (cmp(a, b) || a.id - b.id));
+    } else {
+      all.sort((a, b) => (a.date < b.date ? 1 : -1));
+    }
+    recent = all.filter((a) => adhocFilterHay(a).includes(q));
+  } else if (adhocSort.key && ADHOC_COMPARE[adhocSort.key]) {
     const cmp = ADHOC_COMPARE[adhocSort.key];
     recent = [...adhocCache]
       .sort((a, b) => adhocSort.dir * (cmp(a, b) || a.id - b.id))
@@ -3180,7 +3335,12 @@ function renderAdhoc() {
     recent = [...adhocCache].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 25);
   }
   for (const a of recent) list.appendChild(buildAdhocCard(a));
-  if (!recent.length) list.appendChild(el('p', 'muted', 'No one-time entries yet — add your first one with the Add button above.'));
+  if (!recent.length) {
+    list.appendChild(el('p', 'muted', q
+      ? `Nothing matches '${adhocFilterText.trim()}'.`
+      : 'No one-time entries yet — add your first one with the Add button above.'));
+  }
+  paintAdhocFilter();
 }
 
 function validateAdhocPayload(p) {
@@ -3224,6 +3384,7 @@ function buildAdhocCard(a) {
         card.remove();
         adhocCache = adhocCache.filter((x) => x.id !== a.id);
         adhocById.delete(a.id);
+        paintAdhocFilter();
         await loadProjection();
       } catch (err) { showToast(err.message, 'warn'); }
     });
@@ -3251,6 +3412,14 @@ function buildAdhocCard(a) {
         const i = adhocCache.findIndex((x) => x.id === a.id);
         if (i >= 0) adhocCache[i] = record;
         adhocById.set(a.id, record);
+        // Round 57: under a live filter, a card whose new words
+        // no longer match steps out of the filtered view — the
+        // entry itself stays in the list, one clear away.
+        const q = filterQuery(adhocFilterText);
+        if (q && !adhocFilterHay(record).includes(q)) {
+          card.remove();
+          paintAdhocFilter();
+        }
       },
     });
   }

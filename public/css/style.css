@@ -777,6 +777,24 @@ body.household-readonly #optAdd { display: none !important; }
 }
 .list-tools label { margin: 0; }
 .list-tools select { width: auto; }
+/* Round 57: the type-to-filter row on the two list views. It is
+   one more piece of each view's fixed chrome — the panels are
+   flex columns capped at the viewport (round 37), so the field's
+   height comes out of that same cap and the card list below
+   keeps the rest, still scrolling inside it. The clear X rides
+   at the field's end as a full 44px target, shown only while
+   there is something to clear. */
+.list-filter { margin: 2px 0 8px; }
+.filter-wrap { position: relative; }
+.filter-wrap input { width: 100%; min-height: 44px; padding-right: 48px; }
+.filter-clear {
+  position: absolute; top: 50%; right: 2px; transform: translateY(-50%);
+  width: 44px; height: 44px; padding: 0; border: 0; background: transparent;
+  color: var(--muted); font-size: 1.4rem; line-height: 1; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.filter-count { margin: 6px 0 0; }
+.filter-empty { margin: 8px 0 0; }
 .card-list { display: flex; flex-direction: column; gap: 8px; }
 .edit-card {
   border: 1px solid #e2e8f0; border-radius: 12px; background: #fff;

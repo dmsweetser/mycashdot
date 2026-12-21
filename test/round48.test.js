@@ -29,7 +29,11 @@
    timer are gone. A click/tap on the dot — any pointer type —
    opens it; a dot tap while it's open is a no-op; the X on
    the top card is the way out. Drags no longer close it
-   either (it refreshes to the landing day on settle). Pins:
+   either (it refreshes to the landing day on settle).
+   (Round 57 amended ONE clause of this: a still TAP on the
+   stage — a press that never became a pan — is now a third
+   way out, the tap-away Daniel asked for. The drag half of
+   the rule is untouched; the amended pin below says so.) Pins:
      - no hover machinery remains in the served app.js;
      - the dot's tap branch opens only, for every pointer type,
        and neither gesture block closes the panel anymore;
@@ -137,11 +141,23 @@ test('round48: a dot tap opens the panel — any pointer type — and never clos
   assert.ok(!dot.includes('closeDotPanel'), 'dragging the dot no longer closes the panel either');
 });
 
-test('round48: a stage press no longer closes the panel', async () => {
+test('round48+57: a stage DRAG never closes the panel; a still TAP is the tap-away (round 57)', async () => {
   const js = await served('/js/app.js');
   const stage = block(js, 'function initDotDrag(', '/* ------------------------------- bills');
-  assert.ok(!stage.includes('closeDotPanel'),
-    'a still press — or a pan under the open panel — leaves the panel up');
+  // Round 48's rule survives for drags: the pan branch itself
+  // must never close the panel.
+  const move = block(stage, "stage.addEventListener('pointermove'", 'const end =');
+  assert.ok(!move.includes('closeDotPanel'),
+    'a pan under the open panel leaves the panel up (round 48 holds for drags)');
+  // Round 57 (Daniel: "let me click away from the dot to close
+  // out the dot menu") deliberately amends the still-press half
+  // of the round-48 rule: a press that never became a pan is a
+  // tap-away and closes the panel on release — gated on the pan
+  // flag and on the panel being open, through closeDotPanel.
+  assert.ok(stage.includes('const wasTap = !drag.panning;'),
+    'the tap is judged off the pan flag — travel past the slop makes it a drag');
+  assert.ok(stage.includes('if (!cancelled && wasTap && dotPanelOpen) closeDotPanel();'),
+    'a still, uncancelled release over the stage closes the open panel — and nothing else does');
 });
 
 test('round48: the X is wired to close, and the older close/open paths survive', async () => {
@@ -160,5 +176,5 @@ test('round48: the X is wired to close, and the older close/open paths survive',
 
 test('round48: the shell bumped to v47', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v50';"), 'SHELL_VERSION bumped v42 -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v51';"), 'SHELL_VERSION bumped v42 -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57)');
 });

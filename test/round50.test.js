@@ -613,5 +613,5 @@ test('source pins: epoch guard, dead code gone, compose posture, shell v47', () 
   const compose = fs.readFileSync(path.join(root, 'docker-compose.yml'), 'utf8');
   assert.ok(!compose.includes('8080:8080'), 'S-M2: the repo compose publishes no app port');
   const sw = fs.readFileSync(path.join(root, 'public', 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v50';"), 'the shell bumped to v46 (round 51), and on to v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v51';"), 'the shell bumped to v46 (round 51), and on to v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57)');
 });

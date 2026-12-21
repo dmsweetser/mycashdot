@@ -263,7 +263,10 @@
              "+ Add one-time" pill folded into the bottom card.
              Round 48 (Daniel): click to see, then X to get out —
              hover no longer opens or closes it anywhere; the X
-             on the top card is the way out. -->
+             on the top card is the way out.
+             Round 57 (Daniel): a tap on the stage away from the
+             panel closes it too — the X, Escape, and tap-away
+             are the three ways out. A drag never closes it. -->
         <div class="dot-panel" id="dotPanel" aria-hidden="true">
           <div class="dot-panel-card dot-panel-top" id="dotPanelTop">
             <button type="button" class="dp-close" id="dotPanelClose" aria-label="Close">×</button>
@@ -433,6 +436,18 @@
         </select>
         <button class="link-btn" type="button" id="billSortDir" aria-label="Flip the sort direction">▲</button>
       </div>
+      <!-- Round 57 (Daniel): type to filter. Start typing and
+           the list narrows to the cards that match — names,
+           categories and amounts alike; the X clears it. The
+           archived section below answers to the same words. -->
+      <div class="list-filter">
+        <div class="filter-wrap">
+          <input type="text" id="billFilter" placeholder="Type to filter…" autocomplete="off" aria-label="Type to filter the bills">
+          <button class="filter-clear hidden" type="button" id="billFilterClear" aria-label="Clear the filter">×</button>
+        </div>
+        <p class="filter-count muted hidden" id="billFilterCount" role="status"></p>
+        <p class="filter-empty muted hidden" id="billFilterEmpty"></p>
+      </div>
       <div id="billsList" class="card-list"></div>
       <!-- Round 44: filed-away bills live here — out of the active
            list, still on the road's past, one tap to bring back. -->
@@ -516,6 +531,17 @@
           <option value="amount">Amount</option>
         </select>
         <button class="link-btn" type="button" id="adhocSortDir" aria-label="Flip the sort direction">▲</button>
+      </div>
+      <!-- Round 57 (Daniel): type to filter — the same words
+           as the bills list, over what each entry was, its
+           date and its amount. Filtering looks through every
+           entry, not just the newest ones shown at rest. -->
+      <div class="list-filter">
+        <div class="filter-wrap">
+          <input type="text" id="adhocFilter" placeholder="Type to filter…" autocomplete="off" aria-label="Type to filter the entries">
+          <button class="filter-clear hidden" type="button" id="adhocFilterClear" aria-label="Clear the filter">×</button>
+        </div>
+        <p class="filter-count muted hidden" id="adhocFilterCount" role="status"></p>
       </div>
       <div id="adhocList" class="card-list"></div>
     </div>

@@ -123,5 +123,5 @@ test('round56: the verse hides off the frame class, inside the phone block only'
 
 test('round56: the shell bumped to v50', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v50';"), 'SHELL_VERSION bumped v49 -> v50 (round 56)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v51';"), 'SHELL_VERSION bumped v49 -> v50 (round 56) -> v51 (round 57)');
 });
