@@ -369,7 +369,13 @@ body.household-readonly #optAdd { display: none !important; }
 .dot-stage {
   position: relative; border-radius: 0; /* edge to edge */
   flex: 1 1 auto; min-height: 0;
-  background: linear-gradient(#fbfdff, #eef4fb);
+  /* Round 58 (Daniel): the stage used to wear a subtle
+     blue-white gradient — a faint backdrop behind the
+     splash drop that didn't match the app around it. Gone:
+     the stage now takes the plain app background, so the
+     drop swirls in and the road runs directly over the
+     same flat colour as the rest of the screen. */
+  background: var(--bg);
   overflow: hidden;
   cursor: grab; touch-action: none;
 }
