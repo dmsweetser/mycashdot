@@ -220,5 +220,5 @@ test('round59: buildNeedsPaying filters the All paid list to today and counts wh
 
 test('round59: the shell bumped to v53', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v54';"), 'SHELL_VERSION bumped v52 -> v53 (round 59) -> v54 (round 60)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v55';"), 'SHELL_VERSION bumped v52 -> v53 (round 59) -> v54 (round 60) -> v55 (round 61)');
 });

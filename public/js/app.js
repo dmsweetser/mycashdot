@@ -1277,22 +1277,35 @@ function armSettleTimer() {
     scroll further to the right, can the verse text get bolder and
     bigger subtly? Not a lot, but enough to notice." The growth is
     tied to how far AHEAD of today the dot is standing: nothing at
-    today (or in the past), easing to full effect at 50 days out —
-    +22% size, weight 600 → 700. (Round 60, Daniel: make the
+    today (or in the past), easing to full effect at 40 days out —
+    +30% size, weight 600 → 700. (Round 60, Daniel: make the
     enlargement "a little bit more aggressive" — roughly double
-    round 29's +11%-at-80-days. +22% is where the fit runs out:
-    the longest sentence measures 738px at the base size, so at
-    full growth it needs ~900px, and the blockquote's measure in
-    style.css now widens with this same scale so the sentence
-    keeps its single line and the bar keeps its height.) It rides
-    --verse-scale, a CSS variable the verse bar's blockquote
-    multiplies its size by, and the bar's line-height is locked in
-    px (see style.css), so the bar's height — and with it the
-    whole framed layout — does not move as the text grows; the
-    sentences simply set a little larger inside the same lines.
-    dotPos is fractional, so the growth tracks glides and drags
-    smoothly rather than jumping at the settle; the write itself
-    is guarded so a steady position costs nothing per frame. */
+    round 29's +11%-at-80-days, to +22% at 50 days. Round 61,
+    Daniel: "even more obvious" — +30% at 40 days, and +30% is a
+    fit ceiling, not an aesthetic pick: the longest sentence
+    measures 738px at the base size, so at +40% it would need
+    ~1033px, but a 1024px-wide window leaves the bar only 968px
+    of measure and the sentence already wraps at +35% in the
+    reference browser (probe-measured, round61-probe.js) — a wrap
+    would grow the desktop bar, whose height must never move. At
+    +30% the grown sentence is ~959px: every sentence keeps its
+    single line and the bar its height at both desktop sizes.
+    The blockquote's measure in style.css widens with this same
+    scale so the sentence keeps its line at any window wide
+    enough to hold it. On a phone the two visible sentences
+    already wrap at the base size; as the scale climbs the
+    closing sentence takes one more line and the bar grows by
+    exactly that one line (20.7px), then stays there — nothing
+    clips and nothing overflows sideways, the same graceful
+    settle round 60 shipped.) It rides --verse-scale, a CSS
+    variable the verse bar's blockquote multiplies its size by,
+    and the bar's line-height is locked in px (see style.css),
+    so the bar's height — and with it the whole framed layout —
+    does not move as the text grows on desktop; the sentences
+    simply set a little larger inside the same lines. dotPos is
+    fractional, so the growth tracks glides and drags smoothly
+    rather than jumping at the settle; the write itself is
+    guarded so a steady position costs nothing per frame. */
 let verseScaleShown = 1;
 function updateVerseGrowth() {
   const bar = document.querySelector('.verse-bar');
@@ -1301,8 +1314,8 @@ function updateVerseGrowth() {
   let weight = 600;
   if (projRows.length) {
     const ahead = Math.max(0, dotPos - todayIdx());
-    const t = Math.min(1, ahead / 50);
-    scale = 1 + 0.22 * t;
+    const t = Math.min(1, ahead / 40);
+    scale = 1 + 0.30 * t;
     weight = Math.round(600 + 100 * t);
   }
   if (Math.abs(scale - verseScaleShown) < 0.0005) return;

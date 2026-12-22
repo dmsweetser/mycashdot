@@ -176,5 +176,5 @@ test('round48: the X is wired to close, and the older close/open paths survive',
 
 test('round48: the shell bumped to v47', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v54';"), 'SHELL_VERSION bumped v42 -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57) -> v52 (round 58) -> v53 (round 59) -> v54 (round 60)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v55';"), 'SHELL_VERSION bumped v42 -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57) -> v52 (round 58) -> v53 (round 59) -> v54 (round 60) -> v55 (round 61)');
 });

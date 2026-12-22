@@ -92,12 +92,19 @@ test('round29: the verse grows with distance, height locked', async () => {
   // Round 60 (Daniel: the enlargement should be "a little bit
   // more aggressive"): the pin moves from round 29's +11% at
   // 80 days to +22% at 50 days — roughly double, reached sooner.
-  // +22% is the fit ceiling, not an aesthetic pick: the longest
-  // sentence measures 738px at the base size, ~900px grown, and
-  // the blockquote measure in style.css rides the same scale so
-  // the sentence keeps its single line and the bar its height.
-  assert.ok(js.includes('Math.min(1, ahead / 50)'), 'full effect at 50 days out');
-  assert.ok(js.includes('1 + 0.22 * t'), 'size grows +22% at most');
+  // Round 61 (Daniel: "even more obvious"): +30% at 40 days.
+  // +30% is again the fit ceiling, not an aesthetic pick: the
+  // longest sentence measures 738px at the base size, ~959px
+  // grown, and a 1024px window leaves the bar 968px of measure
+  // — probe-measured (round61-probe.js), the sentence already
+  // wraps at +35% there, and a wrap would grow the desktop bar,
+  // whose height must never move. At +30% every sentence keeps
+  // its single line at both desktop sizes, the blockquote
+  // measure in style.css rides the same scale, and on a phone
+  // the bar grows by exactly one line as the closing sentence
+  // wraps — nothing clips, nothing overflows sideways.
+  assert.ok(js.includes('Math.min(1, ahead / 40)'), 'full effect at 40 days out');
+  assert.ok(js.includes('1 + 0.30 * t'), 'size grows +30% at most');
   assert.ok(js.includes("bar.style.setProperty('--verse-scale'"), 'the growth rides the CSS variable');
   const css = await served('/css/style.css');
   assert.ok(css.includes('max-width: calc(840px * var(--verse-scale, 1))'), 'the quote measure widens with the growth');

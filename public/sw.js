@@ -7,7 +7,7 @@
    Bump SHELL_VERSION whenever the shell changes and old caches are
    cleaned up on activate. */
 
-const SHELL_VERSION = 'v54';
+const SHELL_VERSION = 'v55';
 const SHELL_CACHE = `mycashdot-shell-${SHELL_VERSION}`;
 const SHELL_FILES = [
   '/app',
