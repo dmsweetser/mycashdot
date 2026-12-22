@@ -75,5 +75,5 @@ test('round45: Coming up excludes Needs paying occurrences and backfills', () =>
 });
 
 test('round45: shell bumped to v40', () => {
-  assert.ok(sw.includes("const SHELL_VERSION = 'v53';"), 'SHELL_VERSION bumped v39 -> v40 (round 45) -> v41 (round 46) -> v42 (round 47) -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57) -> v52 (round 58) -> v53 (round 59)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v54';"), 'SHELL_VERSION bumped v39 -> v40 (round 45) -> v41 (round 46) -> v42 (round 47) -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57) -> v52 (round 58) -> v53 (round 59) -> v54 (round 60)');
 });

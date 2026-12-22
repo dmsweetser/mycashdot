@@ -28,6 +28,11 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_OCCURRENCES = 5000; // safety cap against pathological inputs
 
+/* Date primitives. Every date in the engine is an ISO 'YYYY-MM-DD'
+   string; arithmetic converts to UTC milliseconds and back, so no
+   result ever depends on the host's timezone or daylight-saving.
+   parseISO is the strict gate — it throws on anything that is not
+   a well-formed date string, and everything else builds on it. */
 function parseISO(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!m) throw new Error(`Invalid ISO date: ${iso}`);
@@ -318,6 +323,11 @@ function paydayOnOrBefore(date, paydays) {
   return best;
 }
 
+/** Round a money amount to cents. Applied at every step of the
+ *  walk (each item, each day's balance), not just at display time,
+ *  so a projected balance can never drift by fractions of a cent
+ *  over a long window — the app and the spreadsheet agree to the
+ *  penny because both round the same way at the same places. */
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /**

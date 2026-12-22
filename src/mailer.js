@@ -87,6 +87,9 @@ async function deliver(message, kind) {
   return { delivered: true };
 }
 
+/** The sign-in code email — the only message the app sends by
+ *  name. Wording is deliberately plain about the two facts the
+ *  reader needs: it expires in 10 minutes, and it works once. */
 async function sendLoginCodeEmail(email, code) {
   const message = {
     to: email,

@@ -116,6 +116,13 @@ test/            node:test suites
   tokens are AES-256-GCM encrypted at rest, sessions are hashed opaque
   tokens in httpOnly cookies, every query is scoped per user.
 
+## Operating the production site
+
+Deploying, backups, the service-worker version rule, email and push
+at a systems level, and troubleshooting live in the maintainer's
+guide: **[docs/OPERATIONS.md](docs/OPERATIONS.md)**. It contains no
+secrets — variables by name and purpose only.
+
 ## Environment variables
 
 All secrets come from the environment. The repo ships `.env.example`

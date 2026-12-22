@@ -24,6 +24,8 @@ function plaidConfigured() {
 }
 
 let client = null;
+/** The Plaid API client (lazy singleton), or null when Plaid
+ *  isn't configured — the app then runs in manual mode. */
 function plaidClient() {
   if (!plaidConfigured()) return null;
   if (!client) {
@@ -42,6 +44,7 @@ function plaidClient() {
   return client;
 }
 
+/** Gate for the bank routes: 503 when Plaid isn't configured. */
 function requirePlaid(req, res, next) {
   if (!plaidConfigured()) return res.status(503).json({ error: 'plaid_not_configured' });
   next();
@@ -90,6 +93,11 @@ const MOCK_TRANSACTIONS = [
   [13, 'CVS PHARMACY', 23.18],
 ];
 
+/** Fold the accounts Plaid reports for one item into our
+ *  accounts table: update the ones we know (balances move), insert
+ *  the new ones, and delete rows for accounts the bank no longer
+ *  reports for this item (see the round-50 note inside). Only
+ *  masks are stored — never full account numbers. */
 function upsertAccounts(db, userId, itemRowId, plaidAccounts) {
   const find = db.prepare('SELECT id FROM accounts WHERE user_id = ? AND plaid_account_id = ?');
   const update = db.prepare(
@@ -122,6 +130,8 @@ function upsertAccounts(db, userId, itemRowId, plaidAccounts) {
   }
 }
 
+/** Fetch one item's accounts from Plaid (decrypting its token at
+ *  the last moment) and fold them in via upsertAccounts. */
 async function refreshAccounts(db, userId, item) {
   const c = plaidClient();
   const resp = await c.accountsGet({ access_token: decryptSecret(item.access_token_enc) });

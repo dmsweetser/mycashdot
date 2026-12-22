@@ -57,11 +57,14 @@ const WINDOW_DAYS = 730; // the app's road cap: two years either side of today
 const DATE_FMT = 'yyyy-mm-dd';
 const MONEY_FMT = '#,##0.00';
 
+/** An ISO day as a UTC-noon Date — the workbook's one date
+ *  convention (see the module header for why noon). */
 function noonDate(iso) {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d, 12));
 }
 
+/** The header-row look shared by every tab: bold on pale blue. */
 function styleHeader(row) {
   row.font = { bold: true };
   row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEAF2FD' } };

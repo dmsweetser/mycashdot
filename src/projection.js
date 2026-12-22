@@ -14,6 +14,8 @@
 const { getDb, attachArchiveSpans } = require('./db');
 const engine = require('./engine');
 
+/** The shared start rule (see the module header): a connected
+ *  bank's available balance from today, else the manual start. */
 function projectionStart(user, today = engine.todayISOInZone(user && user.timezone)) {
   const account = getDb()
     .prepare(

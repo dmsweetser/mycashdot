@@ -532,16 +532,23 @@ body.household-readonly #optAdd { display: none !important; }
    width is set from that measurement with headroom for other
    machines' font rendering. The bar's own padding plus this
    padding keep it off the screen edges, and on narrower windows
-   the width simply caps at the bar and the lines wrap as before. */
-.verse-bar blockquote { max-width: 840px; margin: 0 auto; padding: 0 8px; }
+   the width simply caps at the bar and the lines wrap as before.
+   Round 60: the measure now widens WITH --verse-scale (the
+   distance growth below): the longest sentence grows to ~900px
+   at full growth, so a fixed 840px measure would wrap it and
+   grow the bar; riding the same scale keeps every sentence on
+   its own line at any distance, on any window wide enough to
+   hold the grown sentence at all (~960px and up). */
+.verse-bar blockquote { max-width: calc(840px * var(--verse-scale, 1)); margin: 0 auto; padding: 0 8px; }
 /* The verse grows with the distance (round 29, Daniel): the
    further ahead of today the dot stands, the slightly bigger and
    bolder the passage sets — app.js rides --verse-scale from 1 at
-   today to 1.11 at 80+ days out, and steps the weight 600 -> 700.
-   The line-height is locked to the px the base size used (1.65 x
-   14.5px), so growing the glyphs does not grow the line boxes:
-   the bar keeps its exact height and the framed layout never
-   shifts while the text swells inside it. */
+   today to 1.22 at 50+ days out (round 60 doubled round 29's
+   +11%-at-80-days at Daniel's word), and steps the weight
+   600 -> 700. The line-height is locked to the px the base size
+   used (1.65 x 14.5px), so growing the glyphs does not grow the
+   line boxes: the bar keeps its exact height and the framed
+   layout never shifts while the text swells inside it. */
 .verse-bar blockquote {
   font-size: calc(14.5px * var(--verse-scale, 1));
   line-height: 23.9px;

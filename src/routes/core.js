@@ -28,6 +28,9 @@ router.get('/config', (req, res) => {
 });
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+// The two input-shape checks every route validator below uses:
+// a real calendar date in ISO form, and an actual finite number
+// (a numeric string doesn't count — JSON types are the contract).
 const isISODate = (s) => typeof s === 'string' && ISO_DATE.test(s) && !Number.isNaN(Date.parse(s));
 const isFiniteNumber = (n) => typeof n === 'number' && Number.isFinite(n);
 
@@ -327,12 +330,24 @@ router.put('/settings', auth.requireAuth, household.resolveHousehold, household.
    0 = on its own date, 1 = on the closest payday,
    2 = on the payday before it's due (the floor rule).
    A legacy boolean true still means 1. */
+/** Coerce a request's payday_timing to the stored tri-state:
+ *  0 = its own date, 1 = closest payday, 2 = payday before it's
+ *  due. Anything unrecognized means 0 — the bill's own date. */
 function paydayTimingValue(v) {
   if (v === 2 || v === '2') return 2;
   if (v === 1 || v === '1' || v === true) return 1;
   return 0;
 }
 
+/**
+ * The one validator for bill/income writes (create and edit both
+ * come through here). Takes the raw request body, returns either
+ * { bill } — the normalized row shape, ready to store — or
+ * { error } with a plain-words sentence the client can show as-is.
+ * Every rule the engine assumes (positive amount, a real frequency,
+ * custom intervals within their caps, end not before start) is
+ * enforced here, at the boundary, so stored data is always sane.
+ */
 function validateBill(body) {
   const b = {
     name: typeof body.name === 'string' ? body.name.trim() : '',
@@ -505,6 +520,8 @@ function getOwnedBill(req) {
 
 const PLAIN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const PLAIN_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** An ISO date in plain words — "Tue, Dec 22" — for the punt
+ *  guardrail messages, which name the days they are talking about. */
 function plainDay(iso) {
   const [y, m, d] = iso.split('-').map(Number);
   const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
@@ -1111,6 +1128,9 @@ const VOTE_FEATURES = [
   'debt-planner', 'spending-buckets', 'more-roads',
 ];
 
+/** The vote buttons exist only in the free edition (they ask
+ *  what people would pay for); in the full edition these routes
+ *  answer 404, as if they were never built. */
 function votesGate(req, res, next) {
   if (require('../edition').freeEdition()) return next();
   return res.status(404).json({ error: 'not_found' });

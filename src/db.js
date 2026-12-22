@@ -4,6 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const Database = require('better-sqlite3');
 
+/** Where the database file lives: DATA_DIR when set (production
+ *  points it at the persistent volume), '/data' in production
+ *  without one, './data' for local development. */
 function dataDir() {
   if (process.env.DATA_DIR) return process.env.DATA_DIR;
   return process.env.NODE_ENV === 'production' ? '/data' : './data';
@@ -11,6 +14,9 @@ function dataDir() {
 
 let db = null;
 
+/** The one database connection for the whole process (lazy
+ *  singleton): opens the file, turns on WAL + foreign keys, lays
+ *  down the schema, and runs the migrations — in that order, once. */
 function getDb() {
   if (db) return db;
   const dir = dataDir();
@@ -141,6 +147,9 @@ function migrate(db) {
   }
 }
 
+/** Rebuild the users table from USERS_TABLE (see the passwordless
+ *  note in migrate): copy the shared columns into a fresh table,
+ *  swap the names, and verify no foreign key broke in the move. */
 function rebuildUsersTable(db) {
   const oldCols = db.pragma('table_info(users)').map((c) => c.name);
   db.pragma('foreign_keys = OFF');

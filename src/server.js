@@ -219,6 +219,9 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'internal_error', message: 'Something went wrong. Please try again.' });
 });
 
+/** Boot: verify the code secret, open the database, run the
+ *  housekeeping once (then daily), start listening, and arm the
+ *  hourly phone-alert pass. */
 function start() {
   /* Round 50 (audit S-M1): in production the app refuses to boot
      without a real sign-in-code secret — a public fallback would

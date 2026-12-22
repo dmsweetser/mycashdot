@@ -20,6 +20,8 @@ function billingConfigured() {
 }
 
 let stripeClient = null;
+/** The Stripe client (lazy singleton), or null when no secret key
+ *  is configured — callers treat null as "billing is off". */
 function stripe() {
   if (!process.env.STRIPE_SECRET_KEY) return null;
   if (!stripeClient) stripeClient = new Stripe(process.env.STRIPE_SECRET_KEY);
@@ -30,6 +32,7 @@ function baseUrl() {
   return (process.env.APP_BASE_URL || 'http://localhost:8080').replace(/\/$/, '');
 }
 
+/** Gate for the paid routes: 503 when Stripe isn't configured. */
 function requireBilling(req, res, next) {
   if (!billingConfigured()) return res.status(503).json({ error: 'billing_not_configured' });
   next();
@@ -54,6 +57,8 @@ function mockPortal(req, res, next) {
   res.json({ mock: true, url: '/app' });
 }
 
+/** The user's Stripe customer id, creating the customer (and
+ *  remembering the id on their row) the first time it's needed. */
 async function ensureCustomer(user) {
   const s = stripe();
   if (user.stripe_customer_id) return user.stripe_customer_id;
@@ -144,6 +149,7 @@ router.post('/portal', mockPortal, requireBilling, async (req, res, next) => {
 
 /* ------------------------------ webhooks ------------------------------ */
 
+/** Stripe's subscription status -> our stored status vocabulary. */
 function mapStripeStatus(status) {
   switch (status) {
     case 'trialing': return 'trialing';
@@ -160,6 +166,9 @@ function userByCustomer(customerId) {
   return getDb().prepare('SELECT * FROM users WHERE stripe_customer_id = ?').get(customerId);
 }
 
+/** Record a subscription's state on its owner's row. This is the
+ *  ONLY way webhook events change subscription state — checkout
+ *  redirects never write it (see the module header). */
 function applySubscription(sub) {
   const user = userByCustomer(sub.customer);
   if (!user) return;

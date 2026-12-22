@@ -43,6 +43,8 @@ function pushConfigured() {
   return Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
 }
 
+/** Hand the VAPID keys to the web-push library (once per send
+ *  pass; cheap to repeat). Returns false when push is off. */
 function ensureConfigured() {
   if (!pushConfigured()) return false;
   webpush.setVapidDetails(
@@ -70,10 +72,12 @@ function saveSubscription(userId, sub) {
     .run(userId, sub.endpoint, sub.keys.p256dh, sub.keys.auth);
 }
 
+/** Forget one device subscription (sign-out / alerts off). */
 function removeSubscription(userId, endpoint) {
   getDb().prepare('DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?').run(userId, endpoint);
 }
 
+/** Every device subscription a user has (one row per device). */
 function subscriptionsFor(userId) {
   return getDb().prepare('SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?').all(userId);
 }

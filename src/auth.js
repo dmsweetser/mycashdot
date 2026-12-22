@@ -84,6 +84,7 @@ const LOGIN_CODE_COOLDOWN_MS = 60 * 1000;
 const LOGIN_CODE_MAX_PER_HOUR = 5;
 const LOGIN_CODE_MAX_ATTEMPTS = 5;
 
+/** The secret that keys every login-code hash (see hashLoginCode). */
 function codeHashSecret() {
   // A dedicated secret if set; otherwise reuse the Plaid-token key.
   // Round 50 (audit S-M1): production FAILS CLOSED without one —
@@ -109,6 +110,10 @@ function assertCodeSecretConfigured() {
   return true;
 }
 
+/** The stored form of a login code: HMAC-SHA256 of "email:code",
+ *  keyed by the server secret. The code itself is never stored, and
+ *  binding the email in means a hash lifted from one account's row
+ *  cannot be replayed against another. */
 function hashLoginCode(email, code) {
   return crypto.createHmac('sha256', codeHashSecret()).update(`${email}:${code}`).digest('hex');
 }
@@ -199,6 +204,8 @@ function mockLogin(email) {
   return { user: createUser(email), created: true };
 }
 
+/** The two user lookups everything else builds on (raw DB rows;
+ *  publicUser below is the only shape that leaves the server). */
 function getUserById(id) {
   return getDb().prepare('SELECT * FROM users WHERE id = ?').get(id);
 }
@@ -228,6 +235,10 @@ function effectiveStatus(user) {
   return user.subscription_status;
 }
 
+/** Start a session for a user: mint the raw token + CSRF token,
+ *  store only the token's hash, and return the raw pair — the
+ *  token goes to the client in a cookie (setSessionCookie) and is
+ *  never seen by the server again in stored form. */
 function createSession(userId) {
   const token = randomToken(32);
   const csrfToken = randomToken(32);
@@ -250,6 +261,9 @@ function createSession(userId) {
   return { token, csrfToken };
 }
 
+/* The session cookie trio: set on sign-in, cleared on sign-out,
+   and the row deleted server-side so a signed-out token is dead
+   even if a copy of it survives somewhere. */
 function setSessionCookie(res, token) {
   res.cookie(COOKIE_NAME, token, {
     httpOnly: true,
@@ -296,6 +310,7 @@ function attachSession(req, res, next) {
   next();
 }
 
+/** Gate for routes that need a signed-in user at all (401). */
 function requireAuth(req, res, next) {
   if (!req.user) return res.status(401).json({ error: 'unauthorized' });
   next();
@@ -328,6 +343,7 @@ function checkWriteAccess(user) {
   return user.subscription_status === 'trialing' || user.subscription_status === 'active';
 }
 
+/** The middleware form of checkWriteAccess (402 when lapsed). */
 function requireWriteAccess(req, res, next) {
   if (checkWriteAccess(req.user)) return next();
   return res.status(402).json({

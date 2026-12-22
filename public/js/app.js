@@ -3,6 +3,9 @@
 /* MyCashDot app wiring: auth, projection, bills, ad-hoc,
    accounts (Plaid Link / manual), billing. */
 
+/* Small shared helpers: element lookup by id, and the money/date
+   formatting every view uses, so a figure reads the same way
+   everywhere it appears. */
 const $ = (id) => document.getElementById(id);
 const money = (n) =>
   n === null || n === undefined ? '—' : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n);
@@ -18,6 +21,9 @@ function prettyDate(iso) {
   const dt = new Date(Date.UTC(y, m - 1, d));
   return `${WEEKDAYS[dt.getUTCDay()]}, ${MONTHS[m - 1]} ${d}, ${y}`;
 }
+/** The day this device is living, in ISO form — the client's
+    "today". The server keeps its own per-account timezone (see
+    src/engine.js) and the two agree for the account's owner. */
 function todayISO() {
   const n = new Date();
   const p = (x) => String(x).padStart(2, '0');
@@ -183,6 +189,10 @@ let currentHousehold = { ownerId: null, ownerEmail: null, role: 'owner' };
 function isSharedHousehold() { return currentHousehold.role !== 'owner'; }
 function householdReadOnly() { return currentHousehold.role === 'read'; }
 
+/** The one door to the server: JSON in, JSON out. Attaches the
+    CSRF token on writes and the household header when viewing a
+    buddy's money, and turns any non-2xx answer into a thrown
+    Error carrying the server's plain-words message. */
 async function api(path, { method = 'GET', body } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken;
@@ -491,10 +501,12 @@ let winPending = null; // a fetched window waiting for a quiet moment
 const WIN_EDGE_DAYS = 12; // reach for the next month when the dot gets this close to an edge
 const WIN_MAX_SPAN = 215; // days of rows to keep aboard before trimming the far side
 
+/** The working window around a day: 3 months back, 1 ahead. */
 function windowAround(iso) {
   return { from: addMonthsISO(iso, -3), to: addMonthsISO(iso, 1) };
 }
 
+/** Ask the server for one window of the road (see the banner). */
 async function fetchProjectionWindow(from, to) {
   return api(`/api/projection?days=370&from=${from}&to=${to}`);
 }
@@ -571,6 +583,11 @@ let projEpoch = 0;
    below measures the projection's age against this stamp. */
 let lastProjLoadAt = 0;
 
+/** A full, fresh load of the road: fetch the window around
+    today, adopt its rows, and put the dot back on today, upright
+    and at rest. Runs at boot, after every edit, and on resume
+    (refreshProjectionOnResume). Only the newest load applies —
+    see the epoch note above. */
 async function loadProjection() {
   const epoch = ++projEpoch;
   try {
@@ -661,6 +678,8 @@ async function extendWindow(side) {
   applyPendingWindow();
 }
 
+/** Merge a fetched window into the road — but only at rest,
+    and preserving the dot's day by date across the swap. */
 function applyPendingWindow() {
   if (!winPending) return;
   if (dotMoving || dotAnim) return; // never swap the road mid-drag or mid-glide
@@ -931,6 +950,8 @@ function nextFutureLow(fromIdx) {
 function prefersReduced() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
+/** The dot's radius in px, measured from the laid-out element
+    (CSS owns the size; the roll math needs the number). */
 function dotRadius() {
   return ($('bigDot').offsetHeight || 96) / 2;
 }
@@ -1256,16 +1277,22 @@ function armSettleTimer() {
     scroll further to the right, can the verse text get bolder and
     bigger subtly? Not a lot, but enough to notice." The growth is
     tied to how far AHEAD of today the dot is standing: nothing at
-    today (or in the past), easing to full effect at 80 days out —
-    +11% size, weight 600 → 700. It rides --verse-scale, a CSS
-    variable the verse bar's blockquote multiplies its size by,
-    and the bar's line-height is locked in px (see style.css), so
-    the bar's height — and with it the whole framed layout — does
-    not move as the text grows; the sentences simply set a little
-    larger inside the same lines. dotPos is fractional, so the
-    growth tracks glides and drags smoothly rather than jumping at
-    the settle; the write itself is guarded so a steady position
-    costs nothing per frame. */
+    today (or in the past), easing to full effect at 50 days out —
+    +22% size, weight 600 → 700. (Round 60, Daniel: make the
+    enlargement "a little bit more aggressive" — roughly double
+    round 29's +11%-at-80-days. +22% is where the fit runs out:
+    the longest sentence measures 738px at the base size, so at
+    full growth it needs ~900px, and the blockquote's measure in
+    style.css now widens with this same scale so the sentence
+    keeps its single line and the bar keeps its height.) It rides
+    --verse-scale, a CSS variable the verse bar's blockquote
+    multiplies its size by, and the bar's line-height is locked in
+    px (see style.css), so the bar's height — and with it the
+    whole framed layout — does not move as the text grows; the
+    sentences simply set a little larger inside the same lines.
+    dotPos is fractional, so the growth tracks glides and drags
+    smoothly rather than jumping at the settle; the write itself
+    is guarded so a steady position costs nothing per frame. */
 let verseScaleShown = 1;
 function updateVerseGrowth() {
   const bar = document.querySelector('.verse-bar');
@@ -1274,8 +1301,8 @@ function updateVerseGrowth() {
   let weight = 600;
   if (projRows.length) {
     const ahead = Math.max(0, dotPos - todayIdx());
-    const t = Math.min(1, ahead / 80);
-    scale = 1 + 0.11 * t;
+    const t = Math.min(1, ahead / 50);
+    scale = 1 + 0.22 * t;
     weight = Math.round(600 + 100 * t);
   }
   if (Math.abs(scale - verseScaleShown) < 0.0005) return;
@@ -1655,6 +1682,8 @@ syncAppbarH();
 window.addEventListener('resize', syncAppbarH);
 window.addEventListener('load', syncAppbarH);
 
+/** A compact day label — "Tue, Dec 22" — for panel rows and
+    headings (prettyDate is the long form). */
 function shortDay(iso) {
   const [yy, mm, dd] = String(iso).slice(0, 10).split('-').map(Number);
   const wd = new Date(Date.UTC(yy, mm - 1, dd)).getUTCDay();
@@ -2020,6 +2049,9 @@ let billsById = new Map();
 let adhocById = new Map();
 let occEdit = null; // { item, date } while the change-one-day card is open
 
+/** Open the change-one-day card for one occurrence: change its
+    amount just this once, skip it, or punt it (the buttons wire
+    to occSave below). `date` is the day it lands on the road. */
 function openOccEditor(item, date) {
   if (householdReadOnly()) return; // look-only buddies get no editor
   occEdit = { item, date };
@@ -2090,11 +2122,13 @@ function openOccEditor(item, date) {
   $('occAmount').select();
 }
 
+/** Close the change-one-day card and forget what was open. */
 function closeOccEditor() {
   $('occModal').classList.add('hidden');
   occEdit = null;
 }
 
+/** The editor's amount, or null with the reason showing. */
 function occAmountOrError() {
   const v = Number($('occAmount').value);
   if (!Number.isFinite(v) || v <= 0) {
@@ -2111,6 +2145,8 @@ function occKeyDate() {
   return occEdit.item.seriesDate || occEdit.date;
 }
 
+/** File a one-time change (amount, skip, or punt) for the open
+    occurrence, then reload the road and say what happened. */
 async function occSave(body, doneText) {
   try {
     await api(`/api/bills/${occEdit.item.billId}/override`, { method: 'PUT', body: { date: occKeyDate(), ...body } });
@@ -2169,6 +2205,7 @@ $('occModal').addEventListener('click', (e) => { if (e.target === $('occModal'))
 /* ------- changing a one-time entry (it is already just once) ------- */
 let adhocEditId = null;
 
+/** Open the editor for one existing one-time entry. */
 function openAdhocEditor(id) {
   if (householdReadOnly()) return; // look-only buddies get no editor
   const a = adhocById.get(id);
@@ -2185,6 +2222,7 @@ function openAdhocEditor(id) {
   $('adhocEditDesc').select();
 }
 
+/** Close the one-time-entry editor. */
 function closeAdhocEditor() {
   $('adhocModal').classList.add('hidden');
   adhocEditId = null;
@@ -2240,6 +2278,10 @@ function retireDragHint() {
   }
   $('dotStage').classList.remove('hint-live');
 }
+/** Keep the first-screen lesson honest: the drag hint shows
+    only while there is a road to drag and the lesson hasn't
+    retired; the red-line note names the warning amount whenever
+    any day on the road dips under it. */
 function syncDragHint() {
   const has = projRows.length > 0 && projHasData;
   if (!has) $('dotHint').classList.add('hidden');
@@ -2251,6 +2293,9 @@ function syncDragHint() {
   note.classList.toggle('hidden', !red || dragHintRetired);
 }
 
+/** Send the dot gliding to a day index: the single entry point
+    for animated travel (taps on Today, arrow keys, panel jumps).
+    Interrupts any glide in flight; the physics are inline below. */
 function dotGo(idx) {
   if (!projRows.length) return;
   const target = Math.min(projRows.length - 1, Math.max(0, idx));
@@ -2398,6 +2443,8 @@ window.addEventListener('blur', stopArrowHold);
    closes it. ------- */
 let dotPanelOpen = false;
 
+/** Rebuild the dot panel for the day the dot is standing on:
+    the cash figures plus the three lists (buildPanelBills). */
 function refreshDotPanel() {
   if (!projRows.length) return;
   // Round 49: a change of standing day re-enters the panel's
@@ -2428,6 +2475,8 @@ function refreshDotPanel() {
   $('dpLow').textContent = low ? `${money(low.amount)} on ${shortDay(low.date)}` : '—';
   buildPanelBills();
 }
+/** Open the dot panel (tap the dot) — see the round-48 banner
+    above for how it opens and closes. */
 function openDotPanel() {
   if (!projRows.length || !projHasData) return;
   refreshDotPanel();
@@ -2446,6 +2495,7 @@ function openDotPanel() {
   // centred — never stretched.
   drawDotCanvas();
 }
+/** Close the dot panel — every close path lands here. */
 function closeDotPanel() {
   $('dotPanel').classList.remove('show');
   $('dotPanel').setAttribute('aria-hidden', 'true');
@@ -2464,6 +2514,8 @@ function closeDotPanel() {
   dpDayExpanded = true;
   dpComingExpanded = true;
 }
+/** The panel's "+ Add one-time" pill: close the panel and open
+    the Add form with its date set to the standing day. */
 function dotOptAdd() {
   closeDotPanel();
   const row = projRows[dotIdx];

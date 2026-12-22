@@ -89,10 +89,18 @@ test('round29: the panel cash row follows the standing day', async () => {
 test('round29: the verse grows with distance, height locked', async () => {
   const js = await served('/js/app.js');
   assert.ok(js.includes('function updateVerseGrowth()'), 'the growth is computed');
-  assert.ok(js.includes('Math.min(1, ahead / 80)'), 'full effect at 80 days out');
-  assert.ok(js.includes('1 + 0.11 * t'), 'size grows +11% at most');
+  // Round 60 (Daniel: the enlargement should be "a little bit
+  // more aggressive"): the pin moves from round 29's +11% at
+  // 80 days to +22% at 50 days — roughly double, reached sooner.
+  // +22% is the fit ceiling, not an aesthetic pick: the longest
+  // sentence measures 738px at the base size, ~900px grown, and
+  // the blockquote measure in style.css rides the same scale so
+  // the sentence keeps its single line and the bar its height.
+  assert.ok(js.includes('Math.min(1, ahead / 50)'), 'full effect at 50 days out');
+  assert.ok(js.includes('1 + 0.22 * t'), 'size grows +22% at most');
   assert.ok(js.includes("bar.style.setProperty('--verse-scale'"), 'the growth rides the CSS variable');
   const css = await served('/css/style.css');
+  assert.ok(css.includes('max-width: calc(840px * var(--verse-scale, 1))'), 'the quote measure widens with the growth');
   assert.ok(css.includes('font-size: calc(14.5px * var(--verse-scale, 1))'), 'desktop size scales');
   assert.ok(css.includes('line-height: 23.9px'), 'desktop line-height locked in px');
   assert.ok(css.includes('font-size: calc(13px * var(--verse-scale, 1))'), 'phone size scales off its own base');

@@ -10,7 +10,14 @@
       <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
     </radialGradient>
   </defs>
-  <rect width="512" height="512" fill="#eaf2fd"/>
+  <!-- The field is EXACTLY the app background (the bg variable in
+       style.css, and the manifest background_color): on the Android
+       splash the icon sits on that same color, so the dot floats on
+       the color the app opens with, no visible box around it. If
+       the app background ever changes, this fill and the manifest
+       colors change with it. (No double hyphens in this comment:
+       XML forbids them and the file would stop parsing.) -->
+  <rect width="512" height="512" fill="#f6f8fb"/>
   <g transform="translate(56 56) scale(4)">
     <circle fill="url(#dotGrad)" cx="50" cy="50" r="49"/>
     <circle fill="url(#sheen)" cx="32" cy="24" r="22"/>
