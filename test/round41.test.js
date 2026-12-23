@@ -50,7 +50,7 @@ test('round41: figures, header and verse all a notch smaller', () => {
   assert.ok(r41.includes('.dot-fig-bottom .dot-fig-amount { font-size: 1.15rem; }'), 'next-low amount 1.25 -> 1.15rem');
   assert.ok(r41.includes('.appbar-inner { padding: 6px 10px; }'), 'header row slimmer');
   assert.ok(r41.includes('.logo { font-size: 1.15rem; }'), 'wordmark a notch down');
-  assert.ok(r41.includes('font-size: calc(12.5px * var(--verse-scale, 1)); line-height: 20.7px;'), 'verse re-based at 12.5px, line-height re-locked');
+  assert.ok(r41.includes('font-size: calc(12.5px * var(--verse-scale, 1)); line-height: calc(20.7px * var(--verse-scale, 1));'), 'verse re-based at 12.5px; line-height scales with the growth since round 62');
 });
 
 test('round41: panels, cards and drawer padding trimmed; targets intact', () => {
@@ -71,5 +71,5 @@ test('round41: the round-39 mobile fixes survive', () => {
 });
 
 test('round41: the shell bumped to v40', () => {
-  assert.ok(sw.includes("const SHELL_VERSION = 'v55';"), 'SHELL_VERSION bumped v35 -> v36 (round 41) -> v37 (round 42) -> v38 (round 43) -> v39 (round 44) -> v40 (round 45) -> v41 (round 46) -> v42 (round 47) -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57) -> v52 (round 58) -> v53 (round 59) -> v54 (round 60) -> v55 (round 61)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v56';"), 'SHELL_VERSION bumped v35 -> v36 (round 41) -> v37 (round 42) -> v38 (round 43) -> v39 (round 44) -> v40 (round 45) -> v41 (round 46) -> v42 (round 47) -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57) -> v52 (round 58) -> v53 (round 59) -> v54 (round 60) -> v55 (round 61) -> v56 (round 62)');
 });

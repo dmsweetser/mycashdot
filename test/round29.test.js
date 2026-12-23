@@ -86,32 +86,36 @@ test('round29: the panel cash row follows the standing day', async () => {
   assert.ok(js.includes('nextFutureLow(dotIdx)'), 'the panel low is figured from the standing day');
 });
 
-test('round29: the verse grows with distance, height locked', async () => {
+test('round29: the verse grows with distance, bar grows with it (round 62)', async () => {
   const js = await served('/js/app.js');
   assert.ok(js.includes('function updateVerseGrowth()'), 'the growth is computed');
   // Round 60 (Daniel: the enlargement should be "a little bit
-  // more aggressive"): the pin moves from round 29's +11% at
-  // 80 days to +22% at 50 days — roughly double, reached sooner.
-  // Round 61 (Daniel: "even more obvious"): +30% at 40 days.
-  // +30% is again the fit ceiling, not an aesthetic pick: the
-  // longest sentence measures 738px at the base size, ~959px
-  // grown, and a 1024px window leaves the bar 968px of measure
-  // — probe-measured (round61-probe.js), the sentence already
-  // wraps at +35% there, and a wrap would grow the desktop bar,
-  // whose height must never move. At +30% every sentence keeps
-  // its single line at both desktop sizes, the blockquote
-  // measure in style.css rides the same scale, and on a phone
-  // the bar grows by exactly one line as the closing sentence
-  // wraps — nothing clips, nothing overflows sideways.
-  assert.ok(js.includes('Math.min(1, ahead / 40)'), 'full effect at 40 days out');
-  assert.ok(js.includes('1 + 0.30 * t'), 'size grows +30% at most');
+  // more aggressive"): round 29's +11% at 80 days became +22%
+  // at 50 days. Round 61 (Daniel: "even more obvious"): +30%
+  // at 40 days — that was the fit ceiling while the bar's
+  // height could never move: the line-height was locked in px
+  // and a wrapped sentence would have grown the bar.
+  // Round 62 (Daniel: "even more obvious", a second time): he
+  // took the trade round 61 named — the bar MAY grow taller —
+  // so the line-height now scales WITH --verse-scale and the
+  // pin moves to +55% at 35 days. Probe-chosen
+  // (round62-probe.js): at full growth the bar goes 156 ->
+  // 209px at 1280 wide (no wraps) and 156 -> 283px at 1024
+  // (two sentences wrap near the top of the ramp — the
+  // accepted trade), the phone bar 144 -> 253px, the stage
+  // stays functional everywhere (420px at 1024x768, panel
+  // opens and scrolls), and nothing clips or overflows
+  // sideways at any scale. +60% also fit but left the 1024
+  // panel's scroll window a ~44px sliver, so +55% it is.
+  assert.ok(js.includes('Math.min(1, ahead / 35)'), 'full effect at 35 days out');
+  assert.ok(js.includes('1 + 0.55 * t'), 'size grows +55% at most');
   assert.ok(js.includes("bar.style.setProperty('--verse-scale'"), 'the growth rides the CSS variable');
   const css = await served('/css/style.css');
   assert.ok(css.includes('max-width: calc(840px * var(--verse-scale, 1))'), 'the quote measure widens with the growth');
   assert.ok(css.includes('font-size: calc(14.5px * var(--verse-scale, 1))'), 'desktop size scales');
-  assert.ok(css.includes('line-height: 23.9px'), 'desktop line-height locked in px');
+  assert.ok(css.includes('line-height: calc(23.9px * var(--verse-scale, 1))'), 'desktop line-height scales with the growth (round 62: bar grows)');
   assert.ok(css.includes('font-size: calc(13px * var(--verse-scale, 1))'), 'phone size scales off its own base');
-  assert.ok(css.includes('line-height: 21.5px'), 'phone line-height locked in px');
+  assert.ok(css.includes('line-height: calc(21.5px * var(--verse-scale, 1))'), 'phone line-height scales with the growth (round 62)');
 });
 
 test('round29->34: the "Counting this one" switch is gone entirely', async () => {

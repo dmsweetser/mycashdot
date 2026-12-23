@@ -1277,32 +1277,33 @@ function armSettleTimer() {
     scroll further to the right, can the verse text get bolder and
     bigger subtly? Not a lot, but enough to notice." The growth is
     tied to how far AHEAD of today the dot is standing: nothing at
-    today (or in the past), easing to full effect at 40 days out —
-    +30% size, weight 600 → 700. (Round 60, Daniel: make the
-    enlargement "a little bit more aggressive" — roughly double
-    round 29's +11%-at-80-days, to +22% at 50 days. Round 61,
-    Daniel: "even more obvious" — +30% at 40 days, and +30% is a
-    fit ceiling, not an aesthetic pick: the longest sentence
-    measures 738px at the base size, so at +40% it would need
-    ~1033px, but a 1024px-wide window leaves the bar only 968px
-    of measure and the sentence already wraps at +35% in the
-    reference browser (probe-measured, round61-probe.js) — a wrap
-    would grow the desktop bar, whose height must never move. At
-    +30% the grown sentence is ~959px: every sentence keeps its
-    single line and the bar its height at both desktop sizes.
-    The blockquote's measure in style.css widens with this same
-    scale so the sentence keeps its line at any window wide
-    enough to hold it. On a phone the two visible sentences
-    already wrap at the base size; as the scale climbs the
-    closing sentence takes one more line and the bar grows by
-    exactly that one line (20.7px), then stays there — nothing
-    clips and nothing overflows sideways, the same graceful
-    settle round 60 shipped.) It rides --verse-scale, a CSS
-    variable the verse bar's blockquote multiplies its size by,
-    and the bar's line-height is locked in px (see style.css),
-    so the bar's height — and with it the whole framed layout —
-    does not move as the text grows on desktop; the sentences
-    simply set a little larger inside the same lines. dotPos is
+    today (or in the past), easing to full effect at 35 days out —
+    +55% size, weight 600 → 700. (The ramp's history: round 29
+    +11% at 80 days; round 60 +22% at 50; round 61 +30% at 40 —
+    and +30% was a fit ceiling, not a pick: the line-height was
+    locked in px so the bar's height could never move, and a
+    wrapped sentence would have moved it. Round 62, Daniel asked
+    for "even more obvious" a second time and took the trade he
+    had been offered: the bar MAY grow taller now. style.css
+    scales the line-height with this same variable, so the whole
+    passage zooms proportionally and the bar grows smoothly with
+    the ramp; the stage above gives up the room through the
+    frame's flex layout, and the canvas refits from the stage's
+    live height on every draw — the round-56 machinery. +55% at
+    35 days is probe-chosen (round62-probe.js, reference
+    browser): at full growth the desktop bar goes 156 -> 209px
+    at 1280 wide (no wraps, stage 679 -> 626) and 156 -> 283px
+    at 1024 wide (two sentences wrap near the top of the ramp —
+    the accepted trade — stage 547 -> 420, panel still opens
+    and scrolls); the phone bar goes 144 -> 253px (stage
+    643 -> 534; with the panel open the bar hides, round 56, so
+    the panel gets the full stage). Nothing clips and nothing
+    overflows sideways at any scale on any of the three
+    viewports. +60% also fit, but at 1024x768 it left the dot
+    panel's scroll window a ~44px sliver; +55% keeps the stage
+    at 420px there and sits mid-band of the ask.) It rides
+    --verse-scale, a CSS variable the verse bar's blockquote
+    multiplies its size and line-height by. dotPos is
     fractional, so the growth tracks glides and drags smoothly
     rather than jumping at the settle; the write itself is
     guarded so a steady position costs nothing per frame. */
@@ -1314,8 +1315,8 @@ function updateVerseGrowth() {
   let weight = 600;
   if (projRows.length) {
     const ahead = Math.max(0, dotPos - todayIdx());
-    const t = Math.min(1, ahead / 40);
-    scale = 1 + 0.30 * t;
+    const t = Math.min(1, ahead / 35);
+    scale = 1 + 0.55 * t;
     weight = Math.round(600 + 100 * t);
   }
   if (Math.abs(scale - verseScaleShown) < 0.0005) return;

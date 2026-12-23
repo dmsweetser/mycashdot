@@ -539,22 +539,34 @@ body.household-readonly #optAdd { display: none !important; }
    would wrap it and grow the bar; riding the same scale keeps
    every sentence on its own line at any distance, on any
    window wide enough to hold the grown sentence at all (~960px
-   and up). */
+   and up). Round 62: at +55% the grown sentence needs ~1145px —
+   a 1280px window still holds it on one line through this
+   widening measure, but a 1024px window cannot (~968px of
+   measure), so there the sentences wrap as they grow and the
+   bar takes the extra lines. That wrap is the accepted round-62
+   trade (the bar is allowed to grow now), and centered lines
+   keep it looking deliberate. */
 .verse-bar blockquote { max-width: calc(840px * var(--verse-scale, 1)); margin: 0 auto; padding: 0 8px; }
 /* The verse grows with the distance (round 29, Daniel): the
-   further ahead of today the dot stands, the slightly bigger and
-   bolder the passage sets — app.js rides --verse-scale from 1 at
-   today to 1.30 at 40+ days out (round 60 doubled round 29's
-   +11%-at-80-days at Daniel's word; round 61 pushed it to +30%
-   at 40 days — the largest step that keeps every sentence on
-   its own line in a 1024px window, see app.js), and steps the
-   weight 600 -> 700. The line-height is locked to the px the base size
-   used (1.65 x 14.5px), so growing the glyphs does not grow the
-   line boxes: the bar keeps its exact height and the framed
-   layout never shifts while the text swells inside it. */
+   further ahead of today the dot stands, the bigger and bolder
+   the passage sets — app.js rides --verse-scale from 1 at today
+   to 1.55 at 35+ days out, and steps the weight 600 -> 700.
+   (Rounds 29–61 grew the glyphs inside line boxes locked to the
+   base size's px, so the bar's height never moved; the locked
+   line-height was also the fit ceiling — round 61 stopped at
+   +30% because a wrapped sentence would have grown the bar.
+   Round 62, Daniel asked for "even more obvious" a second time
+   and took the trade he was offered: the line-height now scales
+   WITH --verse-scale, at the same 1.65 ratio the base size
+   used, so the whole passage zooms proportionally and the bar
+   grows taller smoothly as the dot travels forward — the stage
+   above it gives up the room, refitting through the same
+   live-measured flex frame and per-draw canvas sizing the
+   round-56 panel refit uses. Nothing clips: glyphs keep their
+   proportions inside their line boxes at every scale.) */
 .verse-bar blockquote {
   font-size: calc(14.5px * var(--verse-scale, 1));
-  line-height: 23.9px;
+  line-height: calc(23.9px * var(--verse-scale, 1));
 }
 /* Each sentence of the passage stands on its own line; Philippians
    4:13 closes it with a touch more air above — the promise gets its
@@ -1078,8 +1090,10 @@ body.household-readonly #optAdd { display: none !important; }
      passage at its usual size. */
   .verse-bar .v-first { display: none; }
   /* The distance growth applies on the phone too, off the phone's
-     own base size, with its line-height locked the same way. */
-  .verse-bar blockquote { font-size: calc(13px * var(--verse-scale, 1)); line-height: 21.5px; }
+     own base size, with its line-height scaling along (round 62:
+     the bar grows taller as the passage zooms, on the phone as
+     on the desktop). */
+  .verse-bar blockquote { font-size: calc(13px * var(--verse-scale, 1)); line-height: calc(21.5px * var(--verse-scale, 1)); }
   /* Round 56 (Daniel): while the dot panel is open, the verse
      bar steps aside entirely — display:none, no leftover
      strip or gap. The frame is a flex column, so the stage
@@ -1269,6 +1283,29 @@ body:not(.home-view) header.appbar {
    stage's other texts use). */
 .dot-date { transition: opacity 0.25s ease; }
 
+/* ---------- Round 62: the pay prompt on a short stage ----------
+   The prompt card hangs a fixed 146px under the dot's centre,
+   and the stack below the centre (figures, date, card) needs
+   ~233px of stage below the middle. While the verse bar kept
+   its height that always fit; now that the bar grows with the
+   verse (round 62), a short window's stage can shrink below
+   what the stack needs — at 1024x768 and full growth the
+   stage is 420px and the card's last ~23px, button included,
+   slid under the verse bar (round62-geom.js). On any short
+   stage the card instead stands on the stage's own bottom
+   edge, 10px clear of it, and the date line steps aside while
+   the prompt is up — the same treatment the phone block (A3)
+   already gives the date when the prompt covers it. Tall
+   stages keep the centre-anchored card exactly as before.
+   The card rule carries the .dot-stage prefix so its top:auto
+   outranks the phone blocks' centre-anchored tops wherever
+   both media queries match (a short landscape phone): this
+   block sits before the round-41 block, which stays last. */
+@media (max-height: 820px) {
+  .dot-stage .pay-prompt { top: auto; bottom: 10px; }
+  .dot-stage.has-pay-prompt .dot-date { opacity: 0; }
+}
+
 /* ---------- Round 41: the mobile size pass ----------
    Daniel, Dec 18: "make the whole app a little smaller on
    mobile — it is slightly too big and needs more room to
@@ -1327,10 +1364,13 @@ body:not(.home-view) header.appbar {
   /* Verse bar: tighter padding, and the passage sets a
      half-pixel smaller (13px -> 12.5px). The round-29
      distance growth rides --verse-scale from this new base,
-     and the line-height re-locks at the same ratio the 13px
-     base used, so the growth still never moves the frame. */
+     and the line-height keeps the same ratio the 13px base
+     used. (Round 62: the line-height scales with the growth
+     instead of re-locking, so the bar grows taller as the
+     passage zooms — the frame moves with it, by Daniel's
+     round-62 word.) */
   .verse-bar { padding: 11px 18px 13px; }
-  .verse-bar blockquote { font-size: calc(12.5px * var(--verse-scale, 1)); line-height: 20.7px; }
+  .verse-bar blockquote { font-size: calc(12.5px * var(--verse-scale, 1)); line-height: calc(20.7px * var(--verse-scale, 1)); }
 
   /* Panels and cards: a few px off the padding all round —
      lists get the room back as air between cards, not as
