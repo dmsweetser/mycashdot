@@ -16,7 +16,9 @@
      - the verse growth base is 12.5px with its line-height
        re-locked (20.7px) — and the older 13px base is gone
        from the <=700px rules;
-     - the round-39 A1 cap (100dvh - 124px) is untouched;
+     - the round-39 A1 cap is untouched BY ROUND 41 (round 63
+       later replaced its guessed constant with a derived cap —
+       see round63.test.js);
      - the shell bumped to v40 (standing every-patch rule). */
 
 const { test } = require('node:test');
@@ -65,11 +67,11 @@ test('round41: panels, cards and drawer padding trimmed; targets intact', () => 
 });
 
 test('round41: the round-39 mobile fixes survive', () => {
-  assert.ok(css.includes('max-height: calc(100dvh - 124px);'), 'A1 bills cap untouched');
+  assert.ok(css.includes('max-height: calc(100dvh - var(--appbar-h, 56px) - 34px);'), 'A1 bills cap untouched by round 41 (round 63 derived it from the measured app-bar height)');
   assert.ok(css.includes('body:not(.home-view) header.appbar'), 'frosted header untouched');
   assert.ok(css.includes('.dot-stage.has-pay-prompt .dot-date { opacity: 0; }'), 'A3 prompt/date treatment untouched');
 });
 
 test('round41: the shell bumped to v40', () => {
-  assert.ok(sw.includes("const SHELL_VERSION = 'v56';"), 'SHELL_VERSION bumped v35 -> v36 (round 41) -> v37 (round 42) -> v38 (round 43) -> v39 (round 44) -> v40 (round 45) -> v41 (round 46) -> v42 (round 47) -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57) -> v52 (round 58) -> v53 (round 59) -> v54 (round 60) -> v55 (round 61) -> v56 (round 62)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v57';"), 'SHELL_VERSION bumped v35 -> v36 (round 41) -> v37 (round 42) -> v38 (round 43) -> v39 (round 44) -> v40 (round 45) -> v41 (round 46) -> v42 (round 47) -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57) -> v52 (round 58) -> v53 (round 59) -> v54 (round 60) -> v55 (round 61) -> v56 (round 62) -> v57 (round 63)');
 });

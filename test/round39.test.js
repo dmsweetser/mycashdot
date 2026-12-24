@@ -172,11 +172,11 @@ test('round 39 pins: shell (v34 at round 39; pin moved forward each round since)
   const fs2 = require('node:fs');
   const path2 = require('node:path');
   const sw = fs2.readFileSync(path2.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v56';"), 'shell bumped v33 -> v34 (round 39) -> v35 (round 40) -> v36 (round 41) -> v37 (round 42) -> v38 (round 43) -> v39 (round 44) -> v40 (round 45) -> v41 (round 46) -> v42 (round 47) -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57) -> v52 (round 58) -> v53 (round 59) -> v54 (round 60) -> v55 (round 61) -> v56 (round 62)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v57';"), 'shell bumped v33 -> v34 (round 39) -> v35 (round 40) -> v36 (round 41) -> v37 (round 42) -> v38 (round 43) -> v39 (round 44) -> v40 (round 45) -> v41 (round 46) -> v42 (round 47) -> v43 (round 48) -> v44 (round 49) -> v45 (round 50) -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57) -> v52 (round 58) -> v53 (round 59) -> v54 (round 60) -> v55 (round 61) -> v56 (round 62) -> v57 (round 63)');
   const css = fs2.readFileSync(path2.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
   assert.ok(css.includes('body:not(.home-view) header.appbar'), 'A2: the reading-view header carries a backdrop');
   assert.ok(css.includes('.dot-stage.has-pay-prompt .dot-date'), 'A3: the date steps aside while the pay prompt is up (phone)');
   assert.ok(css.includes('.dot-stage.hint-live:has(.dot-note:not(.hidden)) .dot-hint'), 'A4: the hint moves when it and the red note are both live');
   assert.ok(css.includes('#buddyForm > div:first-child'), 'A5: the buddy email gets its own row on a phone');
-  assert.ok(css.includes('calc(100dvh - 124px)'), 'A1: the list views cap is sized for a phone');
+  assert.ok(css.includes('calc(100dvh - var(--appbar-h, 56px) - 34px)'), 'A1: the list views cap is sized for a phone (round 63 replaced the guessed 124px constant with a cap derived from the measured app-bar height — the A1 intent, a phone-sized cap, is unchanged)');
 });

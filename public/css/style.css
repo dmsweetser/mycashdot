@@ -1243,8 +1243,9 @@ body:not(.home-view) header.appbar {
      controls, same order. */
   main { padding-bottom: 20px; }
   #viewBills, #viewAdhoc {
-    max-height: calc(100vh - 124px);
-    max-height: calc(100dvh - 124px);
+    /* (The cap that stood here — 100dvh - 124px — moved to
+       the round-63 block below, which derives it from the
+       measured app-bar height instead.) */
     padding: 14px 14px 12px;
   }
   #viewBills .view-back, #viewAdhoc .view-back { margin-bottom: 8px; }
@@ -1304,6 +1305,78 @@ body:not(.home-view) header.appbar {
 @media (max-height: 820px) {
   .dot-stage .pay-prompt { top: auto; bottom: 10px; }
   .dot-stage.has-pay-prompt .dot-date { opacity: 0; }
+}
+
+/* ---------- Round 63: room for the lists on a phone ----------
+   Daniel, Dec 24, 2026: "Right now mobile when you look at
+   your bills and stuff you have hardly any real estate to be
+   able to see the actual list." Measured at 390x844 before
+   this round (round63-measure.js): the Bills panel was capped
+   at 100dvh - 124px = 720px, of which the card list itself
+   got 183.5px — a bill card is ~524px tall on a phone, so not
+   even one whole card was on screen; One-time entries got
+   313.9px against a ~323px card. The space was going to: a
+   cap constant sized by guess (46px of the viewport sat
+   unused below the panel), the back button and the title on
+   separate stacked rows, and the default 16px paragraph
+   margins around the Add buttons. The verse bar is NOT in
+   these views (it lives in the Home frame only — measured
+   0px here), so there was nothing to reclaim there.
+
+   The reclaim, phones only — desktop is untouched (the one
+   shared piece, .view-head, is display:contents there, which
+   lays its children out exactly as if the wrapper weren't
+   there):
+   1. The cap is derived, not guessed: the app bar's real
+      height (app.js already measures it into --appbar-h for
+      the Home frame) + main's top padding after the lift
+      below (12px) + main's bottom padding (20px) + 2px of
+      slack, so the panel ends where the screen does and the
+      page still never scrolls in these views. The panel also
+      gives back its bottom margin (dead air under the last
+      thing on the page) and lifts 10px into main's top
+      padding. Net at 390x844: the panel goes 720 -> 754px.
+   2. The back button and the title share one row (.view-head
+      becomes a flex row): +33px to the list in both views.
+   3. The Add rows keep their buttons and lose the default
+      paragraph margins around them: +16px in each view.
+      The Archived toggle row under the bills list is the
+      same shape of chrome and gets the same trim.
+   Card content, fonts and every 44px target are unchanged —
+   the win is viewport height, not denser cards. What was
+   deliberately NOT touched: the two intro paragraphs in
+   Bills (they carry real instructions) and the vote slots
+   pinned under the bills list (round 20's feature, Daniel's
+   call) — measured at ~116px and ~126px; they are the
+   biggest remaining chrome, named here so the trade is on
+   the record. */
+.view-head { display: contents; }
+
+@media (max-width: 700px) {
+  .view-head {
+    display: flex; align-items: center; gap: 12px; margin-bottom: 10px;
+  }
+  #viewBills .view-head, #viewAdhoc .view-head { margin-bottom: 8px; }
+  .view-head .view-back,
+  #viewBills .view-head .view-back, #viewAdhoc .view-head .view-back { margin: 0; }
+  .view-head h2,
+  #viewBills .view-head h2, #viewAdhoc .view-head h2 { margin: 0; }
+
+  #viewBills, #viewAdhoc {
+    margin-top: -10px;
+    margin-bottom: 0;
+    max-height: calc(100vh - var(--appbar-h, 56px) - 34px);
+    max-height: calc(100dvh - var(--appbar-h, 56px) - 34px);
+  }
+  #viewBills .add-row { margin: 6px 0 10px; }
+  #viewAdhoc .action-pair { margin: 6px 0 10px; }
+  /* The Archived toggle is the same shape of chrome — a
+     button in a default-margined paragraph — and with a
+     filed-away bill present it was taking ~86px of the
+     panel. Its paragraph margins go; the 44px toggle and
+     the section's behavior are unchanged. */
+  #archivedWrap { margin-top: 8px; }
+  #archivedWrap > p { margin: 0; }
 }
 
 /* ---------- Round 41: the mobile size pass ----------

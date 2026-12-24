@@ -381,8 +381,15 @@
     </div>
 
     <div class="panel view hidden col" id="accountsPanel">
-      <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
-      <h2>Accounts</h2>
+      <!-- Round 63: the back button and the title share one
+           wrapper. On a wide screen the wrapper is display:
+           contents — the two stack exactly as they always have.
+           On a phone they sit on ONE row, so the view's content
+           starts a full title-line higher. -->
+      <div class="view-head">
+        <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
+        <h2>Accounts</h2>
+      </div>
       <div id="plaidArea">
         <p class="muted" id="plaidStatus">Checking bank connection…</p>
         <p>
@@ -418,12 +425,14 @@
     </div>
 
     <div class="panel view hidden col" id="viewBills">
-      <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
-      <h2>Bills &amp; income</h2>
+      <div class="view-head">
+        <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
+        <h2>Bills &amp; income</h2>
+      </div>
       <p class="muted">Every bill starts on its first date and repeats from there. Nothing ever shows up before that first date.</p>
       <p class="muted edit-hint">Every card below is the bill itself — change anything right on the card and it saves as you type. There's no Edit button to hunt for.</p>
       <p class="muted hidden" id="billsReadonlyNote"></p>
-      <p><button class="btn" id="addBillBtn" type="button">+ Add a bill or income</button></p>
+      <p class="add-row"><button class="btn" id="addBillBtn" type="button">+ Add a bill or income</button></p>
       <div class="list-tools">
         <label for="billSortSel">Sort by</label>
         <select id="billSortSel">
@@ -516,8 +525,10 @@
     </div>
 
     <div class="panel view hidden col" id="viewAdhoc">
-      <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
-      <h2>One-time entries</h2>
+      <div class="view-head">
+        <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
+        <h2>One-time entries</h2>
+      </div>
       <p class="action-pair"><button class="btn" id="addAdhocBtn" type="button">+ Add a one-time entry</button>
       <button class="btn secondary" id="voiceBtnList" type="button">🎙 Say a one-time entry</button></p>
       <p class="muted edit-hint">Each entry below is ready to change — fix anything right on its card and it saves as you type.</p>
@@ -594,8 +605,10 @@
     </div>
 
     <div class="panel view hidden col" id="viewBuddies">
-      <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
-      <h2>Buddies</h2>
+      <div class="view-head">
+        <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
+        <h2>Buddies</h2>
+      </div>
       <p class="muted">Share your money picture with someone you trust — a spouse, a parent, a grown-up kid. Type their email, pick what they can do, and you're set. When they sign in with that email, your money shows up for them.</p>
       <form id="buddyForm" class="grid">
         <div>
