@@ -429,8 +429,16 @@
         <p class="view-back"><button class="btn secondary small back-home" type="button">← Home</button></p>
         <h2>Bills &amp; income</h2>
       </div>
-      <p class="muted">Every bill starts on its first date and repeats from there. Nothing ever shows up before that first date.</p>
-      <p class="muted edit-hint">Every card below is the bill itself — change anything right on the card and it saves as you type. There's no Edit button to hunt for.</p>
+      <p class="muted bills-intro-full">Every bill starts on its first date and repeats from there. Nothing ever shows up before that first date.</p>
+      <p class="muted edit-hint bills-intro-full">Every card below is the bill itself — change anything right on the card and it saves as you type. There's no Edit button to hunt for.</p>
+      <!-- Round 64: on a phone the two paragraphs above give
+           their height to the list and these two short lines
+           carry the same guidance (see the round-64 CSS block).
+           Wider screens never see them. The second line keeps
+           .edit-hint, so read-only buddies don't see it —
+           exactly as with the full text. -->
+      <p class="muted bills-intro-short">Every bill starts on its first date and repeats from there.</p>
+      <p class="muted edit-hint bills-intro-short">Change anything on a card and it saves as you type.</p>
       <p class="muted hidden" id="billsReadonlyNote"></p>
       <p class="add-row"><button class="btn" id="addBillBtn" type="button">+ Add a bill or income</button></p>
       <div class="list-tools">
@@ -457,20 +465,32 @@
         <p class="filter-count muted hidden" id="billFilterCount" role="status"></p>
         <p class="filter-empty muted hidden" id="billFilterEmpty"></p>
       </div>
-      <div id="billsList" class="card-list"></div>
-      <!-- Round 44: filed-away bills live here — out of the active
-           list, still on the road's past, one tap to bring back. -->
-      <div id="archivedWrap" class="hidden">
-        <p><button class="link-btn" type="button" id="archivedToggle" aria-expanded="false">Archived (0) ▸</button></p>
-        <div id="archivedList" class="card-list hidden"></div>
-      </div>
-      <div class="vote-slot hidden">
-        <button type="button" class="vote-btn" data-vote="auto-sort">I would pay to have my bank transactions sorted into my budget for me.</button>
-        <span class="vote-note muted hidden"></span>
-      </div>
-      <div class="vote-slot hidden">
-        <button type="button" class="vote-btn" data-vote="spending-buckets">I would pay for spending buckets that tell me if I'm ahead or behind for the pay period.</button>
-        <span class="vote-note muted hidden"></span>
+      <!-- Round 64: the list, the Archived section and the two
+           vote slots travel together in one .list-scroll wrap.
+           On wide screens the wrap is display:contents — the
+           three lay out in this panel exactly as they always
+           have (the list scrolls, the rest is fixed chrome).
+           On a phone the wrap itself becomes the scroller, so
+           the Archived section and the vote buttons scroll
+           with the cards instead of taxing the list's height;
+           the buttons wait at the very bottom, after the last
+           card and the Archived section. -->
+      <div class="list-scroll">
+        <div id="billsList" class="card-list"></div>
+        <!-- Round 44: filed-away bills live here — out of the active
+             list, still on the road's past, one tap to bring back. -->
+        <div id="archivedWrap" class="hidden">
+          <p><button class="link-btn" type="button" id="archivedToggle" aria-expanded="false">Archived (0) ▸</button></p>
+          <div id="archivedList" class="card-list hidden"></div>
+        </div>
+        <div class="vote-slot hidden">
+          <button type="button" class="vote-btn" data-vote="auto-sort">I would pay to have my bank transactions sorted into my budget for me.</button>
+          <span class="vote-note muted hidden"></span>
+        </div>
+        <div class="vote-slot hidden">
+          <button type="button" class="vote-btn" data-vote="spending-buckets">I would pay for spending buckets that tell me if I'm ahead or behind for the pay period.</button>
+          <span class="vote-note muted hidden"></span>
+        </div>
       </div>
     </div>
 

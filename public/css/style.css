@@ -1379,6 +1379,65 @@ body:not(.home-view) header.appbar {
   #archivedWrap > p { margin: 0; }
 }
 
+/* ---------- Round 64: the Bills view, squeezed further ----------
+   Daniel, Dec 24, 2026, chose it himself from the round-63
+   report: "Squeeze the Bills view further — shorten the intro
+   and relocate the vote buttons." Round 63 named the two
+   biggest remaining chrome blocks in Bills & income and left
+   them as his call; this is the call being carried out.
+   Phones only, and Bills & income only — every other view
+   and every wide screen is untouched.
+
+   1. The intro: the two full paragraphs (~116px with their
+      margins at 390px wide) step aside on a phone for two
+      short lines carrying the same guidance — a bill starts
+      on its first date and repeats; change anything on a
+      card and it saves as you type. The full text stays in
+      the page and still shows on wider screens. The short
+      edit line keeps .edit-hint, so a read-only buddy (who
+      never sees the full edit paragraph) doesn't see it
+      either; the buddy's own note still shows instead.
+   2. The vote buttons: the auto-sort and spending-buckets
+      slots (~126px of fixed panel height) move into the
+      scrolling flow. The list, the Archived section and the
+      slots now sit in a .list-scroll wrap: display:contents
+      on wide screens, so the desktop panel lays out exactly
+      as before — the list scrolls itself and the slots stay
+      pinned beneath it. On a phone the wrap becomes the
+      scroller and the card lists inside it stop scrolling
+      on their own; the slots wait at the very bottom of the
+      scroll, after the last card and the Archived section —
+      still in the place the features would live (round 20's
+      intent), just no longer taxing the first screen. Their
+      words, toggle and guest handling are app.js's and do
+      not change; only their seat moves, and only on phones.
+   Measured at 390x844 (round64-measure.js, the round-63
+   fixture): the visible window onto the cards goes
+   265.7 -> 451.1px with no archived bill and 217.7 -> 451.1px
+   with one (the Archived row scrolls away with the cards
+   instead of subtracting its height up front) — the first
+   card shows 86% of itself instead of 51%/42%. A whole
+   ~524px card still doesn't fit; the chrome that remains
+   (head row, Add, sort, filter) is fixed cost this round
+   was not asked to touch. */
+.list-scroll { display: contents; }
+.bills-intro-short { display: none; }
+
+@media (max-width: 700px) {
+  #viewBills .bills-intro-full { display: none; }
+  #viewBills .bills-intro-short { display: block; }
+
+  #viewBills .list-scroll {
+    display: flex; flex-direction: column; gap: 8px;
+    flex: 1 1 auto; min-height: 0;
+    overflow-y: auto; overscroll-behavior: contain;
+  }
+  /* Inside the wrap the card lists are plain stacks again —
+     the wrap does the scrolling. Scoped to #viewBills: the
+     entries list next door keeps its own scroller. */
+  #viewBills .card-list { flex: none; overflow-y: visible; }
+}
+
 /* ---------- Round 41: the mobile size pass ----------
    Daniel, Dec 18: "make the whole app a little smaller on
    mobile — it is slightly too big and needs more room to
