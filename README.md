@@ -2,6 +2,8 @@
 
 **Know where your money is — and where it's going.**
 
+**[Try it live →](https://mycashdot.com)**
+
 MyCashDot reproduces, as a web app, the cash-flow process behind a
 hand-built spreadsheet budget: recurring bills and income project
 forward day by day, one-off entries adjust the picture, and you can see
