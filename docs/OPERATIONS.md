@@ -47,12 +47,21 @@ users are never disrupted:
   Compose project, its own data volume, and its own domain or
   subdomain (DNS A record to the same droplet IP).
 - The Caddy container is the single public door (ports 80/443) and
-  routes by hostname. Today it lives in this app's Compose project
-  and reaches the app container on that project's network; the
-  first additional app should move Caddy onto a shared external
-  Docker network that every app's Compose project joins, with one
-  site block per app in the Caddyfile. Do that move as part of
-  adding that app, in one planned change — not speculatively.
+  routes by hostname. It lives in this app's Compose project.
+  **Dec 28, 2026: the shared-network move is DONE** — Caddy also
+  sits on the external Docker network `usefulthings`, which each
+  additional app's Compose project joins; Caddy reaches them by
+  container name, one site block per app in the Caddyfile. The
+  droplet's current compose/Caddyfile are kept as
+  `/root/compose.r65.keep` (md5 `42cab1c6…`) and
+  `/root/Caddyfile.r65.keep` (md5 `de7a3b58…`); the pre-change
+  pair is `/root/*.pre-licketysplit.keep`.
+- **Second tenant (Dec 28, 2026): LicketySplit** — `/opt/licketysplit`,
+  its own Compose project and volume, live at
+  https://162-243-226-59.sslip.io (an sslip.io name for the droplet
+  IP, because it has no domain of its own yet; a real Let's
+  Encrypt certificate, so its PWA and Secure cookies work). Its
+  repo's `docs/MAINTENANCE.md` is its operating guide.
 - Headroom measured Dec 28, 2026: ~147 MB of RAM available (of
   ~458 MB total, plus a 1 GB swapfile) and ~2.0 GB of disk free
   (of 8.7 GB). One more small app fits; check both numbers again
