@@ -34,6 +34,31 @@ next low point, and what needs paying, all visible at a glance.
   identical manual product. Production currently runs the free
   edition.
 
+## The host (shared, from Dec 28, 2026)
+
+The production droplet is named **UsefulThings** — both in
+DigitalOcean (where it also sits in the **UsefulThings** project)
+and as the machine's own hostname — because it is the shared host
+for the owner's small apps, not a MyCashDot-only box. MyCashDot is
+the first tenant. Ground rules for adding another app, so existing
+users are never disrupted:
+
+- Each app gets its own directory under `/opt/`, its own Docker
+  Compose project, its own data volume, and its own domain or
+  subdomain (DNS A record to the same droplet IP).
+- The Caddy container is the single public door (ports 80/443) and
+  routes by hostname. Today it lives in this app's Compose project
+  and reaches the app container on that project's network; the
+  first additional app should move Caddy onto a shared external
+  Docker network that every app's Compose project joins, with one
+  site block per app in the Caddyfile. Do that move as part of
+  adding that app, in one planned change — not speculatively.
+- Headroom measured Dec 28, 2026: ~147 MB of RAM available (of
+  ~458 MB total, plus a 1 GB swapfile) and ~2.0 GB of disk free
+  (of 8.7 GB). One more small app fits; check both numbers again
+  before adding anything, and watch disk first — it is the
+  tighter of the two.
+
 ## Local development
 
 ```bash
