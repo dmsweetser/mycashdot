@@ -504,6 +504,11 @@ CREATE TABLE IF NOT EXISTS low_alert_sends (
 -- applyMatchOps in src/match.js) — the record the day view's
 -- undo plays backwards before removing the checkpoint.
 -- Round-65 checkpoints have no journal (note NULL).
+-- Round 67: the note becomes an object, {journal, adhocWatermark}
+-- — the watermark is the highest adhoc id at match time, so an
+-- ad-hoc typed in after the match rides on top of the checkpoint
+-- instead of being absorbed by it (see parseCheckpointNote in
+-- src/projection.js; every older note shape still parses).
 CREATE TABLE IF NOT EXISTS balance_checkpoints (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

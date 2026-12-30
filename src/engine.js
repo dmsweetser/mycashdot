@@ -372,6 +372,18 @@ const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
  *   exactly as they always have. The row for a checkpoint date
  *   carries `checkpoint: {balance, residue}` so the day view can
  *   show the match. Absent (the default), nothing changes at all.
+ *   Round 67: a checkpoint may also carry `adhocWatermark` (the
+ *   highest ad-hoc id that existed when the match was applied —
+ *   the adhoc table is AUTOINCREMENT, so ids are insertion order)
+ *   and `adhocExcludeIds` (the match's own one-off ids). The
+ *   checkpoint is a snapshot of the bank at match time, so an
+ *   ad-hoc typed in AFTER the match cannot be inside its number:
+ *   entries dated the checkpoint day with an id above the
+ *   watermark (and not excluded) apply ON TOP of the checkpoint
+ *   balance, and later days count forward from the topped-up
+ *   figure. Bills and income on the day stay absorbed either
+ *   way. A checkpoint with no watermark recorded keeps the
+ *   round-65 behavior — everything on the day is absorbed.
  * @returns {{rows: Array, summary: object}}
  *   rows[i] = {date, incomeIn, billsOut, adhocNet, balance, due:[...]}
  *   where balance is the END-of-day balance and due lists that day's items
@@ -472,11 +484,17 @@ function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = []
     }
   }
 
-  // Ad-hoc net per day (signed: positive in, negative out).
+  // Ad-hoc net per day (signed: positive in, negative out), plus
+  // the entries themselves by day — a checkpoint day needs them
+  // one by one (round 67: only the ones typed in after the match
+  // ride on top of the checkpoint; see the walk below).
   const adhocByDate = new Map();
+  const adhocEntriesByDate = new Map();
   for (const entry of adhoc) {
     if (entry.date < startDate || entry.date > endDate) continue;
     adhocByDate.set(entry.date, (adhocByDate.get(entry.date) || 0) + entry.amount);
+    if (!adhocEntriesByDate.has(entry.date)) adhocEntriesByDate.set(entry.date, []);
+    adhocEntriesByDate.get(entry.date).push({ id: entry.id ?? null, amount: entry.amount });
     addDue(entry.date, {
       name: entry.description,
       amount: round2(entry.amount),
@@ -488,7 +506,9 @@ function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = []
   /* Round 65 (Match the bank): checkpoints by date. A checkpoint
      is the bank's own number for its day, so the walk takes it as
      the day's ending balance outright — the day's flows (listed in
-     `due` as always) are already inside it and are NOT added. */
+     `due` as always) are already inside it and are NOT added.
+     Round 67: the watermark fields ride along internally; the
+     row still stamps only {balance, residue} for the day view. */
   const cpByDate = new Map();
   if (checkpoints) {
     const list = checkpoints instanceof Map
@@ -496,7 +516,12 @@ function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = []
       : checkpoints;
     for (const cp of list) {
       if (cp && cp.date && Number.isFinite(cp.balance)) {
-        cpByDate.set(cp.date, { balance: round2(cp.balance), residue: round2(cp.residue ?? 0) });
+        cpByDate.set(cp.date, {
+          balance: round2(cp.balance),
+          residue: round2(cp.residue ?? 0),
+          adhocWatermark: Number.isFinite(cp.adhocWatermark) ? cp.adhocWatermark : undefined,
+          adhocExcludeIds: cp.adhocExcludeIds ? new Set(cp.adhocExcludeIds) : null,
+        });
       }
     }
   }
@@ -515,8 +540,29 @@ function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = []
     }
     const adhocNet = round2(adhocByDate.get(date) || 0);
     const cp = cpByDate.get(date);
-    if (cp) balance = cp.balance; // set, not added to — see the note above
-    else balance = round2(balance + incomeIn - billsOut + adhocNet);
+    if (cp) {
+      /* Set, not added to — see the note above. Round 67: plus
+         the day's ad-hocs that were typed in AFTER the match
+         (id above the watermark, and not one of the match's own
+         one-offs). Those are not inside the bank's snapshot, so
+         they land on top of it — "it should start with the bank
+         as the basis, but ad hoc should still come out" — and
+         because the walk is sequential, every later day counts
+         forward from the topped-up balance on its own. An entry
+         with no id cannot prove it came after the match, so it
+         stays inside the snapshot. */
+      let onTop = 0;
+      if (cp.adhocWatermark !== undefined) {
+        for (const e of adhocEntriesByDate.get(date) || []) {
+          if (e.id === null || e.id <= cp.adhocWatermark) continue;
+          if (cp.adhocExcludeIds && cp.adhocExcludeIds.has(e.id)) continue;
+          onTop += e.amount;
+        }
+      }
+      balance = round2(cp.balance + onTop);
+    } else {
+      balance = round2(balance + incomeIn - billsOut + adhocNet);
+    }
     rows.push({
       date,
       incomeIn: round2(incomeIn),
@@ -524,7 +570,7 @@ function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = []
       adhocNet,
       balance,
       due,
-      ...(cp ? { checkpoint: cp } : {}),
+      ...(cp ? { checkpoint: { balance: cp.balance, residue: cp.residue } } : {}),
     });
   }
 

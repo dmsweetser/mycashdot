@@ -48,11 +48,20 @@
  * with one guard: a "from now on" amount is restored only when
  * the bill still wears the amount the match set, so an undo
  * never stomps a later edit of Daniel's own.
+ *
+ * Round 67: the note also records the ad-hoc watermark (see
+ * adhocWatermark below) — the checkpoint is the bank at match
+ * time, so a one-time entry typed in AFTER the match is not
+ * inside its number and has to ride on top of it in the walk.
+ * Daniel reported exactly that gap on his live data the day
+ * round 66 shipped: an ad-hoc added after matching moved
+ * nothing. Bills on the day stay absorbed; ad-hocs are the
+ * one flow a person can still add to a matched day by hand.
  * ================================================================== */
 
 const { attachArchiveSpans } = require('./db');
 const engine = require('./engine');
-const { projectionStart, loadCheckpoints } = require('./projection');
+const { projectionStart, loadCheckpoints, journalOf } = require('./projection');
 
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 const toCents = (n) => Math.round(n * 100);
@@ -373,18 +382,34 @@ function reverseJournal(db, ownerId, journal) {
   }
 }
 
-/** The journal a checkpoint carries, parsed from its note
- *  column. Anything that isn't a JSON array — a round-65
- *  checkpoint, a hand-written note — is no journal at all, and
- *  removing that checkpoint just removes the checkpoint. */
-function journalOf(checkpointRow) {
-  if (!checkpointRow || typeof checkpointRow.note !== 'string') return null;
-  try {
-    const parsed = JSON.parse(checkpointRow.note);
-    return Array.isArray(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
+/* The journal a checkpoint carries is parsed in
+ * src/projection.js (parseCheckpointNote / journalOf) — the
+ * note format is shared with the projection's checkpoint
+ * loading, and it lives there so this module's require of
+ * projection stays one-directional. journalOf is re-exported
+ * below for the routes. */
+
+/**
+ * The ad-hoc watermark a fresh match records (round 67): the
+ * highest ad-hoc id in the household RIGHT NOW — called after
+ * the interview's one-offs are filed, so they sit at or below
+ * it. The adhoc table is AUTOINCREMENT, so ids are insertion
+ * order: anything typed in later carries a higher id, which
+ * is how the engine knows it cannot be inside the bank's
+ * snapshot and must ride on top of the checkpoint instead.
+ */
+function adhocWatermark(db, ownerId) {
+  const row = db.prepare('SELECT MAX(id) AS m FROM adhoc WHERE user_id = ?').get(ownerId);
+  return row && row.m != null ? row.m : 0;
+}
+
+/** The note a fresh checkpoint carries (round 67): the ops
+ *  journal and the watermark, as one JSON object. Round 66
+ *  wrote the journal alone (a bare array); both formats —
+ *  and round 65's empty note — still parse (see
+ *  parseCheckpointNote in src/projection.js). */
+function checkpointNote(journal, watermark) {
+  return JSON.stringify({ journal, adhocWatermark: watermark });
 }
 
 module.exports = {
@@ -393,6 +418,8 @@ module.exports = {
   applyMatchOps,
   reverseJournal,
   journalOf,
+  adhocWatermark,
+  checkpointNote,
   MatchValidation,
   round2,
   toCents,

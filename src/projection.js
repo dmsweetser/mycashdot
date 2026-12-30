@@ -37,12 +37,81 @@ function projectionStart(user, today = engine.todayISOInZone(user && user.timezo
   };
 }
 
+/**
+ * A checkpoint's note column, parsed. The format grew up in
+ * rounds: round 65 wrote nothing (NULL); round 66 wrote the
+ * match's ops journal as a bare JSON array; round 67 writes an
+ * object, { journal: [...], adhocWatermark: N } — the journal
+ * the day view's undo plays backwards, plus the watermark the
+ * engine needs (the highest ad-hoc id that existed when the
+ * match was applied; see projectDaily). Anything unreadable
+ * parses to no journal and no watermark, exactly like a
+ * round-65 row.
+ * @returns {{journal: ?Array, adhocWatermark: (number|undefined)}}
+ */
+function parseCheckpointNote(note) {
+  if (typeof note !== 'string') return { journal: null, adhocWatermark: undefined };
+  let parsed;
+  try {
+    parsed = JSON.parse(note);
+  } catch {
+    return { journal: null, adhocWatermark: undefined };
+  }
+  if (Array.isArray(parsed)) return { journal: parsed, adhocWatermark: undefined };
+  if (parsed && typeof parsed === 'object') {
+    return {
+      journal: Array.isArray(parsed.journal) ? parsed.journal : null,
+      adhocWatermark: Number.isFinite(parsed.adhocWatermark) ? parsed.adhocWatermark : undefined,
+    };
+  }
+  return { journal: null, adhocWatermark: undefined };
+}
+
+/** The journal a checkpoint carries (round 66), in any of the
+ *  note formats above — null when the checkpoint has none, in
+ *  which case removing it just removes the checkpoint. */
+function journalOf(checkpointRow) {
+  if (!checkpointRow) return null;
+  return parseCheckpointNote(checkpointRow.note).journal;
+}
+
 /** The household's "Match the bank" checkpoints (round 65), in
- *  the shape the engine takes: {date, balance, residue} rows. */
+ *  the shape the engine takes: {date, balance, residue} rows,
+ *  plus (round 67) the ad-hoc watermark and the match's own
+ *  one-off ids for the engine's on-top rule.
+ *
+ *  A checkpoint that carries no watermark of its own (rounds
+ *  65/66) falls back: the watermark is the highest ad-hoc id
+ *  dated BEFORE the checkpoint day (0 when there are none).
+ *  Entries dated the checkpoint day itself that the match did
+ *  not create cannot be told from ones typed in after it —
+ *  ids carry no clock but their order — so the fallback also
+ *  excludes the journal's one-off ids explicitly: the match's
+ *  own entries stay inside the bank's number, and anything
+ *  else dated that day rides on top. */
 function loadCheckpoints(db, userId) {
-  return db
-    .prepare('SELECT date, balance, residue FROM balance_checkpoints WHERE user_id = ? ORDER BY date')
+  const rows = db
+    .prepare('SELECT date, balance, residue, note FROM balance_checkpoints WHERE user_id = ? ORDER BY date')
     .all(userId);
+  const maxAdhocBefore = db.prepare('SELECT MAX(id) AS m FROM adhoc WHERE user_id = ? AND date < ?');
+  return rows.map((row) => {
+    const { journal, adhocWatermark } = parseCheckpointNote(row.note);
+    const oneoffIds = (journal || [])
+      .filter((op) => op && op.type === 'oneoff' && Number.isInteger(op.adhoc_id))
+      .map((op) => op.adhoc_id);
+    let watermark = adhocWatermark;
+    if (watermark === undefined) {
+      const r = maxAdhocBefore.get(userId, row.date);
+      watermark = r && r.m != null ? r.m : 0;
+    }
+    return {
+      date: row.date,
+      balance: row.balance,
+      residue: row.residue,
+      adhocWatermark: watermark,
+      adhocExcludeIds: oneoffIds,
+    };
+  });
 }
 
 /**
@@ -85,4 +154,4 @@ function todayBalance(owner, today = engine.todayISOInZone(owner && owner.timezo
   return { balance: summary.balanceOn(today) ?? summary.startingBalance, hasData, start };
 }
 
-module.exports = { projectionStart, todayBalance, loadCheckpoints };
+module.exports = { projectionStart, todayBalance, loadCheckpoints, parseCheckpointNote, journalOf };

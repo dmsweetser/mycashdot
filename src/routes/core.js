@@ -850,11 +850,16 @@ router.post('/match/apply', auth.requireAuth, household.resolveHousehold, househ
       /* The journal rides on the checkpoint's note column, so
          taking the match off its day can undo exactly what it
          did (see the delete below). Matching again the same
-         day replaces the checkpoint — and the journal with it. */
+         day replaces the checkpoint — and the journal with it.
+         Round 67: the note also carries the ad-hoc watermark,
+         taken AFTER the interview's one-offs are filed — the
+         line between "already inside the bank's number" and
+         "typed in later, rides on top" (see match.js). */
+      const watermark = match.adhocWatermark(db, owner.id);
       db.prepare(
         `INSERT INTO balance_checkpoints (user_id, date, balance, residue, note) VALUES (?, ?, ?, ?, ?)
            ON CONFLICT (user_id, date) DO UPDATE SET balance = excluded.balance, residue = excluded.residue, note = excluded.note, created_at = datetime('now')`
-      ).run(owner.id, today, bankToday, finalResidue, JSON.stringify(journal));
+      ).run(owner.id, today, bankToday, finalResidue, match.checkpointNote(journal, watermark));
       return finalResidue;
     })();
   } catch (err) {
