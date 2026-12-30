@@ -317,6 +317,15 @@
             <button class="dp-add" id="optAdd" type="button">
               <span class="opt-label">+ Add one-time</span><span class="opt-sub" id="optAddSub"></span>
             </button>
+            <!-- Round 65: Match the bank — the panel's quiet
+                 last row, under everything else. It opens the
+                 match card: type the balance the bank shows,
+                 check off what really happened, and the app
+                 lines itself back up with the bank. Nothing
+                 about it lives on the home screen. -->
+            <button class="dp-match" id="dpMatch" type="button">
+              <span class="dp-match-label">Match the bank</span><span class="dp-match-sub">when the numbers don't line up</span>
+            </button>
           </div>
         </div>
         <div class="dot-empty hidden" id="dotEmpty">
@@ -807,6 +816,45 @@
       <button class="btn secondary" id="occCancel" type="button">Cancel</button>
     </div>
     <p class="error-text" id="occError"></p>
+  </div>
+</div>
+
+<!-- Match the bank (round 65): three quiet steps on one card.
+     First the bank's number, then — only when it disagrees with
+     the app's — the short list of recent bills that could
+     explain the difference, checked off as what really happened.
+     Cancelling at any step writes nothing at all. -->
+<div class="modal hidden" id="matchModal">
+  <div class="modal-card">
+    <h3>Match the bank</h3>
+    <div id="matchStepAsk">
+      <label class="occ-amount" for="matchBank">What's in the bank right now? ($)
+        <input id="matchBank" type="number" step="0.01">
+      </label>
+      <p class="muted" id="matchModelLine"></p>
+      <div class="modal-actions">
+        <button class="btn" id="matchCheck" type="button">Check</button>
+        <button class="btn secondary" id="matchCancelAsk" type="button">Cancel</button>
+      </div>
+      <p class="error-text" id="matchErrorAsk"></p>
+    </div>
+    <div id="matchStepDone" class="hidden">
+      <p>You're matched — nothing to fix.</p>
+      <div class="modal-actions">
+        <button class="btn" id="matchDoneClose" type="button">Done</button>
+      </div>
+    </div>
+    <div id="matchStepExplain" class="hidden">
+      <p class="muted" id="matchGapLine"></p>
+      <p class="match-list-help">Check the ones that match what really happened. Tap an amount to fix it — this time only.</p>
+      <div id="matchList"></div>
+      <p class="match-residue" id="matchResidueLine"></p>
+      <div class="modal-actions">
+        <button class="btn" id="matchApply" type="button">Match it</button>
+        <button class="btn secondary" id="matchCancelExplain" type="button">Cancel</button>
+      </div>
+      <p class="error-text" id="matchErrorExplain"></p>
+    </div>
   </div>
 </div>
 

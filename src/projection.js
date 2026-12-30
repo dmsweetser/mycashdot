@@ -37,6 +37,14 @@ function projectionStart(user, today = engine.todayISOInZone(user && user.timezo
   };
 }
 
+/** The household's "Match the bank" checkpoints (round 65), in
+ *  the shape the engine takes: {date, balance, residue} rows. */
+function loadCheckpoints(db, userId) {
+  return db
+    .prepare('SELECT date, balance, residue FROM balance_checkpoints WHERE user_id = ? ORDER BY date')
+    .all(userId);
+}
+
 /**
  * The owner's balance for `today`, exactly as the home screen
  * figures it: the same start, the same bills / one-time entries /
@@ -72,8 +80,9 @@ function todayBalance(owner, today = engine.todayISOInZone(owner && owner.timezo
     adhoc,
     overrides,
     paidMarks,
+    checkpoints: loadCheckpoints(db, owner.id),
   });
   return { balance: summary.balanceOn(today) ?? summary.startingBalance, hasData, start };
 }
 
-module.exports = { projectionStart, todayBalance };
+module.exports = { projectionStart, todayBalance, loadCheckpoints };

@@ -491,6 +491,27 @@ CREATE TABLE IF NOT EXISTS low_alert_sends (
   PRIMARY KEY (user_id, date)
 );
 
+-- "Match the bank" checkpoints (round 65): when a person lines the
+-- app up with their real bank balance, that day gets a checkpoint —
+-- the balance the bank actually showed, planted on the day it was
+-- true. The engine re-bases on it: that day's ending balance IS the
+-- checkpoint (the day's own activity is treated as already inside
+-- it), and every later day counts forward from it. residue is the
+-- part of the difference the match could not explain — kept, not
+-- hidden, so the day view can say so in plain words. One checkpoint
+-- per household per day: matching again the same day replaces it.
+CREATE TABLE IF NOT EXISTS balance_checkpoints (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  balance REAL NOT NULL,            -- the bank's balance on this day, as typed in
+  residue REAL NOT NULL DEFAULT 0,  -- the signed part of the gap the match left unexplained
+  note TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (user_id, date)
+);
+CREATE INDEX IF NOT EXISTS idx_balance_checkpoints_user ON balance_checkpoints(user_id);
+
 CREATE TABLE IF NOT EXISTS plaid_transactions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

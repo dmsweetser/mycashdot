@@ -363,6 +363,15 @@ const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
  *   today — a bill paid today belongs in it even when its due day
  *   has passed; one paid on an earlier day does not). Marks without
  *   a readable stamp simply carry no `paidOn`.
+ * @param {Array|Map} [args.checkpoints] "Match the bank" balance
+ *   checkpoints (round 65): {date, balance, residue} rows (or a Map
+ *   keyed by date). On a checkpoint date the day's ending balance
+ *   is SET to the checkpoint balance — that day's flows are treated
+ *   as already inside it and are not added — and every later day
+ *   counts forward from it. Days before the checkpoint accumulate
+ *   exactly as they always have. The row for a checkpoint date
+ *   carries `checkpoint: {balance, residue}` so the day view can
+ *   show the match. Absent (the default), nothing changes at all.
  * @returns {{rows: Array, summary: object}}
  *   rows[i] = {date, incomeIn, billsOut, adhocNet, balance, due:[...]}
  *   where balance is the END-of-day balance and due lists that day's items
@@ -374,7 +383,7 @@ const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
  *   the window it is the lowest balance in the whole window.
  *   dueNext7Days covers [startDate, startDate + 6 days].
  */
-function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = [], overrides = null, paidMarks = null, paidMarkDays = null }) {
+function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = [], overrides = null, paidMarks = null, paidMarkDays = null, checkpoints = null }) {
   if (!Number.isFinite(startingBalance)) throw new Error('startingBalance must be a number');
   if (!Number.isInteger(days) || days < 1) throw new Error('days must be a positive integer');
   const endDate = addDays(startDate, days - 1);
@@ -476,6 +485,22 @@ function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = []
     });
   }
 
+  /* Round 65 (Match the bank): checkpoints by date. A checkpoint
+     is the bank's own number for its day, so the walk takes it as
+     the day's ending balance outright — the day's flows (listed in
+     `due` as always) are already inside it and are NOT added. */
+  const cpByDate = new Map();
+  if (checkpoints) {
+    const list = checkpoints instanceof Map
+      ? [...checkpoints.entries()].map(([date, v]) => ({ date, ...(v || {}) }))
+      : checkpoints;
+    for (const cp of list) {
+      if (cp && cp.date && Number.isFinite(cp.balance)) {
+        cpByDate.set(cp.date, { balance: round2(cp.balance), residue: round2(cp.residue ?? 0) });
+      }
+    }
+  }
+
   const rows = [];
   let balance = round2(startingBalance);
   for (let i = 0; i < days; i++) {
@@ -489,7 +514,9 @@ function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = []
       else if (item.kind === 'bill') billsOut += item.amount;
     }
     const adhocNet = round2(adhocByDate.get(date) || 0);
-    balance = round2(balance + incomeIn - billsOut + adhocNet);
+    const cp = cpByDate.get(date);
+    if (cp) balance = cp.balance; // set, not added to — see the note above
+    else balance = round2(balance + incomeIn - billsOut + adhocNet);
     rows.push({
       date,
       incomeIn: round2(incomeIn),
@@ -497,6 +524,7 @@ function projectDaily({ startingBalance, startDate, days, bills = [], adhoc = []
       adhocNet,
       balance,
       due,
+      ...(cp ? { checkpoint: cp } : {}),
     });
   }
 

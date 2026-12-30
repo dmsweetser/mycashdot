@@ -7,7 +7,8 @@ const household = require('../household');
 const engine = require('../engine');
 const mailer = require('../mailer');
 const { mockMode } = require('../mock');
-const { projectionStart } = require('../projection');
+const { projectionStart, loadCheckpoints, todayBalance } = require('../projection');
+const match = require('../match');
 
 const router = express.Router();
 
@@ -730,6 +731,170 @@ router.delete('/adhoc/:id', auth.requireAuth, household.resolveHousehold, househ
 });
 
 /* ------------------------------------------------------------------ */
+/* Match the bank (round 65) — line the app up with the real bank      */
+/* balance: preview explains the gap with the recent occurrences       */
+/* that could account for it (read-only; cancelling writes nothing),   */
+/* apply files the person's answers as one-time changes and plants     */
+/* today's balance checkpoint, all in ONE transaction. The math lives  */
+/* in src/match.js. Both routes are household writes — a look-only      */
+/* buddy can't match someone else's money.                             */
+/* ------------------------------------------------------------------ */
+
+/** A validation failure raised inside the apply transaction —
+ *  throwing it rolls every write back, so a match lands whole
+ *  or not at all. */
+class MatchValidation extends Error {}
+
+function matchBankValue(body) {
+  const bank = (body || {}).bank_balance;
+  return isFiniteNumber(bank) ? match.round2(bank) : null;
+}
+
+router.post('/match/preview', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
+  const bankToday = matchBankValue(req.body);
+  if (bankToday === null) {
+    return res.status(400).json({ error: 'validation', message: 'Type the balance your bank shows — just a number, like 1250 or 1250.75.' });
+  }
+  const owner = req.household.owner;
+  const today = todayFor(owner);
+  const ctx = match.matchContext(getDb(), owner, today);
+  const gap = match.round2(bankToday - ctx.modelToday);
+  const { chosen, residueCents } = match.findExplanation(ctx.candidates, match.toCents(gap));
+  const chosenSet = new Set(chosen);
+  res.json({
+    today,
+    model_today: ctx.modelToday,
+    bank_balance: bankToday,
+    gap,
+    residue: residueCents / 100,
+    candidates: ctx.candidates.map((c, i) => ({
+      bill_id: c.billId,
+      date: c.date,
+      key_date: c.keyDate,
+      name: c.name,
+      kind: c.kind,
+      amount: c.amount,
+      flow: c.flow,
+      direction: c.direction,
+      suggested: chosenSet.has(i),
+    })),
+  });
+});
+
+router.post('/match/apply', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res, next) => {
+  const body = req.body || {};
+  const bankToday = matchBankValue(body);
+  if (bankToday === null) {
+    return res.status(400).json({ error: 'validation', message: 'Type the balance your bank shows — just a number, like 1250 or 1250.75.' });
+  }
+  const moves = body.moves;
+  const fixes = body.amount_fixes;
+  if (!Array.isArray(moves) || !Array.isArray(fixes)) {
+    return res.status(400).json({ error: 'validation', message: 'That match did not come through — try again.' });
+  }
+  for (const m of moves) {
+    if (!m || !Number.isInteger(m.bill_id) || !isISODate(m.date)) {
+      return res.status(400).json({ error: 'validation', message: 'That match did not come through — try again.' });
+    }
+  }
+  for (const f of fixes) {
+    if (!f || !Number.isInteger(f.bill_id) || !isISODate(f.date)) {
+      return res.status(400).json({ error: 'validation', message: 'That match did not come through — try again.' });
+    }
+    if (!isFiniteNumber(f.amount) || f.amount <= 0) {
+      return res.status(400).json({ error: 'validation', message: 'Type an amount bigger than 0.' });
+    }
+  }
+  const owner = req.household.owner;
+  const today = todayFor(owner);
+  const db = getDb();
+  let residue;
+  try {
+    residue = db.transaction(() => {
+      /* Re-derive the world on the server's own reading of the
+         data — the client's lists are a claim, never the record.
+         Every named occurrence must be a candidate of THIS
+         window in THIS household, or the whole match is refused
+         and nothing is written. */
+      const ctx = match.matchContext(db, owner, today);
+      const byKey = new Map(ctx.candidates.map((c) => [`${c.billId}|${c.keyDate}`, c]));
+      const moveTargets = new Map();
+      for (const m of moves) {
+        const c = byKey.get(`${m.bill_id}|${m.date}`);
+        if (!c) throw new MatchValidation('One of those bills is no longer in the matching window — start the match again.');
+        // The server picks the landing day itself: a bill that
+        // hasn't come out yet gets two more days to clear; one
+        // that already came out lands on today, where today's
+        // checkpoint absorbs it.
+        moveTargets.set(`${m.bill_id}|${m.date}`, c.direction === 'past' ? engine.addDays(today, 2) : today);
+      }
+      const fixAmounts = new Map();
+      for (const f of fixes) {
+        const c = byKey.get(`${f.bill_id}|${f.date}`);
+        if (!c) throw new MatchValidation('One of those bills is no longer in the matching window — start the match again.');
+        fixAmounts.set(`${f.bill_id}|${f.date}`, match.round2(f.amount));
+      }
+      /* File the one-time changes, merging with whatever is
+         already on file for that day — the same merge the
+         one-time-change route performs, so a match never wipes
+         an earlier "just this once" the person made. */
+      const upsert = db.prepare(
+        `INSERT INTO bill_overrides (user_id, bill_id, date, amount, skipped, moved_to) VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT (user_id, bill_id, date) DO UPDATE SET amount = excluded.amount, skipped = excluded.skipped, moved_to = excluded.moved_to`
+      );
+      const existingStmt = db.prepare('SELECT * FROM bill_overrides WHERE user_id = ? AND bill_id = ? AND date = ?');
+      for (const key of new Set([...moveTargets.keys(), ...fixAmounts.keys()])) {
+        const sep = key.indexOf('|');
+        const billId = Number(key.slice(0, sep));
+        const date = key.slice(sep + 1);
+        const existing = existingStmt.get(owner.id, billId, date);
+        upsert.run(
+          owner.id,
+          billId,
+          date,
+          fixAmounts.has(key) ? fixAmounts.get(key) : (existing ? existing.amount : null),
+          existing ? existing.skipped : 0,
+          moveTargets.has(key) ? moveTargets.get(key) : (existing ? existing.moved_to : null)
+        );
+      }
+      /* The residue, recomputed from the final applied state —
+         never taken from the client: today's balance in the
+         world the person just described, read without leaning
+         on a checkpoint planted earlier the same day. */
+      const after = match.matchContext(db, owner, today, { ignoreCheckpointDate: today });
+      const finalResidue = match.round2(bankToday - after.modelToday);
+      db.prepare(
+        `INSERT INTO balance_checkpoints (user_id, date, balance, residue) VALUES (?, ?, ?, ?)
+           ON CONFLICT (user_id, date) DO UPDATE SET balance = excluded.balance, residue = excluded.residue, created_at = datetime('now')`
+      ).run(owner.id, today, bankToday, finalResidue);
+      return finalResidue;
+    })();
+  } catch (err) {
+    if (err instanceof MatchValidation) {
+      return res.status(400).json({ error: 'validation', message: err.message });
+    }
+    return next(err);
+  }
+  const now = todayBalance(owner, today);
+  res.json({ ok: true, today, balance_today: now.balance, residue });
+});
+
+/* Removing a day's match (the day view's delete): only the
+   checkpoint goes — the one-time changes the match filed stay,
+   as ordinary changes the person can edit or undo like any
+   other. */
+router.delete('/match/checkpoint/:date', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
+  if (!isISODate(req.params.date)) {
+    return res.status(400).json({ error: 'validation', message: 'Pick the day to take the match off of.' });
+  }
+  const info = getDb()
+    .prepare('DELETE FROM balance_checkpoints WHERE user_id = ? AND date = ?')
+    .run(req.household.ownerId, req.params.date);
+  if (info.changes === 0) return res.status(404).json({ error: 'not_found' });
+  res.json({ ok: true });
+});
+
+/* ------------------------------------------------------------------ */
 /* Accounts + projection                                               */
 /* ------------------------------------------------------------------ */
 
@@ -819,6 +984,11 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
     if (Number.isNaN(when.getTime())) continue;
     paidMarkDays.set(`${r.bill_id}|${r.occurrence_date}`, engine.dateISOInZone(owner.timezone, when));
   }
+  /* Round 65 (Match the bank): the household's checkpoints ride
+     the same walk — a checkpoint day's row carries the match
+     ({balance, residue}) so the day view can show it, and every
+     balance from that day forward counts from the bank's number. */
+  const checkpoints = loadCheckpoints(projDb, req.household.ownerId);
   const { rows: walkedRows, summary } = engine.projectDaily({
     startingBalance: start.startingBalance,
     startDate: start.startDate,
@@ -828,6 +998,7 @@ router.get('/projection', auth.requireAuth, household.resolveHousehold, (req, re
     overrides,
     paidMarks,
     paidMarkDays,
+    checkpoints,
   });
   // The road is capped for performance: the walk above always runs
   // from the account's true start date, however old, so every
