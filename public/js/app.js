@@ -1917,9 +1917,10 @@ let dpDayKey = null;
     lined the app up with the bank. It names the balance the bank
     showed; the part of the difference the match couldn't explain
     gets its own quiet line under it. Tapping the row (writers
-    only) offers to take the match off — only the checkpoint
-    goes; any bills the match moved or fixed stay as they are,
-    ordinary one-time changes like any other. */
+    only) offers to take the match off — and since round 66 that
+    is a true undo: the match's journal plays backwards (its
+    moves, fixes and one-offs are reversed) before the
+    checkpoint itself goes. */
 function buildCheckpointRow(row) {
   const cp = row.checkpoint;
   const div = document.createElement('div');
@@ -1942,7 +1943,7 @@ function buildCheckpointRow(row) {
     const open = async () => {
       if (!await askConfirm({
         title: `Take the match off ${shortDay(row.date)}?`,
-        body: 'The app will go back to counting this day from the bills alone. Any bills the match moved or fixed stay as they are.',
+        body: 'The changes this match made are undone — bills it moved move back, amounts it fixed go back, one-offs it added are removed — and this day counts from the bills alone again.',
         yesLabel: 'Take it off', noLabel: 'Keep it',
       })) return;
       try {
@@ -2333,21 +2334,35 @@ $('adhocEditDelete').addEventListener('click', async () => {
 $('adhocEditCancel').addEventListener('click', closeAdhocEditor);
 $('adhocModal').addEventListener('click', (e) => { if (e.target === $('adhocModal')) closeAdhocEditor(); });
 
-/* ------- Match the bank (round 65) -------
-   The panel's quiet last row opens this card. Step one is the
-   bank's number; only when it disagrees with the app's does the
-   card show the check-off list — the recent bills that could
-   explain the difference, pre-checked with the app's best
-   explanation. "Match it" files the checked ones as one-time
-   moves (hasn't come out → two more days; already came out →
-   today) and any fixed amounts as "just this once" amounts,
-   and plants today's checkpoint at the bank's number — all in
-   one server transaction. Cancelling writes nothing: the
-   preview the list came from is read-only. */
-let matchState = null; // { bank, modelToday, gap, candidates } while the card is open
+/* ------- Match the bank (round 66: the interview) -------
+   The panel's quiet last row opens this card. Round 65 guessed
+   an explanation and asked for check-offs; Daniel called that
+   gross, so round 66 asks instead — four steps, all questions.
+   The bank's number; the bills that should have already come
+   out (tap one only if it didn't happen the way the app has
+   it); the bills that shouldn't have come out yet (tap one
+   only if it did); then the leftover, said out loud, with the
+   choice to name what else hit the account or just match
+   anyway. Every action says what it means, in the interview,
+   before it is chosen. Nothing is written until "Match the
+   bank" on the last step: the lists and the leftover preview
+   are read-only server calls, and the apply files every answer
+   in one transaction and plants today's checkpoint. */
+let matchState = null;
+// While the card is open:
+// { bank, today, past: [], future: [], answers: Map, oneoffs: [] }
+// answers maps `${bill_id}|${key_date}` -> {
+//   open: bool,                       the row's panel is showing
+//   mode: null | 'fix' | 'notyet' | 'cameout',
+//   fixAmount: number | null,         mode 'fix'
+//   fixScope: 'once' | 'forward',     mode 'fix'
+//   moveTo: 'YYYY-MM-DD' | null,      mode 'notyet'
+// }
+
+const MATCH_STEPS = ['matchStepAsk', 'matchStepPast', 'matchStepFuture', 'matchStepLeftover'];
 
 function showMatchStep(id) {
-  for (const s of ['matchStepAsk', 'matchStepDone', 'matchStepExplain']) {
+  for (const s of MATCH_STEPS) {
     $(s).classList.toggle('hidden', s !== id);
   }
 }
@@ -2358,13 +2373,7 @@ function openMatch() {
   matchState = null;
   $('matchBank').value = '';
   $('matchErrorAsk').textContent = '';
-  $('matchErrorExplain').textContent = '';
   showMatchStep('matchStepAsk');
-  // The app's own number for today, off the road on screen —
-  // matching is always about today, wherever the dot is standing.
-  const t = todayIdx();
-  const row = t >= 0 && t < projRows.length ? projRows[t] : null;
-  $('matchModelLine').textContent = row ? `The app says ${money(row.balance)} for today.` : '';
   $('matchModal').classList.remove('hidden');
   $('matchBank').focus();
 }
@@ -2374,102 +2383,249 @@ function closeMatch() {
   matchState = null;
 }
 
-/** A candidate's flow as it stands in the card right now: the
-    person's fixed amount (signed by kind) once they've fixed
-    it, the model's amount until then. */
-function matchFlow(c) {
-  if (c.fixedAmount == null) return c.flow;
-  return c.kind === 'income' ? c.fixedAmount : -c.fixedAmount;
-}
+const matchKeyOf = (item) => `${item.bill_id}|${item.key_date}`;
 
-/** The live leftover line. The math mirrors the server's
-    recompute exactly: today's balance in the world the checks
-    describe — a checked "hasn't come out" bill leaves today at
-    the amount the model had on it (its fix is about the day it
-    does come out), a checked "already came out" bill joins
-    today at its fixed amount, and an unchecked fixed bill
-    shifts today by the fix's difference. What the bank has
-    beyond that world is what's still unexplained. */
-function updateMatchResidue() {
-  if (!matchState) return;
-  let finalToday = matchState.modelToday;
-  for (const c of matchState.candidates) {
-    if (c.checked && c.direction === 'past') finalToday -= c.flow;
-    else if (c.checked && c.direction === 'future') finalToday += matchFlow(c);
-    else if (!c.checked && c.direction === 'past' && c.fixedAmount != null) finalToday += matchFlow(c) - c.flow;
+function matchAnswer(item) {
+  const key = matchKeyOf(item);
+  if (!matchState.answers.has(key)) {
+    matchState.answers.set(key, { open: false, mode: null, fixAmount: null, fixScope: 'once', moveTo: null });
   }
-  const residue = Math.round((matchState.bank - finalToday) * 100) / 100;
-  $('matchResidueLine').textContent = residue === 0
-    ? 'That explains it — nothing left over.'
-    : `Still unexplained: ${money(Math.abs(residue))}`;
+  return matchState.answers.get(key);
 }
 
-function buildMatchRow(c) {
+function addDaysISO(isoDate, n) {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** What a row's answer currently says, in one short line —
+    shown under the row so a closed row still tells the truth
+    about what will happen when the match is filed. */
+function matchAnswerSummary(item, a) {
+  if (!a.mode) return '';
+  if (a.mode === 'notyet') return `Hasn't come out yet — moves to ${shortDay(a.moveTo)}`;
+  if (a.mode === 'cameout') return 'Already came out — counts today';
+  if (a.mode === 'fix') {
+    const scope = a.fixScope === 'forward' ? 'from now on' : 'just this time';
+    return item.direction === 'future'
+      ? `Already came out at ${money(a.fixAmount)} — ${scope}`
+      : `Came out at ${money(a.fixAmount)} — ${scope}`;
+  }
+  return '';
+}
+
+/** The amount/scope fields a "different amount" answer wears,
+    shared by both lists: the amount itself, then the scope —
+    each scope carrying, in plain words, what choosing it does. */
+function buildMatchFixFields(item, a, rerender) {
+  const wrap = document.createElement('div');
+  wrap.className = 'match-fix-fields';
+  const amtLabel = document.createElement('label');
+  amtLabel.className = 'occ-amount';
+  amtLabel.textContent = 'It really came out at ($)';
+  const amt = document.createElement('input');
+  amt.type = 'number';
+  amt.step = '0.01';
+  amt.min = '0';
+  amt.value = a.fixAmount != null ? a.fixAmount : item.amount;
+  amt.setAttribute('aria-label', `Real amount for ${item.name}`);
+  amt.addEventListener('change', () => {
+    const v = Number(amt.value);
+    if (Number.isFinite(v) && v > 0) a.fixAmount = Math.round(v * 100) / 100;
+    rerender();
+  });
+  amtLabel.appendChild(amt);
+  wrap.appendChild(amtLabel);
+  const scopes = [
+    ['once', 'Just this time', "Only this one changes. The bill itself stays the same, so next month I'll expect the old amount again."],
+    ['forward', 'From now on', "This payment and every future one use the new amount. I'm changing the bill itself."],
+  ];
+  for (const [value, label, help] of scopes) {
+    const row = document.createElement('label');
+    row.className = 'match-scope';
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = `match-scope-${item.bill_id}-${item.key_date}`;
+    radio.value = value;
+    radio.checked = a.fixScope === value;
+    radio.addEventListener('change', () => { a.fixScope = value; rerender(); });
+    const texts = document.createElement('span');
+    const head = document.createElement('span');
+    head.className = 'match-scope-head';
+    head.textContent = label;
+    const sub = document.createElement('span');
+    sub.className = 'match-scope-help';
+    sub.textContent = help;
+    texts.append(head, sub);
+    row.append(radio, texts);
+    wrap.appendChild(row);
+  }
+  return wrap;
+}
+
+function buildMatchItem(item, rerender) {
+  const a = matchAnswer(item);
   const div = document.createElement('div');
-  div.className = 'match-row';
-  const box = document.createElement('input');
-  box.type = 'checkbox';
-  box.checked = c.checked;
-  box.setAttribute('aria-label', `Check off ${c.name}`);
-  box.addEventListener('change', () => { c.checked = box.checked; updateMatchResidue(); });
-  const main = document.createElement('div');
+  div.className = 'match-item';
+  const head = document.createElement('button');
+  head.type = 'button';
+  head.className = 'match-row-head';
+  const main = document.createElement('span');
   main.className = 'match-row-main';
   const name = document.createElement('span');
   name.className = 'match-row-name';
-  name.textContent = c.name;
+  name.textContent = item.name;
   const sub = document.createElement('span');
   sub.className = 'match-row-sub';
-  sub.textContent = `${shortDay(c.date)} · ${c.direction === 'past' ? "Hasn't come out yet" : 'Already came out'}`;
+  sub.textContent = shortDay(item.date);
   main.append(name, sub);
-  div.append(box, main);
-  if (c.editing) {
-    const fix = document.createElement('div');
-    fix.className = 'match-fix';
-    const input = document.createElement('input');
-    input.type = 'number';
-    input.step = '0.01';
-    input.min = '0';
-    input.value = Math.abs(matchFlow(c));
-    input.setAttribute('aria-label', `Fix the amount for ${c.name}`);
-    const note = document.createElement('span');
-    note.className = 'match-fix-note';
-    note.textContent = 'This time only';
-    const commit = () => {
-      const v = Number(input.value);
-      if (Number.isFinite(v) && v > 0) c.fixedAmount = Math.round(v * 100) / 100;
-      c.editing = false;
-      renderMatchList();
-    };
-    input.addEventListener('change', commit);
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } });
-    fix.append(input, note);
-    div.append(fix);
-    setTimeout(() => { input.focus(); input.select(); }, 0);
-  } else {
-    const amt = document.createElement('button');
-    amt.type = 'button';
-    amt.className = 'match-amt';
-    const flow = matchFlow(c);
-    amt.textContent = `${flow >= 0 ? '+' : '−'}${money(Math.abs(flow))}`;
-    if (flow >= 0) amt.classList.add('pos');
-    amt.title = 'Tap to fix this amount — this time only';
-    amt.addEventListener('click', () => { c.editing = true; renderMatchList(); });
-    div.append(amt);
+  const amt = document.createElement('span');
+  amt.className = 'match-amt-static';
+  amt.textContent = `${item.flow >= 0 ? '+' : '−'}${money(Math.abs(item.flow))}`;
+  if (item.flow >= 0) amt.classList.add('pos');
+  head.append(main, amt);
+  head.addEventListener('click', () => { a.open = !a.open; rerender(); });
+  div.appendChild(head);
+  const summary = matchAnswerSummary(item, a);
+  if (summary) {
+    const line = document.createElement('p');
+    line.className = 'match-answer';
+    line.textContent = summary;
+    div.appendChild(line);
   }
+  if (!a.open) return div;
+
+  const panel = document.createElement('div');
+  panel.className = 'match-panel';
+  const choice = (label, mode) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'match-choice' + (a.mode === mode ? ' selected' : '');
+    b.textContent = label;
+    b.addEventListener('click', () => {
+      a.mode = mode;
+      if (mode === 'fix' && a.fixAmount == null) a.fixAmount = item.amount;
+      if (mode === 'notyet' && !a.moveTo) a.moveTo = addDaysISO(matchState.today, 2);
+      rerender();
+    });
+    return b;
+  };
+  if (item.direction === 'past') {
+    panel.appendChild(choice('It came out, but for a different amount', 'fix'));
+    panel.appendChild(choice("It hasn't come out yet", 'notyet'));
+    if (a.mode === 'fix') panel.appendChild(buildMatchFixFields(item, a, rerender));
+    if (a.mode === 'notyet') {
+      const wrap = document.createElement('div');
+      wrap.className = 'match-fix-fields';
+      const dateLabel = document.createElement('label');
+      dateLabel.className = 'occ-amount';
+      dateLabel.textContent = 'When should it come out?';
+      const date = document.createElement('input');
+      date.type = 'date';
+      date.min = addDaysISO(matchState.today, 1);
+      date.value = a.moveTo;
+      date.setAttribute('aria-label', `New day for ${item.name}`);
+      date.addEventListener('change', () => {
+        if (date.value > matchState.today) a.moveTo = date.value;
+        rerender();
+      });
+      dateLabel.appendChild(date);
+      const help = document.createElement('p');
+      help.className = 'match-scope-help';
+      help.textContent = "I'll move it to that date. Until then I won't count it as spent.";
+      wrap.append(dateLabel, help);
+      panel.appendChild(wrap);
+    }
+  } else {
+    panel.appendChild(choice('It already came out', 'cameout'));
+    if (a.mode === 'cameout') {
+      const help = document.createElement('p');
+      help.className = 'match-scope-help';
+      help.textContent = "I'll count it as spent today instead of on its due date.";
+      panel.appendChild(help);
+    }
+    panel.appendChild(choice('It came out, but for a different amount', 'fix'));
+    if (a.mode === 'fix') panel.appendChild(buildMatchFixFields(item, a, rerender));
+  }
+  if (a.mode) {
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'match-choice match-clear';
+    clear.textContent = 'Leave it as it is';
+    clear.addEventListener('click', () => { a.mode = null; rerender(); });
+    panel.appendChild(clear);
+  }
+  div.appendChild(panel);
   return div;
 }
 
-function renderMatchList() {
-  const list = $('matchList');
+function renderMatchList(which) {
+  const items = which === 'past' ? matchState.past : matchState.future;
+  const list = $(which === 'past' ? 'matchPastList' : 'matchFutureList');
   list.innerHTML = '';
-  for (const c of matchState.candidates) list.appendChild(buildMatchRow(c));
-  updateMatchResidue();
+  for (const item of items) list.appendChild(buildMatchItem(item, () => renderMatchList(which)));
+  $(which === 'past' ? 'matchPastEmpty' : 'matchFutureEmpty').classList.toggle('hidden', items.length > 0);
+}
+
+/** The interview's answers as ops — the exact payload preview
+    and apply share, so the leftover the last step shows is
+    figured from what finishing will file. A future item fixed
+    at a different amount necessarily came out, so it files
+    its move to today alongside the fix. */
+function buildMatchOps() {
+  const ops = [];
+  for (const item of [...matchState.past, ...matchState.future]) {
+    const a = matchState.answers.get(matchKeyOf(item));
+    if (!a || !a.mode) continue;
+    if (a.mode === 'notyet') {
+      ops.push({ type: 'not_yet', bill_id: item.bill_id, date: item.key_date, move_to: a.moveTo });
+    } else if (a.mode === 'cameout') {
+      ops.push({ type: 'came_out', bill_id: item.bill_id, date: item.key_date });
+    } else if (a.mode === 'fix') {
+      if (item.direction === 'future') {
+        ops.push({ type: 'came_out', bill_id: item.bill_id, date: item.key_date });
+      }
+      ops.push({
+        type: a.fixScope === 'forward' ? 'fix_forward' : 'fix_once',
+        bill_id: item.bill_id,
+        date: item.key_date,
+        amount: a.fixAmount,
+      });
+    }
+  }
+  ops.push(...matchState.oneoffs);
+  return ops;
+}
+
+/** The last step: the leftover, said out loud. Recomputed by
+    the server from the answers as they stand (its preview
+    applies them in a transaction it rolls back), every time
+    the step is entered and every time a one-off is added. */
+async function refreshMatchLeftover() {
+  const data = await api('/api/match/preview', {
+    method: 'POST',
+    body: { bank_balance: matchState.bank, ops: buildMatchOps() },
+  });
+  matchState.expected = data.expected_today;
+  matchState.leftover = data.leftover;
+  const line = $('matchExpectedLine');
+  if (data.leftover === 0) {
+    line.textContent = `After those fixes, I expected ${money(data.expected_today)}. You told me ${money(matchState.bank)}. We're matched.`;
+    $('matchOneoffBlock').classList.add('hidden');
+  } else {
+    line.textContent = `After those fixes, I expected ${money(data.expected_today)}. You told me ${money(matchState.bank)}.`;
+    $('matchOneoffBlock').classList.remove('hidden');
+    $('matchAnywayLine').textContent = `Or just match it anyway — I'll take your word for the balance. The ${money(Math.abs(data.leftover))} difference stays unexplained, and from today forward I count from your number.`;
+    // The next one-off starts from what's still unexplained:
+    // its amount, and the way the money must have moved.
+    $('matchOneoffAmount').value = Math.abs(data.leftover);
+    $('matchOneoffDir').value = data.leftover > 0 ? 'in' : 'out';
+  }
 }
 
 $('dpMatch').addEventListener('click', openMatch);
 $('matchCancelAsk').addEventListener('click', closeMatch);
-$('matchCancelExplain').addEventListener('click', closeMatch);
-$('matchDoneClose').addEventListener('click', closeMatch);
 $('matchModal').addEventListener('click', (e) => { if (e.target === $('matchModal')) closeMatch(); });
 
 $('matchCheck').addEventListener('click', async () => {
@@ -2481,42 +2637,82 @@ $('matchCheck').addEventListener('click', async () => {
   }
   $('matchErrorAsk').textContent = '';
   try {
-    const data = await api('/api/match/preview', { method: 'POST', body: { bank_balance: bank } });
-    if (data.gap === 0) { showMatchStep('matchStepDone'); return; }
+    const data = await api('/api/match/lists', { method: 'POST', body: {} });
     matchState = {
-      bank: data.bank_balance,
-      modelToday: data.model_today,
-      gap: data.gap,
-      candidates: data.candidates.map((c) => ({ ...c, checked: c.suggested, fixedAmount: null, editing: false })),
+      bank: Math.round(bank * 100) / 100,
+      today: data.today,
+      past: data.past,
+      future: data.future,
+      answers: new Map(),
+      oneoffs: [],
+      expected: null,
+      leftover: null,
     };
-    $('matchGapLine').textContent = data.gap > 0
-      ? `The bank shows ${money(data.bank_balance)} — that's ${money(data.gap)} more than the app's ${money(data.model_today)}.`
-      : `The bank shows ${money(data.bank_balance)} — that's ${money(-data.gap)} less than the app's ${money(data.model_today)}.`;
-    renderMatchList();
-    showMatchStep('matchStepExplain');
+    renderMatchList('past');
+    showMatchStep('matchStepPast');
   } catch (err) { $('matchErrorAsk').textContent = err.message; }
 });
 
-$('matchApply').addEventListener('click', async () => {
+$('matchBackAsk').addEventListener('click', () => showMatchStep('matchStepAsk'));
+$('matchPastNext').addEventListener('click', () => {
+  renderMatchList('future');
+  showMatchStep('matchStepFuture');
+});
+$('matchBackPast').addEventListener('click', () => {
+  renderMatchList('past');
+  showMatchStep('matchStepPast');
+});
+$('matchFutureNext').addEventListener('click', async () => {
+  $('matchErrorFuture').textContent = '';
+  try {
+    await refreshMatchLeftover();
+    $('matchErrorLeftover').textContent = '';
+    showMatchStep('matchStepLeftover');
+  } catch (err) { $('matchErrorFuture').textContent = err.message; }
+});
+$('matchBackFuture').addEventListener('click', () => {
+  renderMatchList('future');
+  showMatchStep('matchStepFuture');
+});
+
+$('matchOneoffAdd').addEventListener('click', async () => {
+  const name = $('matchOneoffName').value.trim();
+  const amount = Number($('matchOneoffAmount').value);
+  if (!name) {
+    $('matchErrorLeftover').textContent = 'Say what it was — a word or two is fine.';
+    return;
+  }
+  if (!Number.isFinite(amount) || amount <= 0) {
+    $('matchErrorLeftover').textContent = 'Type an amount bigger than 0.';
+    return;
+  }
+  matchState.oneoffs.push({
+    type: 'oneoff',
+    name,
+    amount: Math.round(amount * 100) / 100,
+    direction: $('matchOneoffDir').value === 'in' ? 'in' : 'out',
+  });
+  $('matchOneoffName').value = '';
+  $('matchErrorLeftover').textContent = '';
+  try {
+    await refreshMatchLeftover();
+  } catch (err) { $('matchErrorLeftover').textContent = err.message; }
+});
+
+$('matchFinish').addEventListener('click', async () => {
   if (!matchState) return;
-  const moves = matchState.candidates
-    .filter((c) => c.checked)
-    .map((c) => ({ bill_id: c.bill_id, date: c.key_date }));
-  const fixes = matchState.candidates
-    .filter((c) => c.fixedAmount != null)
-    .map((c) => ({ bill_id: c.bill_id, date: c.key_date, amount: c.fixedAmount }));
-  $('matchErrorExplain').textContent = '';
+  $('matchErrorLeftover').textContent = '';
   try {
     const data = await api('/api/match/apply', {
       method: 'POST',
-      body: { bank_balance: matchState.bank, moves, amount_fixes: fixes },
+      body: { bank_balance: matchState.bank, ops: buildMatchOps() },
     });
     closeMatch();
     await loadProjection();
     showToast(data.residue
       ? `Matched — ${money(Math.abs(data.residue))} of it couldn't be explained, but it's counted in.`
       : 'Matched — the app now lines up with your bank.');
-  } catch (err) { $('matchErrorExplain').textContent = err.message; }
+  } catch (err) { $('matchErrorLeftover').textContent = err.message; }
 });
 
 /* The first-screen lesson: the drag hint (and the red-line note)

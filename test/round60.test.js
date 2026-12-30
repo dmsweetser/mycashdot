@@ -51,8 +51,8 @@ const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 
 test('round60: the shell bumped to v54', async () => {
   const sw = await served('/sw.js');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v59';"),
-    'SHELL_VERSION bumped v53 -> v54 (round 60) -> v55 (round 61) -> v56 (round 62) -> v57 (round 63) -> v58 (round 64) -> v59 (round 65)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v60';"),
+    'SHELL_VERSION bumped v53 -> v54 (round 60) -> v55 (round 61) -> v56 (round 62) -> v57 (round 63) -> v58 (round 64) -> v59 (round 65) -> v60 (round 66)');
 });
 
 test('round60: the icon field is exactly the app background', () => {

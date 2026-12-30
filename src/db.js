@@ -500,6 +500,10 @@ CREATE TABLE IF NOT EXISTS low_alert_sends (
 -- part of the difference the match could not explain — kept, not
 -- hidden, so the day view can say so in plain words. One checkpoint
 -- per household per day: matching again the same day replaces it.
+-- Round 66: note carries the match's ops journal as JSON (see
+-- applyMatchOps in src/match.js) — the record the day view's
+-- undo plays backwards before removing the checkpoint.
+-- Round-65 checkpoints have no journal (note NULL).
 CREATE TABLE IF NOT EXISTS balance_checkpoints (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

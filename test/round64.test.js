@@ -109,6 +109,6 @@ test('round64: the vote buttons keep their exact words', () => {
 });
 
 test('round64: the shell bumped to v58', () => {
-  assert.ok(sw.includes("const SHELL_VERSION = 'v59';"),
-    'SHELL_VERSION bumped v57 -> v58 (round 64) -> v59 (round 65), per the standing every-patch rule');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v60';"),
+    'SHELL_VERSION bumped v57 -> v58 (round 64) -> v59 (round 65) -> v60 (round 66) -> v60 (round 66), per the standing every-patch rule');
 });

@@ -819,11 +819,13 @@
   </div>
 </div>
 
-<!-- Match the bank (round 65): three quiet steps on one card.
-     First the bank's number, then — only when it disagrees with
-     the app's — the short list of recent bills that could
-     explain the difference, checked off as what really happened.
-     Cancelling at any step writes nothing at all. -->
+<!-- Match the bank (round 66): an interview on one card, four
+     short steps. First the bank's number; then the bills that
+     should have already come out; then the ones that shouldn't
+     have yet; then the leftover, said out loud, with the choice
+     to name what else hit the account or just match anyway.
+     Nothing is written until the last step's button —
+     cancelling at any step writes nothing at all. -->
 <div class="modal hidden" id="matchModal">
   <div class="modal-card">
     <h3>Match the bank</h3>
@@ -831,29 +833,61 @@
       <label class="occ-amount" for="matchBank">What's in the bank right now? ($)
         <input id="matchBank" type="number" step="0.01">
       </label>
-      <p class="muted" id="matchModelLine"></p>
+      <p class="muted">I'll compare this to what I think you have, and we'll sort out the difference together.</p>
       <div class="modal-actions">
-        <button class="btn" id="matchCheck" type="button">Check</button>
+        <button class="btn" id="matchCheck" type="button">Next</button>
         <button class="btn secondary" id="matchCancelAsk" type="button">Cancel</button>
       </div>
       <p class="error-text" id="matchErrorAsk"></p>
     </div>
-    <div id="matchStepDone" class="hidden">
-      <p>You're matched — nothing to fix.</p>
+    <div id="matchStepPast" class="hidden">
+      <p class="match-step-title">These should have already come out.</p>
+      <p class="match-list-help">I counted all of these as spent. If that's how it happened, just go on — tap a row only if it didn't happen that way.</p>
+      <div class="match-scroll" id="matchPastList"></div>
+      <p class="muted hidden" id="matchPastEmpty">Nothing was due in the last two weeks.</p>
       <div class="modal-actions">
-        <button class="btn" id="matchDoneClose" type="button">Done</button>
+        <button class="btn" id="matchPastNext" type="button">Next</button>
+        <button class="btn secondary" id="matchBackAsk" type="button">Back</button>
       </div>
+      <p class="error-text" id="matchErrorPast"></p>
     </div>
-    <div id="matchStepExplain" class="hidden">
-      <p class="muted" id="matchGapLine"></p>
-      <p class="match-list-help">Check the ones that match what really happened. Tap an amount to fix it — this time only.</p>
-      <div id="matchList"></div>
-      <p class="match-residue" id="matchResidueLine"></p>
+    <div id="matchStepFuture" class="hidden">
+      <p class="match-step-title">These shouldn't have come out yet.</p>
+      <p class="match-list-help">I haven't counted any of these as spent. Tap a row only if one actually already came out.</p>
+      <div class="match-scroll" id="matchFutureList"></div>
+      <p class="muted hidden" id="matchFutureEmpty">Nothing is due in the next week.</p>
       <div class="modal-actions">
-        <button class="btn" id="matchApply" type="button">Match it</button>
-        <button class="btn secondary" id="matchCancelExplain" type="button">Cancel</button>
+        <button class="btn" id="matchFutureNext" type="button">Next</button>
+        <button class="btn secondary" id="matchBackPast" type="button">Back</button>
       </div>
-      <p class="error-text" id="matchErrorExplain"></p>
+      <p class="error-text" id="matchErrorFuture"></p>
+    </div>
+    <div id="matchStepLeftover" class="hidden">
+      <p id="matchExpectedLine"></p>
+      <div id="matchOneoffBlock" class="hidden">
+        <p class="match-step-title">Something else hit the account</p>
+        <label class="occ-amount" for="matchOneoffName">What was it?
+          <input id="matchOneoffName" type="text" maxlength="200">
+        </label>
+        <label class="occ-amount" for="matchOneoffAmount">How much? ($)
+          <input id="matchOneoffAmount" type="number" step="0.01" min="0">
+        </label>
+        <label class="occ-amount" for="matchOneoffDir">Which way?
+          <select id="matchOneoffDir">
+            <option value="out">Money out</option>
+            <option value="in">Money in</option>
+          </select>
+        </label>
+        <div class="modal-actions">
+          <button class="btn secondary" id="matchOneoffAdd" type="button">Add it</button>
+        </div>
+        <p class="muted" id="matchAnywayLine"></p>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" id="matchFinish" type="button">Match the bank</button>
+        <button class="btn secondary" id="matchBackFuture" type="button">Back</button>
+      </div>
+      <p class="error-text" id="matchErrorLeftover"></p>
     </div>
   </div>
 </div>
