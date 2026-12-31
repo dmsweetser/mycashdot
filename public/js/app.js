@@ -584,14 +584,38 @@ let projEpoch = 0;
 let lastProjLoadAt = 0;
 
 /** A full, fresh load of the road: fetch the window around
-    today, adopt its rows, and put the dot back on today, upright
-    and at rest. Runs at boot, after every edit, and on resume
-    (refreshProjectionOnResume). Only the newest load applies —
-    see the epoch note above. */
+    today, adopt its rows, and put the dot back on the day it
+    was standing on, upright and at rest. Runs at boot, after
+    every edit, and on resume (refreshProjectionOnResume).
+    Only the newest load applies — see the epoch note above.
+
+    Round 68 (Daniel: "when you do an action on a future day,
+    it always moves the dot back to today. me no want that"):
+    this load used to re-anchor the dot to today unconditionally,
+    so every action that reloads the road — marking a bill paid,
+    punting it, adding or editing an entry — yanked the view
+    home from whatever day was being looked at. Now the day in
+    view is captured by date before the fetch (the same capture
+    the window merge uses) and restored onto the fresh road;
+    the fetch covers the union of today's window and the viewed
+    day's window, so today stays aboard for the badge and the
+    Coming up card while the viewed day stays aboard for the
+    dot. At boot there is no road yet, nothing is captured, and
+    the dot lands on today exactly as it always has. The
+    round-58 resume refresh rides this same load, so a healed
+    road keeps the day in view too — the data refreshes, the
+    anchor doesn't move. */
 async function loadProjection() {
   const epoch = ++projEpoch;
+  const saved = captureDotPos();
   try {
-    const { from, to } = windowAround(todayISO());
+    const todayWin = windowAround(todayISO());
+    let { from, to } = todayWin;
+    if (saved && saved.date) {
+      const viewWin = windowAround(saved.date);
+      if (viewWin.from < from) from = viewWin.from;
+      if (viewWin.to > to) to = viewWin.to;
+    }
     const data = await fetchProjectionWindow(from, to);
     if (epoch !== projEpoch) return; // a newer load owns the road now
     takeProjectionMeta(data);
@@ -600,19 +624,26 @@ async function loadProjection() {
     projFrom = data.window ? data.window.from : (projRows.length ? projRows[0].date : from);
     projTo = data.window ? data.window.to : (projRows.length ? projRows[projRows.length - 1].date : to);
     winPending = null;
-    dotIdx = projRows.findIndex((r) => r.date === todayISO());
-    if (dotIdx < 0) dotIdx = 0;
-    dotPos = dotIdx;
-    dotDest = dotIdx;
-    // A fresh road starts with the dot upright, anchored here:
-    // rotation is a pure function of travel away from this day.
+    if (saved && saved.date && projRows.some((r) => r.date === saved.date)) {
+      // The day in view survived the reload: stand the dot
+      // back on it (position, destination and roll anchor all
+      // restored by date, as the window merge does).
+      applyDotPos(saved);
+    } else {
+      dotIdx = projRows.findIndex((r) => r.date === todayISO());
+      if (dotIdx < 0) dotIdx = 0;
+      dotPos = dotIdx;
+      dotDest = dotIdx;
+      // A fresh road starts with the dot upright, anchored here:
+      // rotation is a pure function of travel away from this day.
+      dotRollZero = dotIdx;
+    }
     dotMoving = false;
     if (dotSettleTimer) { clearTimeout(dotSettleTimer); dotSettleTimer = null; }
     if (dotRollAnim) { cancelAnimationFrame(dotRollAnim); dotRollAnim = null; }
     dotGlide = false;
     dotGlideSlope = 0;
-    dotRollZero = dotIdx;
-    applyRoll(0);
+    applyRoll(rollFor(dotPos));
     syncWowBadge();
     syncPayPrompt();
     renderDot();

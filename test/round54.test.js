@@ -94,5 +94,5 @@ test('round54: the section gets the panel\'s section spacing', () => {
 });
 
 test('round54: shell bumped to v48', () => {
-  assert.ok(sw.includes("const SHELL_VERSION = 'v60';"), 'SHELL_VERSION bumped v47 -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57) -> v52 (round 58) -> v53 (round 59) -> v54 (round 60) -> v55 (round 61) -> v56 (round 62) -> v57 (round 63) -> v58 (round 64) -> v59 (round 65) -> v60 (round 66)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v61';"), 'SHELL_VERSION bumped v47 -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57) -> v52 (round 58) -> v53 (round 59) -> v54 (round 60) -> v55 (round 61) -> v56 (round 62) -> v57 (round 63) -> v58 (round 64) -> v59 (round 65) -> v60 (round 66) -> v61 (round 68)');
 });

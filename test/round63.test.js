@@ -87,6 +87,6 @@ test('round63: the Add rows keep their buttons, lose the default margins', () =>
 });
 
 test('round63: the shell bumped to v57', () => {
-  assert.ok(sw.includes("const SHELL_VERSION = 'v60';"),
-    'SHELL_VERSION bumped v56 -> v57 (round 63) -> v58 (round 64) -> v59 (round 65) -> v60 (round 66) -> v60 (round 66), per the standing every-patch rule');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v61';"),
+    'SHELL_VERSION bumped v56 -> v57 (round 63) -> v58 (round 64) -> v59 (round 65) -> v60 (round 66) -> v61 (round 68) -> v60 (round 66) -> v61 (round 68), per the standing every-patch rule');
 });
