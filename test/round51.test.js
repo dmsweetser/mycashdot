@@ -70,8 +70,11 @@ test('round51: the pages cite the proven mycashdot.com contacts (round 53)', asy
 test('round51: privacy states the free edition has no bank connection', async () => {
   const html = await served('/privacy');
   assert.ok(html.includes('does not connect to your bank'), 'no bank connection, stated plainly');
-  assert.ok(html.includes('listens on your own device'), 'voice stays on the device (round-30 pin)');
-  assert.ok(html.includes('never sent to us'), 'voice sends nothing (round-30 pin)');
+  // Round 68: voice entry was removed entirely (Daniel: "Not using
+  // it"), so the round-30 on-device-listening copy leaves the page
+  // with the feature — these pins now assert its absence.
+  assert.ok(!html.includes('listens on your own device'), 'voice copy removed with the feature (round 68)');
+  assert.ok(!html.includes('Listening on your device'), 'the listening section is gone (round 68)');
   assert.ok(html.includes('GoatCounter'), 'visit counting is disclosed');
   assert.ok(html.includes('only which page was viewed'), 'GoatCounter gets paths only');
   assert.ok(html.includes('Delete my account') || html.includes('delete your account'), 'the deletion path is described');
@@ -91,5 +94,5 @@ test('round51: terms promise nothing the free edition lacks', async () => {
 
 test('round51: the shell bumped to v47', () => {
   const sw = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.ok(sw.includes("const SHELL_VERSION = 'v61';"), 'SHELL_VERSION bumped v45 -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57) -> v52 (round 58) -> v53 (round 59) -> v54 (round 60) -> v55 (round 61) -> v56 (round 62) -> v57 (round 63) -> v58 (round 64) -> v59 (round 65) -> v60 (round 66) -> v61 (round 68)');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v62';"), 'SHELL_VERSION bumped v45 -> v46 (round 51) -> v47 (round 53) -> v48 (round 54) -> v49 (round 55) -> v50 (round 56) -> v51 (round 57) -> v52 (round 58) -> v53 (round 59) -> v54 (round 60) -> v55 (round 61) -> v56 (round 62) -> v57 (round 63) -> v58 (round 64) -> v59 (round 65) -> v60 (round 66) -> v61 (round 68) -> v62 (round 68)');
 });

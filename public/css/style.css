@@ -333,7 +333,6 @@ body.household-readonly #billFormTitle,
 body.household-readonly #billFormHelp,
 body.household-readonly #addBillBtn,
 body.household-readonly #addAdhocBtn,
-body.household-readonly #voiceBtnList,
 body.household-readonly .edit-hint,
 body.household-readonly #adhocForm,
 body.household-readonly #manualForm,
@@ -1184,16 +1183,6 @@ body.household-readonly #optAdd { display: none !important; }
 .drawer-votes { min-width: 0; }
 .drawer-votes .vote-slot { margin-top: 8px; }
 .drawer-votes .vote-btn { display: block; width: 100%; }
-
-/* ---------- voice entry (round 30) ----------
-   The "I heard" card: what the device made of your words, in plain
-   language, above the form it just filled in. */
-.voice-heard {
-  border: 1px solid var(--accent); background: #eff6ff; border-radius: 10px;
-  padding: 10px 14px; margin: 0 0 14px; max-width: 560px;
-}
-.voice-heard-line { margin: 0; font-weight: 600; }
-.voice-heard-raw { margin: 4px 0 0; }
 
 /* ---------- Button rows, made consistent (round 32 sweep) ----------
    Daniel, Dec 17: "some buttons are oddly stacked." A full walk of

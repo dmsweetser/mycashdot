@@ -249,12 +249,6 @@ No counts are ever shown publicly.
   is installed and refreshes that snapshot on its own schedule.
   The served manifest and icons are the current ones; removing and
   re-adding the app to the home screen forces an immediate refresh.
-- **Voice entry downloads a model the first time:** the speech model
-  is cached by the service worker in its own cache
-  (`mycashdot-models-v1`), deliberately separate from the app-shell
-  cache, so shell updates never evict it and the download happens
-  once. If voice entry misbehaves after an update, check that cache
-  still exists before suspecting the model files.
 - **Somebody can't sign in:** check the email cap first (above),
   then the host's mail configuration — without a working provider
   key and sender, production delivers no codes at all, and the
