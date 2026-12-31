@@ -2309,6 +2309,14 @@ $('occModal').addEventListener('click', (e) => { if (e.target === $('occModal'))
 /* ------- changing a one-time entry (it is already just once) ------- */
 let adhocEditId = null;
 
+/* Round 70: the edit form's "Every [N] [unit]" row shows only
+   while Custom… is the picked repeat — the add form's pattern
+   (round 69), in its words. */
+function syncAdhocEditCustom() {
+  $('adhocEditCustom').classList.toggle('hidden', $('adhocEditFreq').value !== 'custom');
+}
+$('adhocEditFreq').addEventListener('change', syncAdhocEditCustom);
+
 /** Open the editor for one existing one-time entry. */
 function openAdhocEditor(id) {
   if (householdReadOnly()) return; // look-only buddies get no editor
@@ -2321,6 +2329,15 @@ function openAdhocEditor(id) {
   $('adhocEditDir').value = a.amount > 0 ? 'in' : 'out';
   $('adhocEditDate').value = a.date;
   $('adhocEditError').textContent = '';
+  /* Round 70: Repeats starts on "Just this once" — the standing
+     state, meaning no change. An entry a match created
+     (from_match) is part of that match's reversal record, so
+     it never offers conversion: the control steps aside and
+     one quiet line says why. */
+  $('adhocEditFreq').value = 'once';
+  syncAdhocEditCustom();
+  $('adhocEditRepeat').classList.toggle('hidden', Boolean(a.from_match));
+  $('adhocEditMatchNote').classList.toggle('hidden', !a.from_match);
   $('adhocModal').classList.remove('hidden');
   $('adhocEditDesc').focus();
   $('adhocEditDesc').select();
@@ -2339,10 +2356,39 @@ $('adhocEditSave').addEventListener('click', async () => {
   if (!desc) { $('adhocEditError').textContent = 'Give it a name.'; return; }
   if (!Number.isFinite(amt) || amt <= 0) { $('adhocEditError').textContent = 'Type an amount bigger than 0.'; return; }
   if (!date) { $('adhocEditError').textContent = 'Pick a date.'; return; }
+  const freq = $('adhocEditFreq').value;
+  const amount = amt * ($('adhocEditDir').value === 'in' ? 1 : -1);
   try {
+    /* Round 70 (Daniel): a repeat picked here turns the entry
+       into a bill on the spot — the server converts it in one
+       transaction (the bill is created through the ordinary
+       bill path, anchored on the entry's date, and the entry
+       itself is deleted), so the entry becomes the series'
+       first occurrence and counts exactly once. The save
+       lands on the Bills list, where the new bill's card is —
+       round 69's landing. Entries that may not convert (a
+       match's own one-offs; entries riding on top of a matched
+       day) are refused by the server with one plain sentence,
+       which lands in the error line below like any other. */
+    if (freq !== 'once') {
+      await api(`/api/adhoc/${adhocEditId}/convert`, {
+        method: 'POST',
+        body: {
+          date, description: desc, amount,
+          frequency: freq,
+          interval_count: freq === 'custom' ? Number($('adhocEditEveryN').value) : null,
+          interval_unit: freq === 'custom' ? $('adhocEditEveryUnit').value : null,
+        },
+      });
+      closeAdhocEditor();
+      await Promise.all([loadBills(), loadAdhoc(), loadProjection()]);
+      showToast('Saved — every time from now on.');
+      showView('bills'); // to the list, where the new bill's card is
+      return;
+    }
     await api(`/api/adhoc/${adhocEditId}`, {
       method: 'PUT',
-      body: { date, description: desc, amount: amt * ($('adhocEditDir').value === 'in' ? 1 : -1) },
+      body: { date, description: desc, amount },
     });
     closeAdhocEditor();
     await Promise.all([loadAdhoc(), loadProjection()]);

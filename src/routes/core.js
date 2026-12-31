@@ -696,11 +696,59 @@ function validateAdhoc(body) {
   return { adhoc: a };
 }
 
+/* Round 70: the ids of the one-off entries Matches created —
+   the adhoc_id of every 'oneoff' op in every checkpoint journal
+   this household carries. Those entries are part of their
+   match's reversal record: taking the match off its day deletes
+   them by id (see match.reverseJournal), so they are marked
+   wherever entries are listed and may not turn into bills. */
+function matchOneoffIds(db, ownerId) {
+  const ids = new Set();
+  const rows = db.prepare('SELECT note FROM balance_checkpoints WHERE user_id = ?').all(ownerId);
+  for (const row of rows) {
+    const journal = match.journalOf(row);
+    if (!journal) continue;
+    for (const op of journal) {
+      if (op && op.type === 'oneoff' && Number.isInteger(op.adhoc_id)) ids.add(op.adhoc_id);
+    }
+  }
+  return ids;
+}
+
+/* Round 70: may this one-time entry turn into a bill anchored
+   on `targetDate`? Returns null when it may, or the refusal's
+   key ('match' | 'checkpoint'). The engine's checkpoint law
+   decides (projectDaily + loadCheckpoints — read, never
+   changed): on a checkpoint day the balance is SET to the
+   bank's number, and the day's flows are absorbed — EXCEPT
+   one-time entries that ride on top of it: ids above the
+   checkpoint's watermark (typed in after the match) that are
+   not the match's own one-offs. A bill occurrence on that day
+   is absorbed like every bill, so converting a rides-on-top
+   entry would silently stop its money moving on the matched
+   day — the round-67 law ("ad hoc should still come out")
+   read in reverse. Entries at or below the watermark are
+   absorbed either way, so converting one leaves the matched
+   day's balance exactly as it was. Days that carry no
+   checkpoint treat a bill occurrence and a one-time entry
+   alike, and a checkpoint on any OTHER day sets its own day
+   outright either way — neither interacts. */
+function adhocConversionBlock(db, ownerId, entry, targetDate) {
+  if (matchOneoffIds(db, ownerId).has(entry.id)) return 'match';
+  const cp = loadCheckpoints(db, ownerId).find((c) => c.date === targetDate);
+  if (cp && !(cp.adhocExcludeIds || []).includes(entry.id) && entry.id > cp.adhocWatermark) {
+    return 'checkpoint';
+  }
+  return null;
+}
+
 router.get('/adhoc', auth.requireAuth, household.resolveHousehold, (req, res) => {
-  const rows = getDb()
+  const db = getDb();
+  const rows = db
     .prepare('SELECT * FROM adhoc WHERE user_id = ? ORDER BY date, id')
     .all(req.household.ownerId);
-  res.json({ adhoc: rows });
+  const oneoffs = matchOneoffIds(db, req.household.ownerId);
+  res.json({ adhoc: rows.map((r) => ({ ...r, from_match: oneoffs.has(r.id) })) });
 });
 
 router.post('/adhoc', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
@@ -728,6 +776,72 @@ router.delete('/adhoc/:id', auth.requireAuth, household.resolveHousehold, househ
   const info = getDb().prepare('DELETE FROM adhoc WHERE id = ? AND user_id = ?').run(req.params.id, req.household.ownerId);
   if (info.changes === 0) return res.status(404).json({ error: 'not_found' });
   res.json({ ok: true });
+});
+
+/* Round 70 (Daniel): turn an EXISTING one-time entry into a
+   bill on the spot — round 69 gave the ADD form a Repeats
+   control; the edit form's Save with a repeat picked lands
+   here. The body carries the entry as the form now has it
+   (the PUT's fields) plus the picked repeat (the bill form's
+   frequency fields). The bill is built by the one validator
+   and the ordinary insert, anchored on the entry's date, and
+   the entry row is deleted in the SAME transaction — there
+   is no state where both exist (a double count) or neither
+   does (a lost entry): the entry becomes the series' first
+   occurrence, counted exactly once. Two kinds of entry may
+   not convert (see adhocConversionBlock): a match's own
+   one-offs, which are part of that match's reversal record,
+   and entries riding on top of a matched day, whose money a
+   bill could not keep moving on that day. */
+router.post('/adhoc/:id/convert', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
+  const db = getDb();
+  const ownerId = req.household.ownerId;
+  const entry = db.prepare('SELECT * FROM adhoc WHERE id = ? AND user_id = ?').get(req.params.id, ownerId);
+  if (!entry) return res.status(404).json({ error: 'not_found' });
+  const body = req.body || {};
+  const v = validateAdhoc(body);
+  if (v.error) return res.status(400).json({ error: 'validation', message: v.error });
+  const a = v.adhoc;
+  const block = adhocConversionBlock(db, ownerId, entry, a.date);
+  if (block === 'match') {
+    return res.status(400).json({
+      error: 'validation',
+      message: 'This entry came from Match the bank, so it has to stay a one-time entry.',
+    });
+  }
+  if (block === 'checkpoint') {
+    return res.status(400).json({
+      error: 'validation',
+      message: 'This entry counts on top of a day that was matched to the bank, so it has to stay a one-time entry.',
+    });
+  }
+  const bv = validateBill({
+    name: a.description,
+    amount: Math.abs(a.amount),
+    kind: a.amount > 0 ? 'income' : 'bill',
+    frequency: body.frequency,
+    interval_count: body.interval_count,
+    interval_unit: body.interval_unit,
+    anchor_date: a.date,
+    end_date: null,
+    category: null,
+    payday_timing: 0,
+    pay_self: false,
+  });
+  if (bv.error) return res.status(400).json({ error: 'validation', message: bv.error });
+  const b = bv.bill;
+  const bill = db.transaction(() => {
+    const info = db
+      .prepare(
+        `INSERT INTO bills (user_id, name, amount, kind, frequency, interval_count, interval_unit, anchor_date, end_date, category, payday_timing, pay_self)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(ownerId, b.name, b.amount, b.kind, b.frequency, b.interval_count, b.interval_unit, b.anchor_date, b.end_date, b.category, b.payday_timing, b.pay_self);
+    const del = db.prepare('DELETE FROM adhoc WHERE id = ? AND user_id = ?').run(entry.id, ownerId);
+    if (del.changes !== 1) throw new Error('the entry vanished mid-conversion');
+    return db.prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?').get(info.lastInsertRowid, ownerId);
+  })();
+  res.status(201).json({ bill });
 });
 
 /* ------------------------------------------------------------------ */
