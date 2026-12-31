@@ -596,6 +596,24 @@
         <div><label for="adhocAmount">Amount ($)</label><input id="adhocAmount" type="number" step="0.01" min="0.01" required></div>
         <div><label for="adhocDir">Which way?</label>
           <select id="adhocDir"><option value="out">Money out</option><option value="in">Money in</option></select></div>
+        <div><label for="adhocFreq">Repeats</label>
+          <select id="adhocFreq">
+            <option value="once" selected>Just this once</option><option value="weekly">Every week</option>
+            <option value="biweekly">Every 2 weeks</option><option value="monthly">Every month</option>
+            <option value="quarterly">Every 3 months</option><option value="annual">Yearly</option>
+            <option value="custom">Custom…</option>
+          </select></div>
+        <!-- Round 69: a custom repeat — shown only when "Custom…"
+             is picked above, in the bill form's own words. Picking
+             any repeat turns the entry into a bill on the spot. -->
+        <div id="adhocCustom" class="hidden"><label for="adhocEveryN">Every</label>
+          <span class="custom-repeat">
+            <input id="adhocEveryN" type="number" step="1" min="1" value="2">
+            <select id="adhocEveryUnit">
+              <option value="days">days</option><option value="weeks">weeks</option>
+              <option value="months" selected>months</option><option value="years">years</option>
+            </select>
+          </span></div>
         <div class="form-actions"><button class="btn small" type="submit">Add entry</button>
         <button class="btn secondary small" type="button" id="adhocAddBack">Back to the list</button></div>
       </form>

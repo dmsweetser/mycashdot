@@ -3012,6 +3012,8 @@ function dotOptAdd() {
   $('adhocDesc').value = '';
   $('adhocAmount').value = '';
   $('adhocDir').value = 'out';
+  $('adhocFreq').value = 'once';
+  syncAdhocCustom();
   showView('addAdhoc');
   $('adhocDesc').focus();
 }
@@ -4018,10 +4020,54 @@ function buildAdhocCard(a) {
   return card;
 }
 
+/* Round 69: the form's "Every [N] [unit]" fields show only while
+   Custom… is the picked repeat — the bill form's pattern, in its
+   words. */
+function syncAdhocCustom() {
+  $('adhocCustom').classList.toggle('hidden', $('adhocFreq').value !== 'custom');
+}
+$('adhocFreq').addEventListener('change', syncAdhocCustom);
+syncAdhocCustom();
+
 $('adhocForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const amount = Math.abs(Number($('adhocAmount').value)) * ($('adhocDir').value === 'in' ? 1 : -1);
+  const freq = $('adhocFreq').value;
   try {
+    /* Round 69 (Daniel): a repeat picked here turns the entry
+       into a bill on the spot. It is created through the
+       ordinary bill path and anchored on the entry's own date,
+       so this entry IS the series' first day and counts
+       exactly once — no one-time entry is written alongside
+       it, so nothing double-counts and the Match-the-bank
+       watermark (which watches one-time entries only) never
+       hears about it. */
+    if (freq !== 'once') {
+      await api('/api/bills', {
+        method: 'POST',
+        body: {
+          name: $('adhocDesc').value,
+          amount: Math.abs(amount),
+          kind: amount > 0 ? 'income' : 'bill',
+          frequency: freq,
+          interval_count: freq === 'custom' ? Number($('adhocEveryN').value) : null,
+          interval_unit: freq === 'custom' ? $('adhocEveryUnit').value : null,
+          anchor_date: $('adhocDate').value,
+          end_date: null,
+          category: null,
+          payday_timing: 0,
+          pay_self: false,
+        },
+      });
+      $('adhocDesc').value = '';
+      $('adhocAmount').value = '';
+      $('adhocFreq').value = 'once';
+      syncAdhocCustom();
+      await Promise.all([loadBills(), loadProjection()]);
+      showToast('Added.');
+      showView('bills'); // to the list, where the new bill's card is
+      return;
+    }
     await api('/api/adhoc', {
       method: 'POST',
       body: { date: $('adhocDate').value, description: $('adhocDesc').value, amount },
