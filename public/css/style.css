@@ -940,17 +940,27 @@ body.household-readonly #optAdd { display: none !important; }
 }
 
 /* Change-one-day card */
+/* Round 72: the overlay scrolls and the card centers with
+   auto margins (the safe-centering pair). The one-day card
+   is taller than a phone's screen; centered the old way,
+   its top clipped off and its bottom — Cancel, and the
+   error line where a refusal speaks — sat past the fold
+   with no way to scroll to them. Now the whole card is
+   reachable at any height, and it still sits centered
+   whenever it fits. */
 .modal {
   position: fixed; inset: 0; z-index: 60;
   background: rgba(15, 23, 42, 0.45);
   display: flex; align-items: center; justify-content: center;
   padding: 16px;
+  overflow-y: auto;
 }
 .modal.hidden { display: none; }
 .modal-card {
   background: var(--panel); border-radius: var(--radius);
   box-shadow: 0 18px 50px rgba(15, 23, 42, 0.3);
   padding: 20px; width: 100%; max-width: 380px;
+  margin: auto;
 }
 .modal-card h3 { margin: 0 0 2px; }
 .occ-amount { display: block; margin: 12px 0 4px; font-weight: 600; font-size: 14px; }

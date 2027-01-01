@@ -101,8 +101,8 @@ test('round69: the submit handler turns a picked repeat into a bill through the 
 });
 
 test('round69: shell bumped to v63', () => {
-  assert.ok(sw.includes("const SHELL_VERSION = 'v64';"),
-    'shell bumped v62 -> v63 (round 69) -> v64 (round 70), per the standing every-patch rule');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v66';"),
+    'shell bumped v62 -> v63 (round 69) -> v64 (round 70) -> v65 (round 71) -> v66 (round 72), per the standing every-patch rule');
 });
 
 /* ---------------- the API composition ---------------- */

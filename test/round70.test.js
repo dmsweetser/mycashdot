@@ -121,8 +121,8 @@ test('round70: the save converts through the convert endpoint only when a repeat
 });
 
 test('round70: shell bumped to v64', () => {
-  assert.ok(sw.includes("const SHELL_VERSION = 'v64';"),
-    'shell bumped v63 -> v64 (round 70), per the standing every-patch rule');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v66';"),
+    'shell bumped v63 -> v64 (round 70) -> v65 (round 71) -> v66 (round 72), per the standing every-patch rule');
 });
 
 /* ---------------- the endpoint ---------------- */
