@@ -13,8 +13,9 @@
        date does not; a punt beats the payday shift; an amount
        change rides along with a punt;
      - server: the target must be after the original date and no
-       later than the day before the next occurrence; a past
-       occurrence can't be punted; skip+punt in one request is
+       later than the day before the next occurrence; a punt
+       may not land on a day already gone by (round 71: a past
+       occurrence may be rescued forward); skip+punt in one request is
        refused — all with plain-words messages; amount and punt
        merge on the one override row; DELETE (move it back)
        restores the original day;
@@ -200,14 +201,19 @@ test('round45 punt: the route moves one occurrence and the guardrails hold', asy
   assert.ok(restored && !restored.punted, 'the occurrence is back on its own day');
 });
 
-test('round45 punt: a past occurrence cannot be punted', async () => {
+test('round45 punt: a punt may not land on a day that has gone by', async () => {
   const sess = await signIn('r45-punt-past@example.com');
   await req('PUT', '/api/settings', { cookie: sess.cookie, csrf: sess.csrf, body: { manualStartBalance: 5000, manualStartDate: plusDays(-30) } });
-  const past = plusDays(-1);
+  const past = plusDays(-6);
   const bill = await addBill(sess, { name: 'Old once', amount: 20, kind: 'bill', frequency: 'once', anchor_date: past, pay_self: true });
-  const r = await req('PUT', `/api/bills/${bill.id}/override`, { cookie: sess.cookie, csrf: sess.csrf, body: { date: past, movedTo: plusDays(3) } });
+  const r = await req('PUT', `/api/bills/${bill.id}/override`, { cookie: sess.cookie, csrf: sess.csrf, body: { date: past, movedTo: plusDays(-2) } });
   assert.equal(r.status, 400);
-  assert.match(r.json.message, /in the past/);
+  assert.match(r.json.message, /gone by/);
+  /* Round 71 narrowed this rule: round 45 refused to punt a
+     past occurrence at all; the refusal now guards only the
+     TARGET. The same occurrence punted forward, to a day from
+     today on, succeeds — that rescue is pinned in
+     test/round71.test.js. */
 });
 
 test('round45 punt: an amount change and a punt merge on the one row', async () => {

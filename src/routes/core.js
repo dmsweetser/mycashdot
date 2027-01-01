@@ -570,11 +570,21 @@ router.put('/bills/:id/override', auth.requireAuth, household.resolveHousehold, 
     if (!isISODate(movedTo)) {
       return res.status(400).json({ error: 'validation', message: 'Pick the day to move it to.' });
     }
-    if (date < todayFor(req.household.owner)) {
-      return res.status(400).json({ error: 'validation', message: 'This one is in the past — a day that has gone by can\'t be punted.' });
-    }
     if (movedTo <= date) {
       return res.status(400).json({ error: 'validation', message: 'Pick a day after the day it was due.' });
+    }
+    /* Round 71 (Daniel, Jan 1, 2027): round 45 refused to punt
+       an occurrence whose day had already gone by at all — but
+       an overdue, still-unpaid bill is the very one a person
+       wants to push a few days later, and the refusal made the
+       one-time move impossible exactly there. The rule now
+       guards the TARGET, not the occurrence: a punt may not
+       LAND on a day that has gone by (that would rewrite a day
+       already lived), but a past occurrence may be rescued
+       forward, to today or any later day the other rules
+       allow. */
+    if (movedTo < todayFor(req.household.owner)) {
+      return res.status(400).json({ error: 'validation', message: 'That day has gone by too — pick a day from today on.' });
     }
     // No doubling up: the punted day must land before the series'
     // next occurrence — at the latest, the day before it.

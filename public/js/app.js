@@ -2162,6 +2162,7 @@ function openOccEditor(item, date) {
   $('occTitle').textContent = item.name;
   $('occWhen').textContent = prettyDate(date);
   $('occAmount').value = item.amount;
+  const ownDate = item.seriesDate || date;
   const note = $('occNote');
   if (item.punted) {
     note.textContent = `You punted this one from ${prettyDate(item.puntedFrom)}. It lands here instead — the rest of the series didn't move.`;
@@ -2177,6 +2178,12 @@ function openOccEditor(item, date) {
     // series day a "just this once" change has to name.
     note.textContent = `This one lands on the payday. Its own date is ${prettyDate(item.seriesDate)}.`;
     note.classList.remove('hidden');
+  } else if (ownDate < todayISO()) {
+    // Round 71: the day has gone by and nothing was changed —
+    // say so plainly, and say the move is still open (the
+    // punt choice below offers it).
+    note.textContent = 'This day has gone by. You can still move just this one to a later day — “Punt this once” below.';
+    note.classList.remove('hidden');
   } else {
     note.classList.add('hidden');
   }
@@ -2191,15 +2198,23 @@ function openOccEditor(item, date) {
      the income days on the road — and the field's bounds state the
      server's rules up front: after its own day, and before the
      series' next occurrence (when the loaded road shows one). A
-     day already gone by, a skipped day, and a day already punted
-     can't be punted — the choice steps aside, and a punted day
-     gets "Move it back" above instead. */
-  const ownDate = item.seriesDate || date;
+     skipped day and a day already punted can't be punted — the
+     choice steps aside, and a punted day gets "Move it back"
+     above instead.
+     Round 71: a day already gone by CAN be punted — the bill
+     hasn't been paid, it has only slipped, and pushing it a few
+     days later is the natural move. The field's earliest day is
+     the later of "the day after its own day" and today (a punt
+     may not land in the past), and the payday prefill is scanned
+     from that same earliest day, so it never names a payday
+     that is itself already gone. */
+  const today = todayISO();
+  const earliest = ownDate >= today ? addDaysISO(ownDate, 1) : today;
   let nextPayday = null;
   let nextOwn = null;
   for (const row of projRows) {
     for (const d of row.due || []) {
-      if (nextPayday === null && row.date > ownDate && d.kind === 'income') nextPayday = row.date;
+      if (nextPayday === null && row.date >= earliest && d.kind === 'income') nextPayday = row.date;
       if (item.billId && d.billId === item.billId) {
         const dOwn = d.seriesDate || row.date;
         if (dOwn > ownDate && (nextOwn === null || dOwn < nextOwn)) nextOwn = dOwn;
@@ -2209,15 +2224,15 @@ function openOccEditor(item, date) {
   const puntWrap = $('occPuntWrap');
   const puntDate = $('occPuntDate');
   const lastTarget = nextOwn ? addDaysISO(nextOwn, -1) : null;
-  const canPunt = !item.punted && !item.skipped && ownDate >= todayISO()
-    && !(lastTarget && lastTarget < addDaysISO(ownDate, 1));
+  const canPunt = !item.punted && !item.skipped
+    && !(lastTarget && lastTarget < earliest);
   puntWrap.classList.toggle('hidden', !canPunt);
   if (canPunt) {
-    puntDate.min = addDaysISO(ownDate, 1);
+    puntDate.min = earliest;
     puntDate.max = lastTarget || '';
     puntDate.value = nextPayday && (!lastTarget || nextPayday <= lastTarget)
       ? nextPayday
-      : (lastTarget || addDaysISO(ownDate, 1));
+      : (lastTarget || earliest);
   }
   $('occError').textContent = '';
   $('occModal').classList.remove('hidden');
