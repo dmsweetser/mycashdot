@@ -545,6 +545,20 @@ function nextOccurrenceAfter(bill, date) {
   return occ.length ? occ[0] : null;
 }
 
+/** The series' occurrence right BEFORE `date`, or null when
+    `date` is the first one (or the series is a "once"). Same
+    one-interval window as nextOccurrenceAfter, walked back. */
+function prevOccurrenceBefore(bill, date) {
+  const spec = engine.intervalSpec(bill);
+  if (!spec) return null; // 'once' — there is no previous one
+  const spanDays = spec.unit === 'days' ? spec.count + 1
+    : spec.unit === 'weeks' ? spec.count * 7 + 1
+      : spec.unit === 'months' ? spec.count * 32 + 2
+        : spec.count * 367 + 2;
+  const occ = engine.generateOccurrences(bill, engine.addDays(date, -spanDays), engine.addDays(date, -1));
+  return occ.length ? occ[occ.length - 1] : null;
+}
+
 router.put('/bills/:id/override', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
   const bill = getOwnedBill(req);
   if (!bill) return res.status(404).json({ error: 'not_found' });
@@ -648,6 +662,138 @@ router.delete('/bills/:id/override/:date', auth.requireAuth, household.resolveHo
     .prepare('DELETE FROM bill_overrides WHERE user_id = ? AND bill_id = ? AND date = ?')
     .run(req.household.ownerId, bill.id, req.params.date);
   res.json({ ok: true });
+});
+
+/* Round 73: move a bill's day FOR GOOD — the date change under
+   "Every time" in the change-one-day card. The person names
+   one occurrence (`date`, its own series day) and the day it
+   should land on instead (`newDate`); from that occurrence on,
+   the bill lands on the new day.
+   The engine generates forward from the anchor, so moving the
+   anchor in place would silently DROP every earlier
+   occurrence and rewrite balances already lived. Instead the
+   schedule is split at the named occurrence, in one
+   transaction: the old bill keeps every day before it (its
+   end date becomes the day before), and a new bill — same
+   name, kind, repeat, category, payday timing, pay-it-myself,
+   and last day — starts on the new day carrying the amount
+   the card names. The past is byte-for-byte the past.
+   Two shapes need no split and stay in place: a "once" bill
+   (its anchor IS its only day — nothing else exists to drop)
+   and a series' FIRST occurrence (nothing stands before it).
+   Refusals are plain and write nothing: a day already lived,
+   a day on top of a neighbor, a day past the bill's last day,
+   a one-time change already filed for a LATER day of the old
+   schedule (it would be stranded — it belongs to days the old
+   schedule no longer reaches), or a paid mark on the old
+   schedule from this occurrence on. The named occurrence's
+   OWN one-time change is not stranded: the move supersedes
+   it, so it is cleared as part of the move. */
+router.post('/bills/:id/reschedule', auth.requireAuth, household.resolveHousehold, household.requireHouseholdWrite, (req, res) => {
+  const bill = getOwnedBill(req);
+  if (!bill) return res.status(404).json({ error: 'not_found' });
+  if (bill.archived_at) {
+    return res.status(400).json({ error: 'validation', message: 'This bill is filed away — bring it back before changing its days.' });
+  }
+  const { date, newDate, amount, landingDate } = req.body || {};
+  if (!isISODate(date)) {
+    return res.status(400).json({ error: 'validation', message: 'Pick the date this change is for.' });
+  }
+  if (!engine.generateOccurrences(bill, date, date).includes(date)) {
+    return res.status(400).json({ error: 'validation', message: 'That date is not one of this bill\'s days.' });
+  }
+  if (!isISODate(newDate)) {
+    return res.status(400).json({ error: 'validation', message: 'Pick the day it should land on.' });
+  }
+  if (newDate === date) {
+    return res.status(400).json({ error: 'validation', message: 'That is the day it already lands on — pick a different day to move it.' });
+  }
+  if (newDate < todayFor(req.household.owner)) {
+    return res.status(400).json({ error: 'validation', message: 'That day has gone by — pick a day from today on.' });
+  }
+  const hasAmount = amount !== undefined && amount !== null;
+  if (hasAmount && !isFiniteNumber(amount)) {
+    return res.status(400).json({ error: 'validation', message: 'Give an amount, or skip this once.' });
+  }
+  if (hasAmount && amount <= 0) {
+    return res.status(400).json({ error: 'validation', message: 'Amount must be more than 0 — to make it nothing, skip this once.' });
+  }
+  /* Round 50 (B-L8), same as the bill save: a reschedule naming
+     a stale version is refused rather than overwriting a
+     newer edit. */
+  const named = (req.body || {}).version;
+  if (Number.isInteger(named) && named !== bill.version) {
+    return res.status(409).json({
+      error: 'conflict',
+      message: 'This one was just changed by someone else — the newest version is on its way back to you.',
+    });
+  }
+  const db = getDb();
+  const owner = req.household.ownerId;
+  const newAmount = hasAmount ? amount : bill.amount;
+  const clearOwnOverride = () => db
+    .prepare('DELETE FROM bill_overrides WHERE user_id = ? AND bill_id = ? AND date = ?')
+    .run(owner, bill.id, date);
+
+  if (!engine.intervalSpec(bill)) {
+    // 'once': the anchor is the only day there is.
+    db.transaction(() => {
+      db.prepare('UPDATE bills SET anchor_date = ?, amount = ?, version = version + 1 WHERE id = ? AND user_id = ?')
+        .run(newDate, newAmount, bill.id, owner);
+      clearOwnOverride();
+    })();
+    return res.json({ bill: db.prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?').get(bill.id, owner), split: false });
+  }
+
+  const prev = prevOccurrenceBefore(bill, date);
+  const next = nextOccurrenceAfter(bill, date);
+  if (prev && newDate <= prev) {
+    return res.status(400).json({ error: 'validation', message: `That would land it on top of the one before. Pick a day after ${plainDay(prev)}.` });
+  }
+  if (next && newDate >= next) {
+    return res.status(400).json({ error: 'validation', message: `That would land it on top of the next one. Pick a day before ${plainDay(next)}.` });
+  }
+  if (bill.end_date && newDate > bill.end_date) {
+    return res.status(400).json({ error: 'validation', message: `That lands after this bill's last day, ${plainDay(bill.end_date)} — it has to land on or before then.` });
+  }
+  const strandedChange = db
+    .prepare('SELECT date FROM bill_overrides WHERE user_id = ? AND bill_id = ? AND date > ? ORDER BY date LIMIT 1')
+    .get(owner, bill.id, date);
+  if (strandedChange) {
+    return res.status(400).json({ error: 'validation', message: `You already changed ${plainDay(strandedChange.date)} just this once — that change belongs to the old schedule. Undo it first, then move the day.` });
+  }
+  /* Paid marks key by the day an occurrence LANDS, which can
+     sit a few days either side of its own day (payday timing),
+     so this occurrence's own mark is matched by the landing
+     day the client names as well as by the series day. */
+  const strandedMark = db
+    .prepare('SELECT occurrence_date FROM paid_marks WHERE user_id = ? AND bill_id = ? AND (occurrence_date >= ? OR occurrence_date = ?) ORDER BY occurrence_date LIMIT 1')
+    .get(owner, bill.id, date, isISODate(landingDate) ? landingDate : date);
+  if (strandedMark) {
+    return res.status(400).json({ error: 'validation', message: `You marked ${plainDay(strandedMark.occurrence_date)} as paid on the old schedule — that mark belongs to the old schedule. Unmark it first, then move the day.` });
+  }
+
+  const outcome = db.transaction(() => {
+    if (!prev) {
+      // The first occurrence: nothing stands before it, so the
+      // anchor moves in place and drops nothing.
+      db.prepare('UPDATE bills SET anchor_date = ?, amount = ?, version = version + 1 WHERE id = ? AND user_id = ?')
+        .run(newDate, newAmount, bill.id, owner);
+      clearOwnOverride();
+      return { billId: bill.id, split: false };
+    }
+    db.prepare('UPDATE bills SET end_date = ?, version = version + 1 WHERE id = ? AND user_id = ?')
+      .run(engine.addDays(date, -1), bill.id, owner);
+    clearOwnOverride();
+    const info = db.prepare(
+      `INSERT INTO bills (user_id, name, amount, kind, frequency, interval_count, interval_unit, anchor_date, end_date, category, payday_timing, pay_self)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(owner, bill.name, newAmount, bill.kind, bill.frequency, bill.interval_count, bill.interval_unit,
+      newDate, bill.end_date, bill.category, bill.payday_timing, bill.pay_self);
+    return { billId: Number(info.lastInsertRowid), split: true };
+  })();
+  const fresh = db.prepare('SELECT * FROM bills WHERE id = ? AND user_id = ?').get(outcome.billId, owner);
+  res.json({ bill: fresh, split: outcome.split });
 });
 
 /* ------------------------------------------------------------------ */

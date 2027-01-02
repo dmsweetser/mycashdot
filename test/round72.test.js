@@ -124,27 +124,38 @@ test('round72: the combined save still refuses a landing on the next occurrence 
 
 test('round72: the served editor wires the picked Move-it-to day into "Just this once"', async () => {
   const js = await (await fetch(`${base}/js/app.js`)).text();
+  /* Round 73 renames the field and the tracker — the "Move it
+     to" field is the card's own "Lands on" field (occDate)
+     now, and occPuntOpenedWith is occOpenedWith — and gives
+     the picked day an "Every time" home (the reschedule
+     endpoint) where round 72's card could only refuse it.
+     The behavior this test exists to pin is unchanged and
+     stronger: a picked day is never dropped in silence by
+     either scope. The assertions below follow the new names. */
   // The editor remembers the day the field opened with...
-  assert.ok(js.includes('occPuntOpenedWith'), 'app.js tracks the day the Move-it-to field opened with');
+  assert.ok(js.includes('occOpenedWith'), 'app.js tracks the day the Lands-on field opened with');
   // ...and the "Just this once" handler consults it and can
-  // send a movedTo — before this round that handler's whole
+  // send a movedTo — before round 72 that handler's whole
   // world was the amount field, which is the bug Daniel hit.
   const onceAt = js.indexOf("$('occOnce').addEventListener");
   assert.ok(onceAt >= 0, 'the Just-this-once handler exists');
   const onceBlock = js.slice(onceAt, js.indexOf("$('occSkip')", onceAt));
   assert.ok(onceBlock.includes('movedTo'), '"Just this once" sends the picked day as movedTo');
-  assert.ok(onceBlock.includes('occPuntPicked'), '"Just this once" asks which day was picked');
-  // "Every time" must not drop a picked day in silence either.
+  assert.ok(onceBlock.includes('occDatePicked'), '"Just this once" asks which day was picked');
+  // "Every time" must not drop a picked day in silence either:
+  // round 72 made it refuse in the open; round 73 sends the
+  // pick to the reschedule endpoint instead.
   const seriesAt = js.indexOf("$('occSeries').addEventListener");
   assert.ok(seriesAt >= 0, 'the Every-time handler exists');
   const seriesBlock = js.slice(seriesAt, js.indexOf("$('occCancel')", seriesAt));
-  assert.ok(seriesBlock.includes('occPuntPicked'), '"Every time" checks for a picked day before saving');
+  assert.ok(seriesBlock.includes('occDatePicked'), '"Every time" checks for a picked day before saving');
+  assert.ok(seriesBlock.includes('/reschedule'), '"Every time" sends a picked day to the reschedule endpoint');
 });
 
 test('round72: shell bumped to v66', async () => {
   const sw = await (await fetch(`${base}/sw.js`)).text();
-  assert.ok(sw.includes("const SHELL_VERSION = 'v66';"),
-    'shell bumped v64 (round 70) -> v65 (round 71) -> v66 (round 72), per the standing every-patch rule — and the older rounds\' pins, left at v64 by round 71, are moved forward again');
+  assert.ok(sw.includes("const SHELL_VERSION = 'v67';"),
+    'shell bumped v64 (round 70) -> v65 (round 71) -> v66 (round 72) -> v67 (round 73), per the standing every-patch rule — and the older rounds\' pins, left at v64 by round 71, are moved forward again');
 });
 
 test('round72: the modal card can scroll — no control or error line lives off-screen', async () => {

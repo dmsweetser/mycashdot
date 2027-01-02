@@ -263,9 +263,18 @@ function fnBody(src, name) {
 }
 
 test('round45 punt: the editor gains the fourth choice and its date field', () => {
-  assert.ok(html.includes('id="occPunt"'), 'the Punt button exists');
-  assert.ok(html.includes('Punt this once'), 'with its plain name');
-  assert.ok(html.includes('id="occPuntDate"'), 'and its date field');
+  /* Round 73 supersedes the UI half of this pin, at Daniel's
+     direction: the separate "Punt this once" button is gone —
+     a punt IS the date change under "Just this once" now, so
+     the button no longer sits above the date it belonged to.
+     What round 45 built survives as the card's own "Lands on"
+     field (occDate), above the scope buttons, and the server
+     behavior pinned below is untouched. */
+  assert.ok(!html.includes('id="occPunt"'), 'round 73: the separate Punt button is retired');
+  assert.ok(!html.includes('id="occPuntDate"'), 'round 73: and its tucked-away date field with it');
+  assert.ok(html.includes('id="occDate"'), 'the day is the card’s own “Lands on” field now');
+  assert.ok(html.indexOf('id="occDate"') < html.indexOf('id="occOnce"'),
+    'the field stands above the scope buttons it feeds — nothing above its field');
   assert.ok(html.includes('id="occUndoHelp"'), 'the undo help line is swappable for the move-back words');
 });
 
@@ -273,9 +282,15 @@ test('round45 punt: the editor prefills the next payday and sends movedTo', () =
   const open = fnBody(js, 'openOccEditor');
   assert.ok(open.includes('You punted this one from'), 'a punted day says so in the editor');
   assert.ok(open.includes("'Move it back'"), 'a punted day offers Move it back');
-  assert.ok(open.includes("d.kind === 'income'"), 'the prefill scans the road for the next income day (payday)');
-  assert.ok(open.includes('puntDate.value = nextPayday'), 'the date field opens on that payday');
-  assert.ok(js.includes('occSave({ movedTo: target }'), 'confirming sends the punt to the override route');
+  /* Round 73 supersedes the prefill half of this pin: the old
+     punt field opened on the next payday as a SUGGESTION of
+     where to move. The "Lands on" field means something
+     plainer — the day this occurrence lands on — so it opens
+     on the day it already lands, and a different value is the
+     pick "Just this once" sends as movedTo. */
+  assert.ok(open.includes("$('occDate').value = date"), 'the field opens on the day the occurrence lands');
+  const once = js.slice(js.indexOf("$('occOnce').addEventListener"), js.indexOf("$('occSkip')"));
+  assert.ok(once.includes('movedTo: picked'), '“Just this once” sends a picked day as movedTo');
 });
 
 test('round45 punt: listed occurrences wear the "punted from" marker', () => {

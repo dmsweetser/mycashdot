@@ -821,29 +821,34 @@
     <h3 id="occTitle">Change this bill</h3>
     <p class="muted" id="occWhen"></p>
     <p class="muted hidden" id="occNote"></p>
+    <!-- Round 73: the card is two fields and two scopes, in the
+         order Daniel thinks in — the amount and the day it lands
+         on first, then ONE action per scope below the fields they
+         act on. The round-45 "Punt this once" choice is gone as
+         a separate thing: a punt IS the date change under "Just
+         this once", so its button no longer sits above the date
+         it belonged to (the confusion Daniel named). Each scope's
+         help line is live: change the day and the line under
+         each button says, before the tap, exactly what that
+         scope will do with it. -->
     <label class="occ-amount" for="occAmount">Amount ($)
       <input id="occAmount" type="number" step="0.01" min="0">
     </label>
-    <p class="edit-question">Do you want to change it?</p>
+    <label class="occ-amount" for="occDate">Lands on
+      <input id="occDate" type="date">
+    </label>
     <div class="occ-choices">
       <div class="occ-choice">
         <button class="btn" id="occOnce" type="button">Just this once</button>
-        <p class="choice-help">Change only this one day — the rest stay the same.</p>
+        <p class="choice-help" id="occOnceHelp">Change only this one day — the rest stay the same.</p>
       </div>
       <div class="occ-choice">
         <button class="btn secondary" id="occSeries" type="button">Every time</button>
-        <p class="choice-help">Change this one and every one after it.</p>
+        <p class="choice-help" id="occSeriesHelp">Change this one and every one after it.</p>
       </div>
       <div class="occ-choice">
         <button class="btn secondary" id="occSkip" type="button">Skip this once</button>
         <p class="choice-help">This one day won't happen — the rest stay the same.</p>
-      </div>
-      <div class="occ-choice" id="occPuntWrap">
-        <button class="btn secondary" id="occPunt" type="button">Punt this once</button>
-        <p class="choice-help">Move just this one day to a later date — the rest of the series stays put.</p>
-        <label class="occ-punt-date" for="occPuntDate">Move it to
-          <input id="occPuntDate" type="date">
-        </label>
       </div>
       <div class="occ-choice hidden" id="occUndoWrap">
         <button class="btn secondary" id="occUndo" type="button">Undo my change</button>

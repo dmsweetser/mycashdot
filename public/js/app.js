@@ -2152,21 +2152,30 @@ function toggleNeedsAllPaid() {
 let billsById = new Map();
 let adhocById = new Map();
 let occEdit = null; // { item, date } while the change-one-day card is open
-/* Round 72: the day the "Move it to" field OPENED with. The
-   field always opens prefilled with a suggestion, so a value
-   that differs from this one is a day the person picked —
-   and a pick must never be dropped in silence (below). */
-let occPuntOpenedWith = null;
+/* Round 73: the day the "Lands on" field OPENED with — the day
+   this occurrence currently lands on. The field always opens
+   showing a day, so a value that differs from this one is a
+   day the person picked — and a pick must never be dropped in
+   silence (round 72's rule, kept under the new field). */
+let occOpenedWith = null;
 
-/** Open the change-one-day card for one occurrence: change its
-    amount just this once, skip it, or punt it (the buttons wire
-    to occSave below). `date` is the day it lands on the road. */
+/** Open the change-one-day card for one occurrence. Round 73
+    (Daniel): the card is TWO fields — the Amount and the day
+    it "Lands on" — with the two scopes under them, "Just this
+    once" and "Every time", each carrying both fields' changes.
+    There is no separate punt choice anymore: moving the day
+    just this once IS the date change under "Just this once",
+    and moving it for good is the date change under "Every
+    time" (the server moves the schedule from this occurrence
+    on — see the /reschedule route). `date` is the day the
+    occurrence lands on the road. */
 function openOccEditor(item, date) {
   if (householdReadOnly()) return; // look-only buddies get no editor
   occEdit = { item, date };
   $('occTitle').textContent = item.name;
   $('occWhen').textContent = prettyDate(date);
   $('occAmount').value = item.amount;
+  $('occDate').value = date;
   const ownDate = item.seriesDate || date;
   const note = $('occNote');
   if (item.punted) {
@@ -2186,8 +2195,8 @@ function openOccEditor(item, date) {
   } else if (ownDate < todayISO()) {
     // Round 71: the day has gone by and nothing was changed —
     // say so plainly, and say the move is still open (the
-    // punt choice below offers it).
-    note.textContent = 'This day has gone by. You can still move just this one to a later day — “Punt this once” below.';
+    // "Lands on" field offers it under "Just this once").
+    note.textContent = 'This day has gone by. You can still move just this one to a later day — pick the day under “Lands on” and tap “Just this once”.';
     note.classList.remove('hidden');
   } else {
     note.classList.add('hidden');
@@ -2198,50 +2207,40 @@ function openOccEditor(item, date) {
     ? 'Put this one day back on its usual day.'
     : 'Put this one day back to the usual amount.';
   $('occUndoWrap').classList.toggle('hidden', !(item.overridden || item.skipped || item.punted));
-  /* Round 45 (punt): the fourth choice. Its date field opens on
-     the next payday after this occurrence's own day — paydays are
-     the income days on the road — and the field's bounds state the
-     server's rules up front: after its own day, and before the
-     series' next occurrence (when the loaded road shows one). A
-     skipped day and a day already punted can't be punted — the
-     choice steps aside, and a punted day gets "Move it back"
-     above instead.
-     Round 71: a day already gone by CAN be punted — the bill
-     hasn't been paid, it has only slipped, and pushing it a few
-     days later is the natural move. The field's earliest day is
-     the later of "the day after its own day" and today (a punt
-     may not land in the past), and the payday prefill is scanned
-     from that same earliest day, so it never names a payday
-     that is itself already gone. */
+  /* The "Lands on" field's bounds state the rules up front.
+     One field serves both scopes, so its bounds are the union
+     of what either scope allows: from today on (no change may
+     land on a day already lived — round 71's rule), after the
+     series' previous occurrence, and before its next one (no
+     change lands on top of a neighbor). Each scope's tighter
+     rules are enforced again at the tap, in the open, by the
+     server. The series' own previous and next days are read
+     off the loaded road. (Round 45's punt field opened on the
+     next payday as a suggestion; this field means something
+     plainer — the day this occurrence lands on — so it opens
+     on the day it already lands.) */
   const today = todayISO();
-  const earliest = ownDate >= today ? addDaysISO(ownDate, 1) : today;
-  let nextPayday = null;
+  let prevOwn = null;
   let nextOwn = null;
   for (const row of projRows) {
     for (const d of row.due || []) {
-      if (nextPayday === null && row.date >= earliest && d.kind === 'income') nextPayday = row.date;
       if (item.billId && d.billId === item.billId) {
         const dOwn = d.seriesDate || row.date;
+        if (dOwn < ownDate && (prevOwn === null || dOwn > prevOwn)) prevOwn = dOwn;
         if (dOwn > ownDate && (nextOwn === null || dOwn < nextOwn)) nextOwn = dOwn;
       }
     }
   }
-  const puntWrap = $('occPuntWrap');
-  const puntDate = $('occPuntDate');
-  const lastTarget = nextOwn ? addDaysISO(nextOwn, -1) : null;
-  const canPunt = !item.punted && !item.skipped
-    && !(lastTarget && lastTarget < earliest);
-  puntWrap.classList.toggle('hidden', !canPunt);
-  if (canPunt) {
-    puntDate.min = earliest;
-    puntDate.max = lastTarget || '';
-    puntDate.value = nextPayday && (!lastTarget || nextPayday <= lastTarget)
-      ? nextPayday
-      : (lastTarget || earliest);
-  }
-  // Round 72: remember the day it opened with (see above).
-  occPuntOpenedWith = canPunt ? puntDate.value : null;
+  const bill = billsById.get(item.billId);
+  const earliest = prevOwn && addDaysISO(prevOwn, 1) > today ? addDaysISO(prevOwn, 1) : today;
+  const lastTarget = nextOwn ? addDaysISO(nextOwn, -1) : (bill && bill.end_date ? bill.end_date : null);
+  const dateField = $('occDate');
+  dateField.min = earliest;
+  dateField.max = lastTarget || '';
+  // Round 73: remember the day it opened with (see above).
+  occOpenedWith = date;
   $('occError').textContent = '';
+  occSyncHelp();
   $('occModal').classList.remove('hidden');
   // Start the person in the amount — it's why they're here.
   $('occAmount').focus();
@@ -2252,7 +2251,7 @@ function openOccEditor(item, date) {
 function closeOccEditor() {
   $('occModal').classList.add('hidden');
   occEdit = null;
-  occPuntOpenedWith = null;
+  occOpenedWith = null;
 }
 
 /** The editor's amount, or null with the reason showing. */
@@ -2272,18 +2271,44 @@ function occKeyDate() {
   return occEdit.item.seriesDate || occEdit.date;
 }
 
-/** The Move-it-to day the person actually picked, or null
-    (round 72): only a value different from the one the field
-    opened with is a pick. A hidden choice (a skipped day, a
-    day already punted) has no pick to honor, and neither
-    does an emptied field. */
-function occPuntPicked() {
+/** The day the person picked in "Lands on", or null (round 73,
+    round 72's rule under the new field): only a value different
+    from the one the field opened with is a pick. An emptied
+    field is no pick — the scopes then act on the amount alone
+    and the day stands where it stands. */
+function occDatePicked() {
   if (!occEdit) return null;
-  if ($('occPuntWrap').classList.contains('hidden')) return null;
-  const v = $('occPuntDate').value;
-  if (!v || v === occPuntOpenedWith) return null;
+  const v = $('occDate').value;
+  if (!v || v === occOpenedWith) return null;
   return v;
 }
+
+/** Keep the line under each scope button telling the truth
+    about what that scope will do with the fields as they
+    stand — stated on the card, before the tap, where the hand
+    lands (round 73). A changed day is the consequential case:
+    "Just this once" names the day this one day moves to;
+    "Every time" names the day the bill lands on from now on,
+    and says the days before stay as they were. */
+function occSyncHelp() {
+  if (!occEdit) return;
+  const picked = occDatePicked();
+  const ownDate = occKeyDate();
+  if (picked && occEdit.item.punted && picked === ownDate) {
+    $('occOnceHelp').textContent = `Put this one day back on ${prettyDate(picked)} — the rest stay the same.`;
+  } else if (picked) {
+    $('occOnceHelp').textContent = `Move only this one day to ${prettyDate(picked)} — the rest stay the same.`;
+  } else {
+    $('occOnceHelp').textContent = 'Change only this one day — the rest stay the same.';
+  }
+  if (picked && picked !== ownDate) {
+    $('occSeriesHelp').textContent = `This bill lands on ${prettyDate(picked)} from now on — this one and every one after it. The days before stay as they were.`;
+  } else {
+    $('occSeriesHelp').textContent = 'Change this one and every one after it.';
+  }
+}
+$('occDate').addEventListener('input', occSyncHelp);
+$('occDate').addEventListener('change', occSyncHelp);
 
 /** File a one-time change (amount, skip, or punt) for the open
     occurrence, then reload the road and say what happened. */
@@ -2296,19 +2321,40 @@ async function occSave(body, doneText) {
   } catch (err) { $('occError').textContent = err.message; }
 }
 
-$('occOnce').addEventListener('click', () => {
+$('occOnce').addEventListener('click', async () => {
   const v = occAmountOrError();
   if (v === null) return;
-  /* Round 72 (Daniel): a picked "Move it to" day rides along.
-     Before this round this button read only the amount field,
-     so a person could set the day, tap the card's primary
-     button — whose own help promises "change only this one
-     day" — and watch nothing change: the pick was dropped
-     in silence and the toast still said "Saved". Now the
-     pick is part of the save and the toast names the
+  const picked = occDatePicked();
+  const ownDate = occKeyDate();
+  /* Round 73: setting a punted day's "Lands on" back to its
+     own day is a move-back, not a move — clear the one-time
+     change, then re-file the amount if the field names a
+     different one than the usual, so the amount change the
+     person made rides along while the day goes home. */
+  if (picked && occEdit.item.punted && picked === ownDate) {
+    const bill = billsById.get(occEdit.item.billId);
+    if (!bill) { $('occError').textContent = "Couldn't find that bill."; return; }
+    try {
+      await api(`/api/bills/${occEdit.item.billId}/override/${ownDate}`, { method: 'DELETE' });
+      if (v !== Number(bill.amount)) {
+        await api(`/api/bills/${occEdit.item.billId}/override`, {
+          method: 'PUT', body: { date: ownDate, amount: v },
+        });
+      }
+      closeOccEditor();
+      await loadProjection();
+      showToast(`Back on its usual day — this one lands on ${prettyDate(ownDate)}.`);
+    } catch (err) { $('occError').textContent = err.message; }
+    return;
+  }
+  /* Round 72 (kept): a picked day rides along. Before round
+     72 this button read only the amount field, so a person
+     could set the day, tap the card's primary button, and
+     watch nothing change. The pick is part of the save now —
+     the server has honored a combined amount + movedTo save
+     since round 45's merge rule — and the toast names the
      landing day; a day the server refuses answers in the
      card's error line instead of vanishing. */
-  const picked = occPuntPicked();
   if (picked) {
     occSave({ amount: v, movedTo: picked }, `Saved — this one now lands on ${prettyDate(picked)}.`);
   } else {
@@ -2316,14 +2362,6 @@ $('occOnce').addEventListener('click', () => {
   }
 });
 $('occSkip').addEventListener('click', () => occSave({ skipped: true }, "Skipped — that day won't happen."));
-$('occPunt').addEventListener('click', () => {
-  const target = $('occPuntDate').value;
-  if (!target) {
-    $('occError').textContent = 'Pick the day to move it to.';
-    return;
-  }
-  occSave({ movedTo: target }, `Punted — this one now lands on ${prettyDate(target)}.`);
-});
 $('occUndo').addEventListener('click', async () => {
   try {
     await api(`/api/bills/${occEdit.item.billId}/override/${occKeyDate()}`, { method: 'DELETE' });
@@ -2335,17 +2373,41 @@ $('occUndo').addEventListener('click', async () => {
 $('occSeries').addEventListener('click', async () => {
   const v = occAmountOrError();
   if (v === null) return;
-  /* Round 72: a picked Move-it-to day is a one-day change,
-     and "Every time" rewrites the series — it cannot carry
-     the pick. Say so in the open instead of dropping it in
-     silence, the way "Just this once" used to. */
-  const picked = occPuntPicked();
-  if (picked) {
-    $('occError').textContent = `You changed the “Move it to” day too. A move is just this once — tap “Punt this once” to make it, or put the day back to ${prettyDate(occPuntOpenedWith)} first.`;
-    return;
-  }
   const b = billsById.get(occEdit.item.billId);
   if (!b) { $('occError').textContent = "Couldn't find that bill."; return; }
+  /* Round 73: a picked day under "Every time" is a schedule
+     change for good, and it goes through the reschedule
+     endpoint: the server ends the old schedule the day before
+     this occurrence and starts the bill again on the picked
+     day, so the days before stay exactly as they were (an
+     anchor moved in place would silently drop them — the
+     engine generates forward from the anchor). The picked
+     day is never dropped and never half-applied: a refusal
+     (on top of a neighbor, a day already lived, a one-time
+     change filed for a later day of the old schedule) answers
+     in the card's error line and nothing is written. (Round
+     72 made this button refuse a picked day outright, because
+     then a move could only be just this once; now the move
+     has an every-time home.) A field set back to the series'
+     own day is no schedule change at all — the standing
+     amount save below is the whole of it. */
+  const picked = occDatePicked();
+  if (picked && picked !== occKeyDate()) {
+    try {
+      await api(`/api/bills/${b.id}/reschedule`, {
+        method: 'POST',
+        body: {
+          date: occKeyDate(), newDate: picked, amount: v, landingDate: occEdit.date,
+          // Round 50 (B-L8): name the version read, like the cards do.
+          ...(b.version != null ? { version: b.version } : {}),
+        },
+      });
+      closeOccEditor();
+      await Promise.all([loadBills(), loadProjection()]);
+      showToast(`Saved — this bill lands on ${prettyDate(picked)} from now on.`);
+    } catch (err) { $('occError').textContent = err.message; }
+    return;
+  }
   try {
     await api(`/api/bills/${b.id}`, {
       method: 'PUT',

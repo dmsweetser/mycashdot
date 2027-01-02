@@ -967,17 +967,18 @@ body.household-readonly #optAdd { display: none !important; }
 .occ-amount input { display: block; width: 100%; margin-top: 4px; }
 .modal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 /* The one-day editor's choices stack, each with one plain line
-   under it saying what it does — nobody has to guess. The choices
-   are introduced by one plain question, so the card reads as
-   asking, not just listing. */
+   under it saying what it does — nobody has to guess. (The
+   ad-hoc editor still introduces its choices with this
+   question; the one-day card dropped it in round 73 — its two
+   fields and two scope buttons ask the question themselves.) */
 .edit-question { font-weight: 600; font-size: 15px; margin: 14px 0 0; }
 .occ-choices { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 .occ-choice .btn { min-width: 170px; }
 .choice-help { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); }
-/* Round 45: the punt choice carries its own date field — the day
-   this one occurrence moves to, prefilled with the next payday. */
-.occ-punt-date { display: block; margin-top: 7px; font-weight: 600; font-size: 14px; }
-.occ-punt-date input { display: block; width: 100%; margin-top: 4px; }
+/* Round 45's punt choice carried its own date field here;
+   round 73 retired the choice — the day is the card's own
+   "Lands on" field now and wears the shared .occ-amount
+   label style with the amount. */
 
 @media (prefers-reduced-motion: reduce) {
   .big-dot { animation: none; transition: none; }
